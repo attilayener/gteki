@@ -3848,7 +3848,7 @@ export class Explorer {
     this.avatar.position.copy(this.pos);
     this.avatar.rotation.y = this.bodyYaw;
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
+    this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const cat = this.catScreenBox();
