@@ -522,3 +522,10 @@ path = "stations/ikebukuro/data/depato-footprint.json"
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-PLATEAU-site-policy"
+
+# J11 YouTube CC recordings retain their source terms; see SOURCES.md.
+[[annotations]]
+path = "assets/audio/youtube-cc/*.opus"
+precedence = "override"
+SPDX-FileCopyrightText = "YouTube channel authors credited in assets/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimmed and re-encoded)"
+SPDX-License-Identifier = "LicenseRef-YouTube-CC-BY-4.0"
