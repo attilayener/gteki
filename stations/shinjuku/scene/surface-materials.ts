@@ -1,6 +1,6 @@
 /** Original procedural finishes; no photographs, operator artwork or font assets. */
 import * as THREE from "three";
-export const skyHorizon = new THREE.Color("#d5d8d6");
+export const skyHorizon = new THREE.Color("#c1b9ab");
 export const sun = new THREE.Vector3(-0.8, 0.48, 0.28).normalize();
 export function hash(s: string) { let n = 2166136261; for (const c of s) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return n >>> 0; }
 function texture(c: HTMLCanvasElement) {
@@ -48,7 +48,7 @@ export function facadeTexture(style: number) {
   return texture(c);
 }
 
-/** Per-material sun, reflection and distance haze: never changes underground lights/fog. */
+/** Direct sun and sky reflections for the street meshes. */
 export function daylight(color: string, map: THREE.Texture | null = null, reflection = 0, glow = false) {
   const m = new THREE.MeshBasicMaterial({ color, map, side: THREE.DoubleSide, fog: false });
   m.onBeforeCompile = (s) => {
@@ -65,15 +65,13 @@ export function daylight(color: string, map: THREE.Texture | null = null, reflec
     s.fragmentShader = `uniform vec3 surfaceSun; uniform vec3 surfaceHorizon; varying vec3 surfaceNormal; varying vec3 surfaceWorld;\n${s.fragmentShader}`.replace("#include <opaque_fragment>", `
       vec3 n = normalize(surfaceNormal);
       float direct = max(0., dot(n, surfaceSun));
-      outgoingLight *= ${glow ? "vec3(1.05)" : "vec3(.48,.53,.59) + vec3(.65,.51,.33)*direct"};
+      outgoingLight *= ${glow ? "vec3(1.05)" : "vec3(.36,.37,.38) + vec3(.83,.64,.45)*direct"};
       ${reflection ? `vec3 v = normalize(cameraPosition - surfaceWorld);
       vec3 r = reflect(-v,n);
-      vec3 reflected = mix(surfaceHorizon, vec3(.30,.47,.62), clamp(r.y,0.,1.));
+      vec3 reflected = mix(surfaceHorizon, vec3(.24,.32,.39), clamp(r.y,0.,1.));
       reflected += vec3(.8,.65,.4)*pow(max(dot(r,surfaceSun),0.),128.);
       float glassMask = smoothstep(.005,.055,diffuseColor.b-diffuseColor.r);
       outgoingLight = mix(outgoingLight,reflected,glassMask*${reflection.toFixed(2)}*(.4+.6*pow(1.-abs(dot(v,n)),3.)));` : ""}
-      float haze = smoothstep(170., 370., distance(cameraPosition.xz, surfaceWorld.xz));
-      outgoingLight = mix(outgoingLight, surfaceHorizon, haze * .96);
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `surface-daylight-${reflection}-${glow}`;

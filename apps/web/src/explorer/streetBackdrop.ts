@@ -255,7 +255,7 @@ export class StreetBackdrop {
    * daylight haze, and restored exactly once the walker is back under cover. `teleport` jumps
    * straight to the target instead of easing, so a walker placed underground never sees daylight.
    */
-  update(scene: THREE.Scene, camera: THREE.Camera, walker: THREE.Vector3, outdoors: boolean, dt: number, level = true, teleport = false): void {
+  update(scene: THREE.Scene, camera: THREE.Camera, walker: THREE.Vector3, outdoors: boolean, dt: number, level = true, teleport = false, daylightHaze = true): void {
     this.rescan(outdoors && level, teleport, dt);
     this.blend = teleport ? (outdoors ? 1 : 0) : THREE.MathUtils.damp(this.blend, outdoors ? 1 : 0, 4, dt);
     if (this.blend < 0.002) {
@@ -265,13 +265,14 @@ export class StreetBackdrop {
     if (!this.saved) this.saved = { fog: scene.fog };
     const base = this.saved.fog;
     const b = this.blend;
-    const fogColor = base ? (base as THREE.Fog).color.clone().lerp(STREET.haze, b) : STREET.haze.clone();
-    const near = base instanceof THREE.Fog ? THREE.MathUtils.lerp(base.near, STREET.fogNear, b) : STREET.fogNear;
-    const far = base instanceof THREE.Fog ? THREE.MathUtils.lerp(base.far, STREET.fogFar, b) : STREET.fogFar;
-    this.fog.color.copy(fogColor);
-    this.fog.near = near;
-    this.fog.far = far;
-    scene.fog = this.fog;
+    if (daylightHaze) {
+      this.fog.color.copy(base ? base.color : STREET.haze).lerp(STREET.haze, b);
+      this.fog.near = base instanceof THREE.Fog ? THREE.MathUtils.lerp(base.near, STREET.fogNear, b) : STREET.fogNear;
+      this.fog.far = base instanceof THREE.Fog ? THREE.MathUtils.lerp(base.far, STREET.fogFar, b) : STREET.fogFar;
+      scene.fog = this.fog;
+    } else {
+      scene.fog = outdoors ? null : base;
+    }
     this.group.visible = true;
     this.sky.position.copy(camera.position);
     this.sky.material.uniforms.uOpacity!.value = b;

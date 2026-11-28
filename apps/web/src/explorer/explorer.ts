@@ -3414,7 +3414,8 @@ export class Explorer {
       if (snap) this.streetProbe.at.set(Infinity, 0, 0);
       this.updateStreetProbe(dt);
       this.classify(snap || zoneSnap);
-      this.street.update(this.scene, this.camera, this.pos, backdropOutdoors(this.streetProbe.outdoors, this.zone), dt, this.streetProbe.level, snap);
+      const outdoors = backdropOutdoors(this.streetProbe.outdoors, this.zone);
+      this.street.update(this.scene, this.camera, this.pos, outdoors, dt, this.streetProbe.level, snap, this.station?.key !== "shinjuku");
       this.updateZone(dt, snap || zoneSnap);
     }
     // Signs between the follow camera and the avatar (or inside its near distance) are cut, never collided with.
