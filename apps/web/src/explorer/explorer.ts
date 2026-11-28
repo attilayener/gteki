@@ -1456,6 +1456,7 @@ export class Explorer {
   phase = "idle";
 
   private loadGeneration = 0;
+  private exitWarmupGeneration: number | null = null;
 
   /** The station module whose retained caches must be dropped when the explorer leaves it (see StationCaches). */
   private readonly stationCaches = new StationCaches();
@@ -2259,15 +2260,17 @@ export class Explorer {
   }
 
   /** Warm the programs first exposed by the Exit 1 descent after the opening view has rendered. */
-  async warmExitDescent(): Promise<void> {
+  async warmExitDescent(bootLifted: Promise<void>): Promise<void> {
     const stationScene = this.stationScene;
     if (!stationScene) return;
     const generation = this.loadGeneration;
-    const { camera, renderer, scene, input } = this;
-    const inputEnabled = input.enabled;
-    input.enabled = false;
+    const { camera, renderer, scene } = this;
+    this.exitWarmupGeneration = generation;
     try {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await bootLifted;
+      // Paint the uncovered opening view before issuing GL work, including on drivers
+      // without KHR_parallel_shader_compile.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (generation !== this.loadGeneration || this.disposed) return;
       const programs = new Set(renderer.info.programs);
       const target = renderer.getRenderTarget();
@@ -2290,7 +2293,7 @@ export class Explorer {
       // compileAsync links the shaders. First use still reads diagnostics and uniform locations.
       for (const program of renderer.info.programs!) if (!programs.has(program)) program.getUniforms();
     } finally {
-      if (generation === this.loadGeneration && !this.disposed) input.enabled = inputEnabled;
+      if (this.exitWarmupGeneration === generation) this.exitWarmupGeneration = null;
     }
   }
 
@@ -3434,9 +3437,11 @@ export class Explorer {
       }
     }
 
-    if (this.mode === "walk") this.stepWalk(dt);
-    else if (this.mode === "guide") this.stepGuide(dt);
-    else this.orbit.update();
+    if (this.mode === "overview") this.orbit.update();
+    else if (this.exitWarmupGeneration !== this.loadGeneration) {
+      if (this.mode === "walk") this.stepWalk(dt);
+      else this.stepGuide(dt);
+    }
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateGreyboxLegend();
 

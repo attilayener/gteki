@@ -166,6 +166,7 @@ export class App {
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
+  private startExitWarmup: (() => void) | null = null;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -384,8 +385,8 @@ export class App {
           this.setBootStage("settled");
           this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
           boot.classList.add("lifting");
-          if (matchMedia("(prefers-reduced-motion: reduce)").matches) boot.hidden = true;
-          else setTimeout(() => { boot.hidden = true; }, poster ? 400 : 250);
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) this.removeBootCard();
+          else setTimeout(() => this.removeBootCard(), poster ? 400 : 250);
           return;
         }
         previous = now;
@@ -407,6 +408,8 @@ export class App {
   private removeBootCard(): void {
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
+    this.startExitWarmup?.();
+    this.startExitWarmup = null;
   }
 
   private layoutText(): void {
@@ -587,8 +590,8 @@ export class App {
         if (walking) this.explorer.setOpeningShot(pair.from.id);
         performance.mark("boot-walk");
         if (walking && pair.from.id === "poi:exit:1") {
-          await this.explorer.warmExitDescent();
-          if (!current()) return;
+          const bootLifted = new Promise<void>((resolve) => { this.startExitWarmup = resolve; });
+          void this.explorer.warmExitDescent(bootLifted);
         }
         this.bootWalkAt = performance.now();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
