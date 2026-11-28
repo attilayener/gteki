@@ -36,10 +36,10 @@ export function shaftGrade(preset: LightPreset, s: number, r: number, landingDis
 
 const fragment = `
 varying vec3 d6World;
-uniform vec3 d6Top, d6Bottom, d6ShaftTint, d6Cool, d6Accent;
+uniform vec3 d6Top, d6Bottom, d6ShaftTint, d6Cool;
 // shaft base gain, mid-run dip, pool gain, pool inner radius
 uniform vec4 d6Grade;
-uniform float d6Haze, d6Wall;
+uniform float d6Haze;
 void d6Apply(inout vec3 colour) {
   vec3 axis = d6Bottom - d6Top;
   float len = length(axis);
@@ -59,8 +59,6 @@ void d6Apply(inout vec3 colour) {
   colour *= gain * tint;
   colour = mix(colour, d6Cool * 0.5,
     d6Haze * shaft * (1.0 - exp(-0.035 * distance(cameraPosition, d6World))));
-  colour += d6Accent * d6Wall * landing
-    * (1.0 - smoothstep(1.0, 1.2, d6World.y - d6Bottom.y));
 }
 `;
 
@@ -73,7 +71,6 @@ export function installLightPreset(root: THREE.Object3D, preset: LightPreset | n
     d6Cool: { value: new THREE.Vector3(...(preset === "a" ? [1, 1, 1] as const : preset === "b" ? coolB : cool)) },
     d6Grade: { value: new THREE.Vector4(preset === "c" ? 0.4 : 1, preset === "b" ? 0.18 : 0, preset === "a" ? 1 : preset === "b" ? 1.9 : 1.6, preset === "c" ? 6.5 : 0) },
     d6Haze: { value: preset === "c" ? 1 : 0 },
-    d6Accent: { value: new THREE.Color("#E8318A").multiplyScalar(0.4) },
   };
   const patched = new Set<THREE.Material>();
   root.traverse((object) => {
@@ -84,7 +81,6 @@ export function installLightPreset(root: THREE.Object3D, preset: LightPreset | n
       if (p.name === "kit-fallback") fallback = true;
     }
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      const wall = material.name === "mat.wall" || mesh.name === "escalator-shell-sides";
       const selected = /^mat\.(wall|ceiling|floor|floorPaid|floorPlatform)$/.test(material.name)
         || /^escalator-shell-(sides|soffits)$/.test(mesh.name)
         || mesh.name === "escalator-steps:e:ac906cd95e89401b9b11858e02f20895" || mesh.name === "escalator-steps:all"
@@ -95,7 +91,7 @@ export function installLightPreset(root: THREE.Object3D, preset: LightPreset | n
       const previousKey = material.customProgramCacheKey;
       material.onBeforeCompile = (shader, renderer) => {
         previous.call(material, shader, renderer);
-        Object.assign(shader.uniforms, uniforms, { d6Wall: { value: wall ? 1 : 0 } });
+        Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = `varying vec3 d6World;\n${shader.vertexShader}`.replace("#include <project_vertex>", `#include <project_vertex>
           vec4 d6Position = vec4(transformed, 1.0);
           #ifdef USE_BATCHING

@@ -756,14 +756,17 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     gateIc: track(new THREE.MeshStandardMaterial({ color: "#1a507e", emissive: "#3983b0", emissiveIntensity: 0.18, roughness: 0.45 })),
     gateOk: track(new THREE.MeshStandardMaterial({ color: "#247c53", emissive: "#4bcb86", emissiveIntensity: 0.16, roughness: 0.45 })),
     flap: track(new THREE.MeshStandardMaterial({ color: "#e64060", roughness: 0.4, transparent: true, opacity: 0.85 })),
-    psd: track(new THREE.MeshStandardMaterial({ color: "#d4d8dc", roughness: 0.3, metalness: 0.5 })),
+    psd: track(new THREE.MeshStandardMaterial({ color: "#666d72", roughness: 0.46, metalness: 0.55 })),
+    psdFrame: track(new THREE.MeshStandardMaterial({ color: "#9ca5aa", roughness: 0.32, metalness: 0.65 })),
+    platformPlinth: track(new THREE.MeshStandardMaterial({ color: "#333639", roughness: 0.74 })),
+    platformContact: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })),
     trackBed: track(new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.95 })),
     rail: track(new THREE.MeshStandardMaterial({ color: "#8d8f92", roughness: 0.3, metalness: 0.9 })),
     accent: track(new THREE.MeshStandardMaterial({ color: OEDO_MAGENTA, roughness: 0.4, emissive: OEDO_MAGENTA, emissiveIntensity: 0.15 })),
     portal: track(new THREE.MeshBasicMaterial({ color: "#7fd3ff", transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: opts.quality === "low" })),
     sidewalk: track(new THREE.MeshStandardMaterial({ color: "#a39e96", roughness: 0.9 })),
     tunnel: track(new THREE.MeshStandardMaterial({ color: "#3a3b3d", roughness: 0.95, side: THREE.DoubleSide })),
-    psdLeaf: track(new THREE.MeshStandardMaterial({ color: "#c9d6dd", roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.85 })),
+    psdLeaf: track(new THREE.MeshStandardMaterial({ color: "#b4ccd1", roughness: 0.24, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })),
     trainBody: track(new THREE.MeshStandardMaterial({ color: "#d9dcde", roughness: 0.3, metalness: 0.75 })),
     trainWindow: track(new THREE.MeshStandardMaterial({ color: "#1c232a", roughness: 0.08, metalness: 0.2, emissive: "#fff2d6", emissiveIntensity: 0.35 })),
     trainDoor: track(new THREE.MeshStandardMaterial({ color: "#b8bdc1", roughness: 0.25, metalness: 0.8 })),
@@ -785,7 +788,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     stopS: number;
     dirSign: number;
     cars: THREE.Group[];
-    leafMesh: THREE.InstancedMesh;
+    leafMeshes: THREE.InstancedMesh[];
     leaves: { s: number; dir: number }[];
     phase: number;
     far: number;
@@ -801,7 +804,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     g.name = `level-${lv.label}`;
     levelGroups.set(lv.floorId, g);
     root.add(g);
-    const isPlatform = lv.label === "B6";
+    const trackside = lv.walls.filter((w) => w.kind === "trackside");
+    const isPlatform = trackside.length > 0;
 
     const floorFree: THREE.BufferGeometry[] = [];
     const floorPaid: THREE.BufferGeometry[] = [];
@@ -854,7 +858,48 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // walls (u continuous along each segment)
     for (const w of lv.walls.filter((w) => w.finish === "fascia")) fasciaGeos.push(enclosureWallGeometry(w));
     // public-facing "room" walls use the station cladding as well; plain material only for very short jogs
-    const wg = cladWallGeometry([...lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia"), ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    const walls = lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia");
+    const members: THREE.BufferGeometry[] = [];
+    if (isPlatform) {
+      // The alternating track-edge returns are only a few centimetres long in plan.
+      // Give each return a proper face along the platform, with the same band datum.
+      const endpoint = (p: XY) => `${p.x},${p.y}`;
+      const trackEnds = new Set(trackside.flatMap((w) => [endpoint(w.a), endpoint(w.b)]));
+      for (let i = walls.length - 1; i >= 0; i--) {
+        const w = walls[i]!;
+        if (w.finish || stableHypot(w.b.x - w.a.x, w.b.y - w.a.y) > 0.15 ||
+          !trackEnds.has(endpoint(w.a)) || !trackEnds.has(endpoint(w.b))) continue;
+        walls.splice(i, 1);
+        const midZ = (lv.z + lv.ceilingZ) / 2;
+        const member = boxAlong(v3({ ...w.a, z: midZ }), v3({ ...w.b, z: midZ }), 0.14, lv.ceilingZ - lv.z);
+        const position = member.attributes.position!, uv = member.attributes.uv!;
+        for (let j = 0; j < position.count; j++) uv.setY(j, (position.getY(j) - lv.z) / 3.2);
+        members.push(member);
+      }
+      const plinths: THREE.BufferGeometry[] = [], contacts: THREE.BufferGeometry[] = [];
+      for (const w of walls) {
+        if (w.finish || w.zMin !== lv.z) continue;
+        const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, length = stableHypot(dx, dy);
+        const inward = { x: -dy / length * w.side, y: dx / length * w.side };
+        const toe = (p: XY) => v3({ x: p.x + inward.x * 0.015, y: p.y + inward.y * 0.015, z: lv.z + 0.045 });
+        plinths.push(boxAlong(toe(w.a), toe(w.b), 0.04, 0.10));
+        const contact = new THREE.PlaneGeometry(length, 0.22).rotateX(-Math.PI / 2);
+        contact.setAttribute("color", new THREE.Float32BufferAttribute([
+          0, 0, 0, w.side < 0 ? 0.42 : 0, 0, 0, 0, w.side < 0 ? 0.42 : 0,
+          0, 0, 0, w.side > 0 ? 0.42 : 0, 0, 0, 0, w.side > 0 ? 0.42 : 0,
+        ], 4));
+        contact.rotateY(Math.atan2(dy, dx));
+        contact.translate((w.a.x + w.b.x) / 2 + inward.x * 0.11, lv.z + 0.003, -(w.a.y + w.b.y) / 2 - inward.y * 0.11);
+        contacts.push(contact);
+      }
+      for (const [geos, material] of [[plinths, mat.platformPlinth], [contacts, mat.platformContact]] as const) {
+        const geo = merged(geos);
+        if (geo) g.add(new THREE.Mesh(track(geo), material));
+      }
+    }
+    const cladding = cladWallGeometry([...walls, ...layout.cornerFills.filter((w) => w.level === lv.label)]);
+    if (cladding) members.push(cladding);
+    const wg = members.length > 1 ? merged(members) : members[0];
     if (wg) {
       const m = new THREE.Mesh(track(wg), mat.wall);
       m.receiveShadow = true;
@@ -874,7 +919,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     if (rg) g.add(new THREE.Mesh(track(rg), mat.steel));
 
     // platform: platform doors along trackside walls + track bed beyond
-    if (isPlatform) buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g, lv.floorId);
+    if (isPlatform) buildPlatformEdge(trackside, lv.z, g, lv.floorId);
   }
   // Fascia joins the existing stair-concrete batch below; shaft cladding is merged with the
   // source walls per level. No extra wall material draw is needed for the new enclosure.
@@ -1486,8 +1531,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         add(merged(tunnel), mat.tunnel);
         add(merged(lamps), mat.light);
 
-        // Platform screen doors (#870): the openings line up with the train doors, and the fixed panels
-        // and caps fill between them out to the same two ends as before. Generic simplified design.
+        // Platform screen doors (#870): retain the train-aligned openings and dress the solid
+        // bays and sliding glazed leaves as one half-height kit.
         const stopS = (platA + platB) / 2;
         const module = 5.6;
         const doorW = PLATFORM_DOOR_WIDTH;
@@ -1524,25 +1569,45 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           fillFrom = c + doorW / 2;
         }
         if (visEnd > fillFrom + 0.01) spans.push([fillFrom, visEnd]);
-        // No closure may capture panels/caps: it would share this block's scope with the train closures,
+        // No closure may capture the finish arrays: it would share this block's scope with the train closures,
         // keeping the merged source arrays alive (geometry-lifetime.test.ts).
-        const panels = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 0.65), P(at(b, 0.06), z + 0.65), 0.16, 1.3));
-        const caps = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 1.31), P(at(b, 0.06), z + 1.31), 0.2, 0.04));
+        const panels = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 0.65), P(at(b, 0.06), z + 0.65), 0.13, 1.24));
+        const caps = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 1.323), P(at(b, 0.06), z + 1.323), 0.17, 0.014));
+        const frames: THREE.BufferGeometry[] = [];
+        for (const [a, b] of spans) {
+          for (const h of [0.055, 1.285]) frames.push(boxAlong(P(at(a, 0.06), z + h), P(at(b, 0.06), z + h), 0.17, 0.062));
+          for (const s of [a + 0.025, b - 0.025]) {
+            frames.push(boxAlong(P(at(s - 0.025, 0.06), z + 0.67), P(at(s + 0.025, 0.06), z + 0.67), 0.17, 1.29));
+          }
+        }
         // Collision keeps the original 5.6 m modules (#870: unchanged on purpose; see enclosure.test.ts).
         for (let s = platA + 0.3; s + module <= platB + 0.01; s += module) {
           propWalls.push({ a: at(s, 0.02), b: at(s + module, 0.02), zMin: z - 0.1, zMax: z + 1.35, side: 1, kind: "wall", bodyMin: z - 0.5 });
         }
         add(merged(panels), mat.psd);
+        add(merged(frames), mat.psdFrame);
         add(merged(caps), mat.accent);
-        const leafMesh = new THREE.InstancedMesh(track(new THREE.BoxGeometry(doorW / 2 - 0.04, 1.2, 0.06)), mat.psdLeaf, Math.max(1, leaves.length));
-        leafMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        leafMesh.count = leaves.length;
-        g.add(leafMesh);
+        const leafWidth = doorW / 2 - 0.025;
+        const leafFrame = merged([
+          new THREE.BoxGeometry(leafWidth, 0.18, 0.05).translate(0, -0.53, 0),
+          new THREE.BoxGeometry(leafWidth, 0.055, 0.05).translate(0, 0.613, 0),
+          ...[-1, 1].map((side) => new THREE.BoxGeometry(0.048, 1.025, 0.05).translate(side * (leafWidth - 0.048) / 2, 0.0725, 0)),
+        ])!;
+        const leafGlass = new THREE.PlaneGeometry(leafWidth - 0.096, 1.025).translate(0, 0.0725, 0);
+        const leafMeshes = [
+          new THREE.InstancedMesh(track(leafFrame), mat.psdFrame, Math.max(1, leaves.length)),
+          new THREE.InstancedMesh(track(leafGlass), mat.psdLeaf, Math.max(1, leaves.length)),
+        ];
+        for (const mesh of leafMeshes) {
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          mesh.count = leaves.length;
+          g.add(mesh);
+        }
 
         // Train: 8 small-profile cars (generic original design; line-colour accent only).
         const cars = buildTrain(TRAIN_CARS);
         for (const c of cars) g.add(c);
-        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMesh, leaves, phase: gi * headway / 2, far: EXT + 60 });
+        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, leaves, phase: gi * headway / 2, far: EXT + 60 });
       });
   }
 
@@ -1644,12 +1709,12 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         const ls = lf.s + lf.dir * open * 1.1;
         const p = tr.at(ls, 0.17);
         const tg = tr.tangentAt(ls);
-        tmpP.set(p.x, tr.z + 0.62, -p.y);
+        tmpP.set(p.x, tr.z + 0.65, -p.y);
         tmpQ.setFromEuler(tmpE.set(0, Math.atan2(tg.y, tg.x), 0));
         tmpM.compose(tmpP, tmpQ, tmpS);
-        tr.leafMesh.setMatrixAt(i, tmpM);
+        for (const mesh of tr.leafMeshes) mesh.setMatrixAt(i, tmpM);
       });
-      tr.leafMesh.instanceMatrix.needsUpdate = true;
+      for (const mesh of tr.leafMeshes) mesh.instanceMatrix.needsUpdate = true;
     }
     for (const { cars, meshes } of trainBatches) {
       for (const mesh of meshes) {
