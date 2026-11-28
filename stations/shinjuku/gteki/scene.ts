@@ -308,7 +308,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   } };
   const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}), ...(options.exitLook ? { exitLook: options.exitLook } : {}) });
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
-  installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
+  if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
 
   // Invisible walk proxies: the explorer raycasts these from above (non-recursive), so each is a Mesh.

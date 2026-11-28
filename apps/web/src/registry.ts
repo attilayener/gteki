@@ -55,7 +55,7 @@ function isSceneModule(m: unknown): m is StationSceneModule {
 function withoutExitLook(bundle: StationBundle): StationBundle {
   return {
     ...bundle,
-    assets: bundle.assets?.filter((asset) => asset.id !== "exit1-look"),
+    assets: bundle.assets?.filter((asset) => !asset.uri.startsWith("assets/look/")),
     sources: bundle.sources.filter((source) => source.id !== "gteki-shinjuku-exit1-look"),
   };
 }

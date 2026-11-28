@@ -1443,6 +1443,7 @@ buildDepartmentStores	function	stations/shinjuku/scene/department-stores.ts
 attachDepatoPreview	function	stations/shinjuku/scene/depato.ts
 depatoPreviewBundle	function	stations/shinjuku/scene/depato.ts
 layouts	const	stations/shinjuku/scene/depato.ts
+loadExitLook	function	stations/shinjuku/scene/exit-look.ts
 ACCESS_WORDING	const	stations/shinjuku/scene/fare-fence.ts
 FareProtection	interface	stations/shinjuku/scene/fare-fence.ts
 Fence	interface	stations/shinjuku/scene/fare-fence.ts

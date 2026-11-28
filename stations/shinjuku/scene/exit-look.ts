@@ -1,17 +1,26 @@
 import * as THREE from "three";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
 
-export async function loadExitLook(ctx: SceneContext, look: StationLook) {
+async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", look: StationLook) {
   const [{ scene: root }, lightMap] = await Promise.all([
-    ctx.loadGlb("assets/look/gteki_shinjuku_exit1.glb"),
-    ctx.loadTexture(`assets/look/exit1-${look}.jpg`, { flipY: false }),
+    ctx.loadGlb(`assets/look/gteki_shinjuku_${kit}.glb`),
+    ctx.loadTexture(`assets/look/${kit}-${look}.jpg`, { flipY: false }),
   ]);
   lightMap.channel = 1;
   lightMap.flipY = false;
   lightMap.colorSpace = THREE.SRGBColorSpace;
   lightMap.anisotropy = 4;
+  return { root, lightMap };
+}
+
+export async function loadExitLook(ctx: SceneContext, look: StationLook) {
+  const [{ root, lightMap }, shaft, platformKit] = await Promise.all([
+    loadKit(ctx, "exit1", look),
+    loadKit(ctx, "escalator", look),
+    loadKit(ctx, "platform", look),
+  ]);
   const dusk = look === "dusk";
-  const resources = new Set<{ dispose(): void }>([lightMap]);
+  const resources = new Set<{ dispose(): void }>([lightMap, shaft.lightMap, platformKit.lightMap]);
   root.name = "exit1-baked-look";
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -64,6 +73,59 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
     }
   });
 
+  shaft.root.name = "escalator-baked-look";
+  shaft.root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.userData.goldenRole = "stairs_ramps";
+    resources.add(object.geometry);
+    for (const m of [object.material].flat() as THREE.MeshStandardMaterial[]) {
+      resources.add(m);
+      m.envMapIntensity = .28;
+      if (m.name === "gteki_escalator_glass") {
+        m.opacity = .11;
+        m.depthWrite = false;
+        m.side = THREE.DoubleSide;
+        m.forceSinglePass = true;
+      }
+      if (m.name === "gteki_escalator_rubber") m.color.set("#151922");
+      if (m.name.endsWith("_led")) {
+        m.emissive.set(m.name.endsWith("cool_led") ? (dusk ? "#8bb7da" : "#72e1ff") : "#ffd395");
+        m.emissiveIntensity = .93;
+      }
+      if (object.geometry.hasAttribute("uv1")) {
+        m.color.set("#879398");
+        m.lightMap = shaft.lightMap;
+        m.lightMapIntensity = 2.3;
+      }
+    }
+  });
+
+  const platform = { fixed: [] as THREE.Mesh[], leaves: [] as THREE.Mesh[], plinth: [] as THREE.Mesh[] };
+  platformKit.root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const m = object.material as THREE.MeshStandardMaterial;
+    resources.add(object.geometry).add(m);
+    m.envMapIntensity = .35;
+    if (m.name.endsWith("_glass")) {
+      m.side = THREE.DoubleSide;
+      m.depthWrite = false;
+      m.forceSinglePass = true;
+    }
+    if (object.geometry.hasAttribute("uv1")) {
+      m.lightMap = platformKit.lightMap;
+      m.lightMapIntensity = 2.6;
+    }
+    if (m.name === "gteki_platform_plinth") {
+      object.geometry.translate(-6, 0, 0);
+      platform.plinth.push(object);
+    } else if (m.name.startsWith("gteki_platform_leaf_")) {
+      object.geometry.translate(-3, 0, 0);
+      platform.leaves.push(object);
+    } else {
+      platform.fixed.push(object);
+    }
+  });
+
   const canvas = document.createElement("canvas");
   canvas.width = 768;
   canvas.height = 160;
@@ -86,5 +148,5 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   sign.position.set(0, 2.35, 2.793);
   sign.rotation.y = Math.PI;
   root.add(sign);
-  return { look, root, dispose() { for (const resource of resources) resource.dispose(); } };
+  return { look, root, escalator: shaft.root, platform, dispose() { for (const resource of resources) resource.dispose(); } };
 }

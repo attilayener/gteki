@@ -5,7 +5,7 @@ updated: 2026-11-03 JST
 ---
 # Shinjuku vertical kit
 
-- `tools/blender/build_exit1_look.py` builds the render-only Exit 1 canopy, guard, landing and stair reveals with separate dusk/anime UV1 Cycles lightmaps. `stations/shinjuku/scene/exit-look.ts` loads the chosen bake and the shared GLB on both quality tiers. Added 2026-11-29 JST.
+- `tools/blender/build_exit1_look.py` builds the render-only Exit 1 canopy and stairs, long escalator bank finishes, and B7 platform doors and wall bases with separate dusk/anime UV1 Cycles lightmaps. `stations/shinjuku/scene/exit-look.ts` loads the chosen bakes and shared GLBs on both quality tiers. Added 2026-11-29 JST.
 - `stations/shinjuku/scene/stairProfile.ts` shares visible tread dimensions and the nosing-line walk surface between the scene builder and stair proxies. Updated 2026-11-17 JST.
 - `stations/shinjuku/scene/kit/swap.ts` collects anchors, plans resident placements, builds batches and atomically removes the replaced static finishes.
 - `stations/shinjuku/scene/kit/place.ts` keeps the 3 MB geometry / 8 MB texture guards station-wide; vertical triangles and draws are admitted at runtime.

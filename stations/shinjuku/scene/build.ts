@@ -786,7 +786,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     stopS: number;
     dirSign: number;
     cars: THREE.Group[];
-    leafMesh: THREE.InstancedMesh;
+    leafMeshes: THREE.InstancedMesh[];
     leaves: { s: number; dir: number }[];
     phase: number;
     far: number;
@@ -875,7 +875,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     if (rg) g.add(new THREE.Mesh(track(rg), mat.steel));
 
     // platform: platform doors along trackside walls + track bed beyond
-    if (isPlatform) buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g, lv.floorId);
+    if (isPlatform) {
+      const plinth = opts.exitLook?.platform.plinth;
+      if (plinth) {
+        const bases = coalesceWallPanels(lv.walls).filter((w) =>
+          w.kind === "room" && Math.abs(w.zMin - lv.z) < .17 && w.zMax >= lv.z + .2);
+        placePlatformPanels(plinth, bases.map(({ a, b }) => [a, b]), lv.z, g);
+      }
+      buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g, lv.floorId);
+    }
   }
   // Fascia joins the existing stair-concrete batch below; shaft cladding is merged with the
   // source walls per level. No extra wall material draw is needed for the new enclosure.
@@ -988,6 +996,13 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     root.add(mesh);
   }
   const escalators: BuiltStation["escalators"] = [];
+  const dressedEscalators = opts.exitLook ? new Set([
+    "e:ac906cd95e89401b9b11858e02f20895",
+    "e:2768d162a2d648cf9df2fc76ca89257f",
+    "e:fc787100b15241da8b07d38622acbfd7",
+  ]) : null;
+  const escalatorLooks: { model: THREE.Object3D; bounds: THREE.Box3 }[] = [];
+  const viewerPoint = new THREE.Vector3();
   const stepCount = (r: Run) => Math.ceil(stableHypot(stableHypot(r.b.x - r.a.x, r.b.y - r.a.y) || 1, r.b.z - r.a.z) / 0.4);
   const lowStepSizes = opts.quality === "low" ? layout.runs.filter(r => r.mode === "escalator").map(r => {
     const L = stableHypot(r.b.x - r.a.x, r.b.y - r.a.y) || 1;
@@ -1073,6 +1088,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           }
         }
       } else {
+        if (dressedEscalators?.has(r.edgeId)) {
+          const model = opts.exitLook!.escalator.clone();
+          model.position.copy(v3(lo));
+          model.rotation.y = Math.atan2(-dx, dy);
+          model.scale.set(1, dz / 19.13, L / 35.55);
+          model.visible = false;
+          root.add(model);
+          escalatorLooks.push({ model, bounds: new THREE.Box3().setFromPoints([v3(lo), v3(hi)]) });
+        }
         // escalator truss + balustrades
         // Truss top sits 0.25 m under the incline, below the step profile's lowest point (about 0.17 m).
         // Darker under the skirt and steps, open towards the bottom.
@@ -1117,7 +1141,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // balustrade and its collider, including the handrail and escalator skirt.
     const runsById = new Map(layout.runs.map((r) => [r.edgeId, r]));
     for (const w of layout.runWalls) {
-      if (dressedFlight && w.runEdgeId === dressedFlight) continue;
+      if (w.runEdgeId && (w.runEdgeId === dressedFlight || dressedEscalators?.has(w.runEdgeId))) continue;
       const r = runsById.get(w.runEdgeId!)!;
       const d = { x: r.b.x - r.a.x, y: r.b.y - r.a.y };
       const l2 = d.x * d.x + d.y * d.y;
@@ -1367,8 +1391,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // ---- wayfinding signs from the verified graph and original station identity
   const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
+  const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
   const kitSwap = opts.kit && ledger
-    ? opts.kit.apply({ THREE, bundle, plan, layout, protection, liftAnchors, root, ledger, levelGroups, track }) ?? undefined
+    ? opts.kit.apply({ THREE, bundle, plan, layout: kitLayout, protection, liftAnchors, root, ledger, levelGroups, track }) ?? undefined
     : undefined;
   // Runs whose balustrade the kit replaced; only these get the kit comb plates.
   const combed = new Set(kitSwap?.placed.filter((p) => p.replaces === "escalator-balustrade").map((p) => p.anchorKey));
@@ -1385,6 +1410,21 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   installTightCulling(root, opts.quality);
 
   // ---- platform edge helper
+  function placePlatformPanels(parts: THREE.Mesh[], spans: [XY, XY][], z: number, group: THREE.Group) {
+    const position = new THREE.Vector3(), scale = new THREE.Vector3(), yaw = new THREE.Euler();
+    const rotation = new THREE.Quaternion(), matrix = new THREE.Matrix4();
+    for (const part of parts) {
+      const batch = new THREE.InstancedMesh(part.geometry, part.material, spans.length);
+      spans.forEach(([a, b], i) => {
+        position.set((a.x + b.x) / 2, z, -(a.y + b.y) / 2);
+        rotation.setFromEuler(yaw.set(0, Math.atan2(b.y - a.y, b.x - a.x), 0));
+        scale.set(stableHypot(b.x - a.x, b.y - a.y), 1, 1);
+        batch.setMatrixAt(i, matrix.compose(position, rotation, scale));
+      });
+      group.add(batch);
+    }
+  }
+
   function buildPlatformEdge(walls: WallSeg[], z: number, g: THREE.Group, floorId: string) {
     // Group trackside walls into platform edges by outward (track-facing) normal.
     type Grp = { out: XY; walls: WallSeg[]; len: number };
@@ -1531,23 +1571,32 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         if (visEnd > fillFrom + 0.01) spans.push([fillFrom, visEnd]);
         // No closure may capture panels/caps: it would share this block's scope with the train closures,
         // keeping the merged source arrays alive (geometry-lifetime.test.ts).
-        const panels = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 0.65), P(at(b, 0.06), z + 0.65), 0.16, 1.3));
-        const caps = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 1.31), P(at(b, 0.06), z + 1.31), 0.2, 0.04));
+        const platform = opts.exitLook?.platform;
+        if (platform) {
+          placePlatformPanels(platform.fixed, spans.map(([a, b]) => [at(a, 0.06), at(b, 0.06)]), z, g);
+        } else {
+          const panels = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 0.65), P(at(b, 0.06), z + 0.65), 0.16, 1.3));
+          const caps = spans.map(([a, b]) => boxAlong(P(at(a, 0.06), z + 1.31), P(at(b, 0.06), z + 1.31), 0.2, 0.04));
+          add(merged(panels), mat.psd);
+          add(merged(caps), mat.accent);
+        }
         // Collision keeps the original 5.6 m modules (#870: unchanged on purpose; see enclosure.test.ts).
         for (let s = platA + 0.3; s + module <= platB + 0.01; s += module) {
           propWalls.push({ a: at(s, 0.02), b: at(s + module, 0.02), zMin: z - 0.1, zMax: z + 1.35, side: 1, kind: "wall", bodyMin: z - 0.5 });
         }
-        add(merged(panels), mat.psd);
-        add(merged(caps), mat.accent);
-        const leafMesh = new THREE.InstancedMesh(track(new THREE.BoxGeometry(doorW / 2 - 0.04, 1.2, 0.06)), mat.psdLeaf, Math.max(1, leaves.length));
-        leafMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        leafMesh.count = leaves.length;
-        g.add(leafMesh);
+        const leafParts = platform?.leaves ?? [new THREE.Mesh(track(new THREE.BoxGeometry(doorW / 2 - 0.04, 1.2, 0.06)), mat.psdLeaf)];
+        const leafMeshes = leafParts.map((part) => {
+          const leaf = new THREE.InstancedMesh(part.geometry, part.material, Math.max(1, leaves.length));
+          leaf.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          leaf.count = leaves.length;
+          g.add(leaf);
+          return leaf;
+        });
 
         // Train: 8 small-profile cars (generic original design; line-colour accent only).
         const cars = buildTrain(TRAIN_CARS);
         for (const c of cars) g.add(c);
-        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMesh, leaves, phase: gi * headway / 2, far: EXT + 60 });
+        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, leaves, phase: gi * headway / 2, far: EXT + 60 });
       });
   }
 
@@ -1652,9 +1701,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         tmpP.set(p.x, tr.z + 0.62, -p.y);
         tmpQ.setFromEuler(tmpE.set(0, Math.atan2(tg.y, tg.x), 0));
         tmpM.compose(tmpP, tmpQ, tmpS);
-        tr.leafMesh.setMatrixAt(i, tmpM);
+        for (const leaf of tr.leafMeshes) leaf.setMatrixAt(i, tmpM);
       });
-      tr.leafMesh.instanceMatrix.needsUpdate = true;
+      for (const leaf of tr.leafMeshes) leaf.instanceMatrix.needsUpdate = true;
     }
     for (const { cars, meshes } of trainBatches) {
       for (const mesh of meshes) {
@@ -1794,7 +1843,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     levelGroups,
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
-    setViewer(position) { surface.setViewer(position); kitSwap?.lod?.update(position); },
+    setViewer(position) {
+      surface.setViewer(position);
+      kitSwap?.lod?.update(position);
+      if (escalatorLooks.length) {
+        viewerPoint.set(position.x, position.z, -position.y);
+        for (const { model, bounds } of escalatorLooks) model.visible = bounds.distanceToPoint(viewerPoint) < 24;
+      }
+    },
     trainStatus,
     trainAudio,
     ...(kitSwap ? { kitSwap } : {}),

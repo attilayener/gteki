@@ -25,7 +25,7 @@ python3 tools/blender/validate_glb.py --require-occlusion assets/library/glb/*.g
 
 Viewer: `pnpm --dir tools/blender/web_preview install && pnpm --dir tools/blender/web_preview dev`, then open `/?asset=<id>` or `/?mode=gallery`.
 
-For the Shinjuku Exit 1 look kit on macOS, run `nice -n 15 /opt/homebrew/bin/blender -b --python-exit-code 1 -P tools/blender/build_exit1_look.py`. This writes the beveled render-only GLB and the two UV1 JPEGs to `stations/shinjuku/gteki/assets/look/`. Cycles bakes diffuse direct and indirect light plus AO. Blender's bundled OpenImageDenoise filters the linear HDR diffuse bakes before JPEG encoding.
+For the Shinjuku V2 look kit on macOS, run `nice -n 15 /opt/homebrew/bin/blender -b --python-exit-code 1 -P tools/blender/build_exit1_look.py`. This writes the beveled render-only entrance, escalator and platform GLBs and their two UV1 JPEGs each to `stations/shinjuku/gteki/assets/look/`. Cycles bakes diffuse direct and indirect light plus AO. Blender's bundled OpenImageDenoise filters the linear HDR diffuse bakes before JPEG encoding.
 
 ## Shared AO atlases (C3)
 

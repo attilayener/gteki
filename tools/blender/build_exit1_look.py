@@ -1,4 +1,4 @@
-"""Build the render-only Exit 1 kit and both UV1 Cycles lightmaps."""
+"""Build the render-only Exit 1 and long escalator kits with UV1 Cycles lightmaps."""
 import ctypes as c
 import math
 import sys
@@ -13,7 +13,6 @@ from validate_glb import CONTRACT, encode_glb, parse_glb
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "stations/shinjuku/gteki/assets/look"
-ID = "gteki_shinjuku_exit1"
 SIZE = 768
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -34,7 +33,7 @@ receivers = []
 
 
 def material(name, color, roughness, metal=0, alpha=1, emission=0):
-    mat = bpy.data.materials.new("gteki_exit1_" + name)
+    mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*color, 1)
@@ -69,9 +68,9 @@ def box(name, xyz, size, mat, bevel=.01, receiver=False):
     return part(obj, mat, receiver)
 
 
-def beam(name, a, b, section, mat, bevel=.006):
+def beam(name, a, b, section, mat, bevel=.006, receiver=False):
     a, b = Vector(a), Vector(b)
-    obj = box(name, (a + b) / 2, (*section, (b - a).length), mat, bevel)
+    obj = box(name, (a + b) / 2, (*section, (b - a).length), mat, bevel, receiver)
     obj.rotation_euler = (b - a).to_track_quat("Z", "Y").to_euler()
     return obj
 
@@ -97,17 +96,143 @@ def join(name, objects):
     return obj
 
 
-stone = material("landing", (.30, .32, .34), .38, .12)
-ceramic = material("porcelain", (.23, .25, .27), .57)
-stairs = material("tread", (.24, .25, .27), .64)
-rear = material("enamel", (.085, .105, .13), .48, .18)
-frame = material("steel", (.12, .155, .19), .30, .62)
-lip = material("trim", (.22, .28, .32), .32, .52)
-rubber = material("nosing", (.047, .057, .067), .72)
-glass = material("glass", (.29, .51, .59), .19, 0, .12)
-sign = material("sign", (.019, .027, .043), .51)
-white = material("led", (1, .83, .58), .32, emission=1.2)
-accent = material("stair_led", (1, .40, .48), .32, emission=1.1)
+# Glass is transparent to the bake. The actual strip positions drive direct
+# light and bounce via area emitters, with a world and directional sky source.
+def area(name, p, target, width, height):
+    light = bpy.data.lights.new(name, "AREA")
+    light.shape, light.size, light.size_y = "RECTANGLE", width, height
+    obj = bpy.data.objects.new(name, light)
+    scene.collection.objects.link(obj)
+    obj.location, obj.rotation_euler = p, (Vector(target) - Vector(p)).to_track_quat("-Z", "Y").to_euler()
+    return light
+
+
+def denoise(rgb):
+    library = Path(bpy.app.binary_path).parents[1] / "Resources/lib/libOpenImageDenoise.dylib"
+    oidn = c.CDLL(str(library))
+
+    def api(name, result, *args):
+        fn = getattr(oidn, "oidn" + name)
+        fn.restype, fn.argtypes = result, args
+        return fn
+
+    ptr, string, size = c.c_void_p, c.c_char_p, c.c_size_t
+    device = api("NewDevice", ptr, c.c_int)(1)  # OIDN_DEVICE_TYPE_CPU
+    api("SetDeviceInt", None, ptr, string, c.c_int)(device, b"numThreads", scene.render.threads)
+    api("CommitDevice", None, ptr)(device)
+    lightmap = api("NewFilter", ptr, ptr, string)(device, b"RT")
+    api("SetFilterBool", None, ptr, string, c.c_bool)(lightmap, b"hdr", True)
+    set_image = api("SetSharedFilterImage", None, ptr, string, ptr, c.c_int,
+                    size, size, size, size, size)
+    for channel in (b"color", b"output"):
+        set_image(lightmap, channel, rgb.ctypes.data, 3, SIZE, SIZE, 0, 0, 0)  # OIDN_FORMAT_FLOAT3
+    api("CommitFilter", None, ptr)(lightmap)
+    api("ExecuteFilter", None, ptr)(lightmap)
+    message = string()
+    code = api("GetDeviceError", c.c_int, ptr, c.POINTER(string))(device, c.byref(message))
+    error = message.value
+    if code:
+        raise RuntimeError(f"OpenImageDenoise: {error!r}")
+    api("ReleaseFilter", None, ptr)(lightmap)
+    api("ReleaseDevice", None, ptr)(device)
+    return rgb
+
+
+def output(label, family, asset_id, prefix, apply_lighting):
+    body = join("VIS_illuminated_surfaces", receivers)
+    # Keep a planar UV0 in metres for the landing joints. UV1 belongs to the bake.
+    for layer in list(body.data.uv_layers):
+        body.data.uv_layers.remove(layer)
+    base = body.data.uv_layers.new(name="Surface")
+    for loop in body.data.loops:
+        x, y, _ = body.data.vertices[loop.vertex_index].co
+        base.data[loop.index].uv = (x, y)
+    uv = body.data.uv_layers.new(name="Lightmap")
+    body.data.uv_layers.active = uv
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(island_margin=.012, angle_limit=math.radians(72), area_weight=.1)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    fittings = [join("VIS_" + name.removeprefix(prefix), objects) for name, objects in groups.items()]
+
+    image = bpy.data.images.new("UV1 Cycles bake", SIZE, SIZE, alpha=False, float_buffer=True)
+    nodes = []
+    for mat in body.data.materials:
+        node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        mat.node_tree.nodes.active = node
+        nodes.append((mat, node))
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    for obj in fittings:
+        # Bake shadows from the framing and shoes. Area lights already represent the diffusers.
+        if any(term in obj.name for term in ("glass", "led")):
+            obj.hide_render = True
+
+
+    def bake(kind):
+        bpy.ops.object.bake(type=kind, uv_layer="Lightmap", margin=8)
+        pixels = np.empty(SIZE * SIZE * 4, dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        return pixels.reshape((-1, 4))
+
+
+    ao = bake("AO")[:, :1]
+    for look in ("dusk", "anime"):
+        apply_lighting(look)
+        scene.render.bake.use_pass_color = False
+        scene.render.bake.use_pass_direct = True
+        scene.render.bake.use_pass_indirect = True
+        pixels = bake("DIFFUSE")
+        rgb = denoise(np.ascontiguousarray(pixels[:, :3])) * (.55 + .45 * np.clip(ao, 0, 1))
+        # Keep highlights within the JPEG while preserving the soft light-pool tails.
+        pixels[:, :3] = np.clip(rgb * 1.8 / (1 + rgb * .68), 0, 1)
+        pixels[:, 3] = 1
+        image.pixels.foreach_set(pixels.ravel())
+        image.update()
+        scene.render.image_settings.file_format = "JPEG"
+        scene.render.image_settings.color_mode = "RGB"
+        scene.render.image_settings.quality = 91
+        image.save_render(str(OUT / f"{label}-{look}.jpg"), scene=scene)
+
+    for mat, node in nodes:
+        mat.node_tree.nodes.remove(node)
+    root = bpy.data.objects.new(asset_id, None)
+    scene.collection.objects.link(root)
+    for obj in [body, *fittings]:
+        obj.hide_render = False
+        obj.parent = root
+        obj.select_set(True)
+    root.select_set(True)
+    body.data.uv_layers.active = base
+    path = OUT / f"{asset_id}.glb"
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True)
+    doc, binary = parse_glb(path.read_bytes())
+    prims = [p for mesh in doc["meshes"] for p in mesh["primitives"]]
+    positions = [doc["accessors"][p["attributes"]["POSITION"]] for p in prims]
+    triangles = sum(doc["accessors"][p["indices"]]["count"] // 3 for p in prims)
+    doc["nodes"][doc["scenes"][0]["nodes"][0]]["extras"] = {"gteki": {
+        "contract": CONTRACT, "id": asset_id, "family": family, "variant": label, "version": "0.1.0",
+        "generator": "tools/blender/build_exit1_look.py", "params": {"allow_below_floor": True},
+        "bounds_m": {key: [fn(a[key][i] for a in positions) for i in range(3)] for key, fn in (("min", min), ("max", max))},
+        "triangles": triangles, "dimension_basis": "Shinjuku station layout", "fidelity": "original interpretation",
+        "navigation": "render-only", "provenance": "Original procedural Blender art", "license": "CC-BY-4.0",
+    }}
+    path.write_bytes(encode_glb(doc, binary))
+
+
+stone = material("gteki_exit1_landing", (.30, .32, .34), .38, .12)
+ceramic = material("gteki_exit1_porcelain", (.23, .25, .27), .57)
+stairs = material("gteki_exit1_tread", (.24, .25, .27), .64)
+rear = material("gteki_exit1_enamel", (.085, .105, .13), .48, .18)
+frame = material("gteki_exit1_steel", (.12, .155, .19), .30, .62)
+lip = material("gteki_exit1_trim", (.22, .28, .32), .32, .52)
+rubber = material("gteki_exit1_nosing", (.047, .057, .067), .72)
+glass = material("gteki_exit1_glass", (.29, .51, .59), .19, 0, .12)
+sign = material("gteki_exit1_sign", (.019, .027, .043), .51)
+white = material("gteki_exit1_led", (1, .83, .58), .32, emission=1.2)
+accent = material("gteki_exit1_stair_led", (1, .40, .48), .32, emission=1.1)
 
 # Canopy-local metres from the Exit 1 surface layout. +Y faces the street.
 # The guarded camera landing ends at y=2.9095; the stair descends away from it.
@@ -189,33 +314,6 @@ for x in (-.93, .93):
 box("Illuminated wayfinding case", (0, -end+.202, 2.35), (1.49, .125, .36), sign, .032)
 box("Street fascia", (0, end, 2.89), (3.53, .092, .20), frame, .015)
 
-body = join("VIS_illuminated_surfaces", receivers)
-# Keep a planar UV0 in metres for the landing joints. UV1 belongs to the bake.
-for layer in list(body.data.uv_layers):
-    body.data.uv_layers.remove(layer)
-base = body.data.uv_layers.new(name="Surface")
-for loop in body.data.loops:
-    x, y, _ = body.data.vertices[loop.vertex_index].co
-    base.data[loop.index].uv = (x, y)
-uv = body.data.uv_layers.new(name="Lightmap")
-body.data.uv_layers.active = uv
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(island_margin=.012, angle_limit=math.radians(72), area_weight=.1)
-bpy.ops.object.mode_set(mode="OBJECT")
-fittings = [join("VIS_" + name.removeprefix("gteki_exit1_"), objects) for name, objects in groups.items()]
-
-# Glass is transparent to the bake. The actual strip positions drive direct
-# light and bounce via area emitters, with a world and directional sky source.
-def area(name, p, target, width, height):
-    light = bpy.data.lights.new(name, "AREA")
-    light.shape, light.size, light.size_y = "RECTANGLE", width, height
-    obj = bpy.data.objects.new(name, light)
-    scene.collection.objects.link(obj)
-    obj.location, obj.rotation_euler = p, (Vector(target) - Vector(p)).to_track_quat("-Z", "Y").to_euler()
-    return light
-
-
 ceiling_lights = [area("Ceiling strip", (0, y, 2.96), (0, y, 0), 3.32, .06) for y in (-1.66, -.24, 1.18, 2.60)]
 vertical_lights = [area("Wall reveal", (x, -end+.20, 1.52), (x*.35, 0, 1.52), .055, 2.45) for x in (-1.55, 1.55)]
 stair_lights = []
@@ -230,62 +328,7 @@ sun_obj = bpy.data.objects.new("Sunset", sun)
 scene.collection.objects.link(sun_obj)
 sun_obj.rotation_euler = Vector((-.52, -.76, -.38)).to_track_quat("-Z", "Y").to_euler()
 
-image = bpy.data.images.new("UV1 Cycles bake", SIZE, SIZE, alpha=False, float_buffer=True)
-nodes = []
-for mat in body.data.materials:
-    node = mat.node_tree.nodes.new("ShaderNodeTexImage")
-    node.image = image
-    mat.node_tree.nodes.active = node
-    nodes.append((mat, node))
-bpy.ops.object.select_all(action="DESELECT")
-body.select_set(True)
-bpy.context.view_layer.objects.active = body
-for obj in fittings:
-    # Bake shadows from the framing and shoes. Area lights already represent the diffusers.
-    if obj.name in ("VIS_glass", "VIS_led", "VIS_stair_led"):
-        obj.hide_render = True
-
-
-def bake(kind):
-    bpy.ops.object.bake(type=kind, uv_layer="Lightmap", margin=8)
-    pixels = np.empty(SIZE * SIZE * 4, dtype=np.float32)
-    image.pixels.foreach_get(pixels)
-    return pixels.reshape((-1, 4))
-
-
-def denoise(rgb):
-    library = Path(bpy.app.binary_path).parents[1] / "Resources/lib/libOpenImageDenoise.dylib"
-    oidn = c.CDLL(str(library))
-
-    def api(name, result, *args):
-        fn = getattr(oidn, "oidn" + name)
-        fn.restype, fn.argtypes = result, args
-        return fn
-
-    ptr, string, size = c.c_void_p, c.c_char_p, c.c_size_t
-    device = api("NewDevice", ptr, c.c_int)(1)  # OIDN_DEVICE_TYPE_CPU
-    api("SetDeviceInt", None, ptr, string, c.c_int)(device, b"numThreads", scene.render.threads)
-    api("CommitDevice", None, ptr)(device)
-    lightmap = api("NewFilter", ptr, ptr, string)(device, b"RT")
-    api("SetFilterBool", None, ptr, string, c.c_bool)(lightmap, b"hdr", True)
-    set_image = api("SetSharedFilterImage", None, ptr, string, ptr, c.c_int,
-                    size, size, size, size, size)
-    for channel in (b"color", b"output"):
-        set_image(lightmap, channel, rgb.ctypes.data, 3, SIZE, SIZE, 0, 0, 0)  # OIDN_FORMAT_FLOAT3
-    api("CommitFilter", None, ptr)(lightmap)
-    api("ExecuteFilter", None, ptr)(lightmap)
-    message = string()
-    code = api("GetDeviceError", c.c_int, ptr, c.POINTER(string))(device, c.byref(message))
-    error = message.value
-    if code:
-        raise RuntimeError(f"OpenImageDenoise: {error!r}")
-    api("ReleaseFilter", None, ptr)(lightmap)
-    api("ReleaseDevice", None, ptr)(device)
-    return rgb
-
-
-ao = bake("AO")[:, :1]
-for look in ("dusk", "anime"):
+def exit_lighting(look):
     dusk = look == "dusk"
     background = scene.world.node_tree.nodes["Background"]
     background.inputs["Color"].default_value = (.24, .38, .73, 1) if dusk else (.67, .47, .32, 1)
@@ -295,42 +338,141 @@ for look in ("dusk", "anime"):
         light.color, light.energy = ((1, .76, .48), 40 if light in ceiling_lights else 32) if dusk else ((1, .93, .77), 27 if light in ceiling_lights else 19)
     for light in stair_lights:
         light.color, light.energy = ((1, .31, .44), 16) if dusk else ((.23, .71, 1), 24)
-    scene.render.bake.use_pass_color = False
-    scene.render.bake.use_pass_direct = True
-    scene.render.bake.use_pass_indirect = True
-    pixels = bake("DIFFUSE")
-    rgb = denoise(np.ascontiguousarray(pixels[:, :3])) * (.55 + .45 * np.clip(ao, 0, 1))
-    # Keep highlights within the JPEG while preserving the soft light-pool tails.
-    pixels[:, :3] = np.clip(rgb * 1.8 / (1 + rgb * .68), 0, 1)
-    pixels[:, 3] = 1
-    image.pixels.foreach_set(pixels.ravel())
-    image.update()
-    scene.render.image_settings.file_format = "JPEG"
-    scene.render.image_settings.color_mode = "RGB"
-    scene.render.image_settings.quality = 91
-    image.save_render(str(OUT / f"exit1-{look}.jpg"), scene=scene)
 
-for mat, node in nodes:
-    mat.node_tree.nodes.remove(node)
-root = bpy.data.objects.new(ID, None)
-scene.collection.objects.link(root)
-for obj in [body, *fittings]:
-    obj.hide_render = False
-    obj.parent = root
+
+output("exit1", "entrance", "gteki_shinjuku_exit1", "gteki_exit1_", exit_lighting)
+
+# B3–B6 bank. +Y climbs from the lower landing, at the drawn 1.25 m clear width.
+# The runtime fits the same authored module to each of the three plan runs.
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete()
+groups.clear()
+receivers.clear()
+length, rise, across = 35.55, 19.13, .705
+steel = material("gteki_escalator_skirt", (.32, .37, .40), .37, .38)
+frame = material("gteki_escalator_frame", (.12, .18, .21), .36, .47)
+rubber = material("gteki_escalator_rubber", (.015, .018, .022), .65)
+glass = material("gteki_escalator_glass", (.35, .56, .61), .19, 0, .11)
+upper = material("gteki_escalator_warm_led", (1, .71, .42), .35, emission=1.1)
+lower = material("gteki_escalator_cool_led", (.47, .76, 1), .35, emission=1.1)
+
+
+def incline(y):
+    return y / length * rise
+
+
+def handrail(x):
+    # Handrail returns gently into the machined shoes at both landings.
+    points = []
+    for i in range(9):
+        angle = math.pi * i / 8
+        y = .215 - .205 * math.sin(angle)
+        points.append((x, y, incline(y) + .785 - .205 * math.cos(angle)))
+    for i in reversed(range(9)):
+        angle = math.pi * i / 8
+        y = length - (.215 - .205 * math.sin(angle))
+        points.append((x, y, incline(y) + .785 - .205 * math.cos(angle)))
+    curve = bpy.data.curves.new("Extruded rubber", "CURVE")
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution = "3D", .037, 3
+    curve.use_fill_caps = True
+    spline = curve.splines.new("POLY")
+    spline.points.add(len(points)-1)
+    for point, xyz in zip(spline.points, points):
+        point.co = (*xyz, 1)
+    obj = bpy.data.objects.new("Continuous black handrail", curve)
+    scene.collection.objects.link(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
-root.select_set(True)
-body.data.uv_layers.active = base
-path = OUT / f"{ID}.glb"
-bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True)
-doc, binary = parse_glb(path.read_bytes())
-prims = [p for mesh in doc["meshes"] for p in mesh["primitives"]]
-positions = [doc["accessors"][p["attributes"]["POSITION"]] for p in prims]
-triangles = sum(doc["accessors"][p["indices"]]["count"] // 3 for p in prims)
-doc["nodes"][doc["scenes"][0]["nodes"][0]]["extras"] = {"gteki": {
-    "contract": CONTRACT, "id": ID, "family": "entrance", "variant": "exit1", "version": "0.1.0",
-    "generator": "tools/blender/build_exit1_look.py", "params": {"allow_below_floor": True},
-    "bounds_m": {key: [fn(a[key][i] for a in positions) for i in range(3)] for key, fn in (("min", min), ("max", max))},
-    "triangles": triangles, "dimension_basis": "Shinjuku surface layout", "fidelity": "original interpretation",
-    "navigation": "render-only", "provenance": "Original procedural Blender art", "license": "CC-BY-4.0",
-}}
-path.write_bytes(encode_glb(doc, binary))
+    bpy.ops.object.convert(target="MESH")
+    part(bpy.context.object, rubber)
+
+
+shaft_lamps = []
+for side in (-1, 1):
+    x = across * side
+    beam("Brushed stainless skirt", (x, .03, .12), (x, length-.03, incline(length-.03)+.12),
+         (.103, .36), steel, .013, True)
+    beam("Glass shoe lower rim", (x, .21, incline(.21)+.29), (x, length-.21, incline(length-.21)+.29),
+         (.116, .046), frame)
+    beam("Glass upper rim", (x, .23, incline(.23)+.914), (x, length-.23, incline(length-.23)+.914),
+         (.040, .028), frame)
+    for i in range(12):
+        a = .23 + (length-.46)*i/12
+        b = .23 + (length-.46)*(i+1)/12
+        panel("Clear balustrade", [(x,a+.004,incline(a)+.29), (x,b-.004,incline(b)+.29),
+              (x,b-.004,incline(b)+.924), (x,a+.004,incline(a)+.924)], glass)
+        if i:
+            beam("Slim glazing splice", (x,a,incline(a)+.28), (x,a,incline(a)+.922), (.023,.022), frame)
+    for y in (.17, length-.17):
+        box("Formed newel", (x,y,incline(y)+.47), (.145,.32,.49), steel, .074, True)
+    handrail(x)
+    for i in range(12):
+        y = (i+.5)*length/12
+        a, b = y-1.09, y+1.09
+        xx = x - side*.053
+        diffuser = lower if i < 6 else upper
+        beam("Recessed skirt diffuser", (xx,a,incline(a)+.24), (xx,b,incline(b)+.24),
+             (.010, .029), diffuser, .003)
+        lamp = area("Skirt strip bounce", (xx-side*.018,y,incline(y)+.225),
+                    (0,y,incline(y)-.2), 2.0, .04)
+        shaft_lamps.append((lamp, y / length))
+for i in range(10):
+    y = (i+.5)*length/10
+    shaft_lamps.append((area("Shaft ceiling bounce", (0,y,incline(y)+2.8),
+                             (0,y,incline(y)), 2.7, .52), y/length))
+
+
+def shaft_lighting(look):
+    dusk = look == "dusk"
+    background = scene.world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (.26, .37, .56, 1)
+    background.inputs["Strength"].default_value = .18
+    cold = (.38, .62, 1) if dusk else (.23, .74, 1)
+    warm = (1, .62, .32) if dusk else (1, .77, .41)
+    for lamp, t in shaft_lamps:
+        lamp.color = tuple(a * (1-t) + b*t for a, b in zip(cold, warm))
+        lamp.energy = 42 if lamp.name.startswith("Shaft ceiling") else 7
+
+
+output("escalator", "escalator", "gteki_shinjuku_escalator", "gteki_escalator_", shaft_lighting)
+
+# Platform doors use a fixed metre-wide span and a 1.16 m moving leaf.
+# Their directions and spacing come from the existing track spline.
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete()
+groups.clear()
+receivers.clear()
+for kind, x, width, datum in (("fixed", 0, 1, 0), ("leaf", 3, 1.16, -.62)):
+    enamel = material(f"gteki_platform_{kind}_enamel", (.31, .36, .40), .43, .14)
+    trim = material(f"gteki_platform_{kind}_frame", (.12, .165, .19), .31, .42)
+    glass = material(f"gteki_platform_{kind}_glass", (.39, .58, .63), .19, 0, .18)
+    accent = material(f"gteki_platform_{kind}_accent", (.39, .081, .18), .39, .25)
+    depth = .146 if kind == "fixed" else .062
+    box("Pressed enamel sill", (x, 0, datum+.254), (width-.012, depth, .532), enamel, .01, True)
+    box("Shadow joint", (x, 0, datum+.041), (width-.004, depth+.006, .102), trim, .008)
+    box("Train line enamel trim", (x, 0, datum+.487), (width-.011, depth+.007, .045), accent, .005)
+    box("Lower glazing track", (x, 0, datum+.527), (width-.003, depth+.009, .041), trim, .007)
+    box("Rounded hand cap", (x, 0, datum+1.235), (width-.001, depth+.018, .053), trim, .011)
+    for side in (-1, 1):
+        box("Machined stile", (x+side*(width/2-.017), 0, datum+.88), (.032, depth, .722), trim, .006)
+    a, b = x-width/2+.023, x+width/2-.023
+    panel("Safety glazing", [(a,0,datum+.527), (b,0,datum+.527), (b,0,datum+1.226), (a,0,datum+1.226)], glass)
+
+plinth = material("gteki_platform_plinth", (.125, .15, .18), .44, .21)
+box("Recessed architectural skirting", (6, 0, .082), (1.002, .046, .194), plinth, .012, True)
+platform_lamps = [
+    area("Strip bounce", (x, -.8, 2.50), (x, 0, -.25), 1.1, .18) for x in (0, 3, 6)
+]
+
+
+def platform_lighting(look):
+    background = scene.world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (.34, .46, .63, 1)
+    background.inputs["Strength"].default_value = .30
+    for lamp in platform_lamps:
+        lamp.color = (.74, .85, 1) if look == "dusk" else (.57, .91, 1)
+        lamp.energy = 22
+
+
+output("platform", "platform_edge", "gteki_shinjuku_platform", "gteki_platform_", platform_lighting)
