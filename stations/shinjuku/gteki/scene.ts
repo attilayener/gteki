@@ -5,6 +5,7 @@
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
 import type * as THREE from "three";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuiltStation } from "../scene/build.ts";
@@ -563,9 +564,20 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
-    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes, timeBand)
+    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
+      timeBand, [], built.interior && contactShadow(.43, .48))
     : null;
-  if (crowd) built.root.add(crowd.group);
+  const interior = built.interior;
+  if (crowd) {
+    if (interior) {
+      const materials = new Set<THREE.MeshStandardMaterial>();
+      crowd.group.traverse((o) => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) materials.add(o.material);
+      });
+      for (const material of materials) interior.shade(material, "pedestrian");
+    }
+    built.root.add(crowd.group);
+  }
   markScene("crowd");
   if (shopKit && !shopKit.placements.length) {
     shopKit.dispose();
@@ -620,6 +632,16 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     spawnPoints,
     environment: { background: 0x0d0e10, exposure: 0.92, lighting: "scene" },
     ...(ctx.previewNext && envTarget ? { generatedMeshEnvMap: envTarget.texture } : {}),
+    ...(interior ? {
+      styleGeneratedShell(root: THREE.Object3D) {
+        const materials = new Set<THREE.MeshLambertMaterial>();
+        root.traverse((o) => {
+          if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
+            materials.add(o.material);
+        });
+        for (const material of materials) interior.shade(material, "fitting", "shell");
+      },
+    } : {}),
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,

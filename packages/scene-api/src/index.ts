@@ -130,6 +130,8 @@ export interface StationScene {
    * take, so they would render near-black. Absent: they are lit by the scene's own lights (#1008).
    */
   generatedMeshEnvMap?: THREE.Texture;
+  /** Optional finish for visual fallback shell meshes assembled by the explorer. */
+  styleGeneratedShell?(root: THREE.Object3D): void;
   /** Host calls this when the walker's zone changes. */
   setAcousticZone?(zone: AcousticZone): void;
   /** Current station audio controls; renderer-space positions, phase in cycle seconds. */

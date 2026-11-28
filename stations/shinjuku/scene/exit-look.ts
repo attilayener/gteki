@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
+import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
+import type { Layout } from "./layout.ts";
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", look: StationLook) {
   const [{ scene: root }, lightMap] = await Promise.all([
@@ -82,20 +84,25 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
       resources.add(m);
       m.envMapIntensity = .28;
       if (m.name === "gteki_escalator_glass") {
-        m.opacity = .11;
+        m.color.set(dusk ? "#76949e" : "#7bb8d6");
+        m.opacity = dusk ? .09 : .12;
         m.depthWrite = false;
         m.side = THREE.DoubleSide;
         m.forceSinglePass = true;
       }
       if (m.name === "gteki_escalator_rubber") m.color.set("#151922");
+      if (m.name === "gteki_escalator_frame") m.color.set(dusk ? "#24363b" : "#243e58");
       if (m.name.endsWith("_led")) {
-        m.emissive.set(m.name.endsWith("cool_led") ? (dusk ? "#8bb7da" : "#72e1ff") : "#ffd395");
-        m.emissiveIntensity = .93;
+        m.emissive.set(m.name.endsWith("cool_led") ? (dusk ? "#8bb7da" : "#65ddff") : (dusk ? "#ffbd75" : "#ffda9f"));
+        m.emissiveIntensity = .74;
       }
       if (object.geometry.hasAttribute("uv1")) {
-        m.color.set("#879398");
+        const newel = m.name.endsWith("_newel");
+        m.color.set(newel ? (dusk ? "#343b43" : "#344c64") : (dusk ? "#68767a" : "#5b84a8"));
+        m.roughness = newel ? .58 : .46;
+        m.envMapIntensity = newel ? .12 : .22;
         m.lightMap = shaft.lightMap;
-        m.lightMapIntensity = 2.3;
+        m.lightMapIntensity = newel ? .72 : (dusk ? 1.52 : 1.95);
       }
     }
   });
@@ -148,5 +155,9 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   sign.position.set(0, 2.35, 2.793);
   sign.rotation.y = Math.PI;
   root.add(sign);
-  return { look, root, escalator: shaft.root, platform, dispose() { for (const resource of resources) resource.dispose(); } };
+  return {
+    look, root, escalator: shaft.root, platform,
+    underground: (layout: Layout, emitters: UndergroundEmitter[]) => undergroundLook(layout, emitters, look),
+    dispose() { for (const resource of resources) resource.dispose(); },
+  };
 }

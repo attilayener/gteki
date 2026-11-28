@@ -282,8 +282,8 @@ for side in (-1, 1):
             beam("Glazing seam", (side*half_width, a, .37), (side*half_width, a, 2.98), (.027, .036), frame)
 
     # Five collision-aligned perimeter spans. The front glass spans the whole width.
-    beam("Side guard cap", (x, mouth, 1.028), (x, approach, 1.028), (.035, .052), lip)
-    beam("Stair mouth guard cap", (side*.70, mouth, 1.028), (x, mouth, 1.028), (.035, .052), lip)
+    beam("Side guard cap", (x, mouth, 1.028), (x, approach, 1.028), (.026, .037), lip)
+    beam("Stair mouth guard cap", (side*.70, mouth, 1.028), (x, mouth, 1.028), (.026, .037), lip)
     for y in (mouth, approach):
         box("Guard post", (x, y, .532), (.043, .044, 1.064), frame, .007)
         box("Guard base shoe", (x, y, .022), (.11, .11, .044), lip, .009)
@@ -293,7 +293,7 @@ for side in (-1, 1):
     panel("Stair mouth guard glass", [(side*.70, mouth, .09), (x, mouth, .09),
           (x, mouth, 1.021), (side*.70, mouth, 1.021)], glass)
 
-beam("Front guard cap", (-1.3, approach, 1.028), (1.3, approach, 1.028), (.029, .033), lip)
+beam("Front guard cap", (-1.3, approach, 1.028), (1.3, approach, 1.028), (.021, .026), lip)
 panel("Uninterrupted front glass", [(-1.3, approach, .10), (1.3, approach, .10),
       (1.3, approach, 1.021), (-1.3, approach, 1.021)], glass)
 for y in (-end, -1.66, -.24, 1.18, 2.60, end):
@@ -350,6 +350,7 @@ groups.clear()
 receivers.clear()
 length, rise, across = 35.55, 19.13, .705
 steel = material("gteki_escalator_skirt", (.32, .37, .40), .37, .38)
+shoe = material("gteki_escalator_newel", (.08, .12, .16), .61, .24)
 frame = material("gteki_escalator_frame", (.12, .18, .21), .36, .47)
 rubber = material("gteki_escalator_rubber", (.015, .018, .022), .65)
 glass = material("gteki_escalator_glass", (.35, .56, .61), .19, 0, .11)
@@ -405,7 +406,7 @@ for side in (-1, 1):
         if i:
             beam("Slim glazing splice", (x,a,incline(a)+.28), (x,a,incline(a)+.922), (.023,.022), frame)
     for y in (.17, length-.17):
-        box("Formed newel", (x,y,incline(y)+.47), (.145,.32,.49), steel, .074, True)
+        box("Formed newel", (x,y,incline(y)+.47), (.145,.32,.49), shoe, .074, True)
     handrail(x)
     for i in range(12):
         y = (i+.5)*length/12

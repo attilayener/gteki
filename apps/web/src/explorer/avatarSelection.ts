@@ -61,7 +61,7 @@ export interface AvatarSelection extends AvatarRig {
 }
 
 /** The human rig is shown while loading and on GLB failure; cat mode (the default) starts empty instead. */
-export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; catGait?: CatGaitChoice; catRim?: { value: THREE.Color }; onCatFallback?: () => void }): AvatarSelection {
+export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; catGait?: CatGaitChoice; catRim?: { value: THREE.Color }; catAnime?: { value: THREE.Vector2 }; onCatFallback?: () => void }): AvatarSelection {
   const cat = opts.kind === "cat";
   let current = cat ? emptyRig() : createAvatar({ quality: opts.quality });
   let generation = 0;
@@ -90,7 +90,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
       if (disposed || loaded || !url) return Promise.resolve();
       if (pending) return pending;
       const token = ++generation;
-      const load = cat ? { quality: opts.quality, loader: opts.loader, heightM: CAT_AVATAR_HEIGHT_M, cat: true, catGait: opts.catGait, catRim: opts.catRim } : opts;
+      const load = cat ? { ...opts, heightM: CAT_AVATAR_HEIGHT_M, cat: true } : opts;
       pending = loadGlbAvatar(url, load).then((next) => {
         if (disposed || token !== generation) { next.dispose(); return; }
         next.setHold?.(hold);

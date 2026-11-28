@@ -120,6 +120,7 @@ const RUN = WALKER_SPEED.runMps;
 const ZONE_RECHECK_M2 = 0.25;
 const ZONE_DAMP = 1 / 1.2;
 const ZONE_EPS = 1e-3;
+const CAT_CYAN_RIM = new THREE.Color("#80e8ff");
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
 
@@ -346,6 +347,7 @@ export class Explorer {
   readonly previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catRim = { value: new THREE.Color(0) };
+  private readonly catAnime = { value: new THREE.Vector2() };
   private get look(): StationLook | undefined {
     return this.station?.key === "shinjuku" ? this.requestedLook : undefined;
   }
@@ -1297,8 +1299,13 @@ export class Explorer {
     const fog = this.zoneFog;
     if (!fog) return;
     if (this.look) {
-      this.catRim.value.set(this.look === "anime" ? "#ffd079" : "#a8cbff");
-      this.catRim.value.multiplyScalar(this.zone === "outdoor" ? (this.look === "anime" ? .82 : .45) : .14);
+      const anime = this.look === "anime";
+      const indoors = 1 - THREE.MathUtils.smoothstep(this.pos.y, -2.2, -.25);
+      const platform = 1 - THREE.MathUtils.smoothstep(this.pos.y, -39, -34);
+      this.catAnime.value.set(indoors, platform);
+      this.catRim.value.set(anime ? "#ffd079" : "#a8cbff");
+      if (anime && indoors > 0) this.catRim.value.lerp(CAT_CYAN_RIM, platform);
+      this.catRim.value.multiplyScalar(anime ? .75 : .45);
     }
     const look = ZONE_LOOK[this.zone];
     const tinted = this.zone !== "outdoor";
@@ -1424,7 +1431,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, catAnime: this.requestedLook === "anime" && this.catAvatar ? this.catAnime : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -1505,6 +1512,7 @@ export class Explorer {
     this.station = station;
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catRim.value.set(0);
+    this.catAnime.value.set(0, 0);
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
@@ -1677,6 +1685,7 @@ export class Explorer {
       this.stairwellStats = live.stairwellCut.stats;
       this.greybox.stats.triangles += live.stairwellCut.bandTriangles;
       if (live.stairwellCut.finish) this.greybox.root.add(live.stairwellCut.finish);
+      this.stationScene.styleGeneratedShell?.(this.greybox.root);
       this.sceneGroundTargets = live.sceneGroundTargets;
       this.sceneColliderTargets = live.sceneColliderTargets;
       this.renderer.localClippingEnabled = true;

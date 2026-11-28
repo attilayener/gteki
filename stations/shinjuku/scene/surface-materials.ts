@@ -39,8 +39,18 @@ export function facadeTexture(style: number, look?: StationLook) {
     x.fillStyle = look === "dusk" ? "#516983" : style === 0 ? "#a4b5b8" : "#7f898b"; x.fillRect(u, v, 128, 2);
     if (style === 0) {
       x.fillStyle = glass; x.fillRect(u + 3, v + 3, 122, 122);
-      x.fillStyle = "#bac5c5"; x.fillRect(u + 62, v, 2, 128);
-      x.fillStyle = "#90a4ac"; x.fillRect(u + 4, v + 88, 120, 3);
+      if (look === "dusk") {
+        x.fillStyle = "#263f57";
+        for (const offset of [4, 43, 83, 123]) x.fillRect(u + offset, v + 3, 2, 122);
+        x.fillRect(u + 4, v + 84, 120, 4);
+        x.fillStyle = "#819daf";
+        for (const offset of [6, 45, 85]) x.fillRect(u + offset, v + 7, 3, 112);
+        x.fillRect(u + 5, v + 88, 118, 3);
+        x.fillStyle = "rgba(22,43,65,0.26)"; x.fillRect(u + 6, v + 89, 116, 32);
+      } else {
+        x.fillStyle = "#bac5c5"; x.fillRect(u + 62, v, 2, 128);
+        x.fillStyle = "#90a4ac"; x.fillRect(u + 4, v + 88, 120, 3);
+      }
     } else if (style === 2 || style === 4) {
       x.fillStyle = glass; x.fillRect(u + 1, v + 22, 126, 80);
       x.fillStyle = "#aab2b1"; x.fillRect(u + 2, v + 22, 2, 80); x.fillRect(u + 64, v + 22, 2, 80);

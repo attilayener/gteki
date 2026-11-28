@@ -24,6 +24,7 @@ import { buildIdentityBoards } from "./identity.ts";
 import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
+import type { UndergroundEmitter } from "./underground-look.ts";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
@@ -62,6 +63,7 @@ export interface BuiltStation {
   trainAudio(): { tt: number; headway: number; stop: { x: number; y: number; z: number }; stopEnds: [{ x: number; y: number; z: number }, { x: number; y: number; z: number }]; pos: { x: number; y: number; z: number } | null }[];
   /** Present only when the optional Lane E kit swap ran (Issue #94). */
   kitSwap?: KitSwapReport;
+  interior?: ReturnType<NonNullable<BuildOptions["exitLook"]>["underground"]>;
   dispose(): void;
 }
 
@@ -892,7 +894,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // ---- underground fixtures, kept in a separate helper for the surface lane's hook
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
   const shell = escalatorShellGeometry(layout, bundle);
-  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes);
+  const emitters = opts.exitLook ? [] as UndergroundEmitter[] : undefined;
+  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, opts.exitLook?.look, emitters);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
     m.name = roof.spaceId;
@@ -1122,6 +1125,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           root.add(steps);
         }
         escalators.push({ run: r, steps, speed: 0.5 * (r.travel === 0 ? 0 : (r.a.z <= r.b.z ? 1 : -1) * r.travel) });
+        if (dressedEscalators?.has(r.edgeId)) continue;
         // entry/exit indicators: green arrow where you board, red bar where you must not.
         // Low on the skirt end at the comb, facing the approach (not floating out over the landing).
         const board = r.travel >= 0 ? r.a : r.b;
@@ -1391,6 +1395,34 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
   // ---- wayfinding signs from the verified graph and original station identity
   const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
+  let interior: BuiltStation["interior"];
+  if (opts.exitLook && emitters) {
+    for (const sign of signs) {
+      const { x, y: z, z: south } = sign.position;
+      if (z >= -.5) continue;
+      const dx = sign.userData.signHalfWidthX as number, dy = -(sign.userData.signHalfWidthZ as number);
+      emitters.push({ a: { x: x - dx, y: -south - dy, z }, b: { x: x + dx, y: -south + dy, z },
+        ground: { x, y: -south, z: z - 3.3 }, strength: .23 });
+    }
+    const finish = interior = track(opts.exitLook.underground(layout, emitters));
+    for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform]) finish.shade(m, "floor");
+    for (const m of [mat.wall, mat.wallRoom]) finish.shade(m, "wall");
+    finish.shade(mat.ceiling, "ceiling");
+    for (const m of [mat.stair, mat.riser, mat.nosing, mat.escStep, mat.escTruss, mat.tactile]) finish.shade(m, "tread");
+    finish.shade(mat.steel, "fitting", "guard");
+    finish.shade(mat.glass, "fitting", "guard");
+    for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
+      mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
+    root.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.name.startsWith("sign-faces:") &&
+          object.material instanceof THREE.MeshStandardMaterial) object.material.emissiveIntensity = .52;
+    });
+    if (opts.exitLook.look === "dusk") {
+      mat.trainBody.color.set("#151e2a"); mat.trainBody.roughness = .58; mat.trainBody.metalness = .34;
+      mat.trainDoor.color.set("#252d37"); mat.trainDoor.roughness = .53; mat.trainDoor.metalness = .40;
+      mat.trainWindow.emissive.set("#ecae64"); mat.trainWindow.emissiveIntensity = .36;
+    }
+  }
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
   const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
   const kitSwap = opts.kit && ledger
@@ -1402,7 +1434,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // #744: level-B6 draws its repeat batches once per material. Merge before the floor light pools
   // bake `uv1` into every floor mesh, so the merged floor keeps its AO coordinates.
   mergeStaticLevelMeshes(root, "level-B6", track);
-  bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
+  if (!opts.exitLook) bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
   // Batch names say what is inside. The steel batch is the stair handrails and brackets, escalator trusses and
   // skirts, fare/access fence rails and posts, lift-portal door finishes and level trim: ~50k triangles in all,
   // of which the portals are only ~650 (#72). The batch used to inherit the name "elevator-portal:finish".
@@ -1674,6 +1706,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     return { tt: Math.round(tt), present: trainS(tt, tr) !== null, doorsOpen: tt > 16 && tt < 37 };
   });
   function trainS(tt: number, tr: (typeof platformTracks)[number]) {
+    if (opts.exitLook?.look === "dusk") return tr.stopS;
     if (tt < 14) return tr.stopS - tr.dirSign * tr.far * (1 - tt / 14) ** 2; // decelerate in
     if (tt < 40) return tr.stopS;
     if (tt < 54) return tr.stopS + tr.dirSign * tr.far * ((tt - 40) / 14) ** 2; // accelerate out
@@ -1854,6 +1887,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     },
     trainStatus,
     trainAudio,
+    ...(interior ? { interior } : {}),
     ...(kitSwap ? { kitSwap } : {}),
     dispose() {
       for (const d of disposables) d.dispose();
@@ -2142,6 +2176,8 @@ function buildUndergroundLighting(
   root: THREE.Group,
   track: <T extends { dispose(): void }>(x: T) => T,
   extraRoofs: Soffit[] = [],
+  look?: NonNullable<BuildOptions["exitLook"]>["look"],
+  emitters?: UndergroundEmitter[],
 ) {
   type Fixture = { a: XYZ; b: XYZ; ground: XYZ; upright: boolean; edgeId: string; sample: number; roof: Omit<Soffit, "kind"> };
   const batches = new Map<string, Fixture[]>();
@@ -2244,9 +2280,14 @@ function buildUndergroundLighting(
   }
   const fixtures = [...batches].flatMap(([floorId, entries]) => {
     const lv = layout.levels.find((l) => l.floorId === floorId)!;
-    const color = new THREE.Color(lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(1.05);
+    const platform = lv.label === "B6";
+    const coolant = platform || (look === "anime" && lv.z <= -33);
+    const color = new THREE.Color(look
+      ? (look === "dusk" ? (coolant ? "#e8f2ff" : "#ffd6a4") : (coolant ? "#b2f2ff" : "#ffcd82"))
+      : lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(look ? 1.5 : 1.05);
     return entries.map((entry) => ({ ...entry, color }));
   });
+  if (emitters) for (const { a, b, ground } of fixtures) emitters.push({ a, b, ground, strength: 1 });
   if (fixtures.length) {
     const strip = new THREE.BoxGeometry(0.16, 0.035, 1);
     const casing = new THREE.BoxGeometry(0.25, 0.045, 1.04).translate(0, 0.035, 0);
