@@ -76,17 +76,18 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1434 (2026-11-17 JST): nosing goldenRole metadata changes nodes/lists digests; geometry and list counts unchanged.
 // #1432 (2026-11-17 JST): nosing-line stair walk proxies change the lists digest; list counts unchanged.
 // #1522 row 5 (2026-11-27 JST): align underground envelope wall UVs with the walking-floor datum.
+// Exit 1 sign and light strips (2026-11-29 JST) update render batches. The street surface flag changes list metadata.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "2409709d3bbc1dd2845dd09d8c2c99a1c1f4f90373c956e7110e0310585f0a3a",
-    "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "89c9a2aee9c888cc2f1c7bbf1b0b0783e4c4b688598ddd8350ab9747d2a2930a",
-    "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
-    "meshes": 108,
-    "bytes": 17314874
+    "geometryDigest": "6bd94746e2f9c6d7688a56d0f13570597041b61b71a47c915592ea433f4d7338",
+    "appearanceDigest": "b47c9fd3c495904c5904e2c93fe0fedc914c2ec3a092a9d65113cfd4c6dbdc3a",
+    "nodesDigest": "91f80bc75120ca0de2a90fafda496755a4c876c5b3f24b43fd7b758ee31064dc",
+    "texturesDigest": "af4b913d1223afb2c8253c1db2dbb75f1285cf9ba9224a63f67f09ababf6ca82",
+    "meshes": 109,
+    "bytes": 17315154
   },
   "lists": {
-    "listsDigest": "a3fce78f5b087586d3468fe720fc486d005fb215b79023aa70898a32b20be91d",
+    "listsDigest": "382f7ce407fa707678b392504264519d68840bd651385648018bd5a732194ac9",
     "counts": {
       "walkable": 442,
       "colliders": 2,

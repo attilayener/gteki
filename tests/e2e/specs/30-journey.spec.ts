@@ -134,7 +134,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(coldState.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
   const { opening, labelsShown } = coldState;
   const phone = info.project.name.startsWith("phone");
-  const authored = phone ? { heading: 174, pitch: -30, height: 2.42, distance: 3, fov: 65 } : { heading: 174, pitch: -24, height: 2.45, distance: 2.75, fov: 55 };
+  const authored = phone ? { heading: 174, pitch: -30, height: 2.42, distance: 3.16, fov: 65 } : { heading: 174, pitch: -24, height: 2.45, distance: 2.75, fov: 55 };
   expect(opening.shot).toBe(true);
   expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
   expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
