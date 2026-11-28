@@ -2258,6 +2258,66 @@ export class Explorer {
     return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
   }
 
+  /** Warm the first descent's draw programs behind the boot cover, after rendering the opening view. */
+  async warmExitDescent(points: readonly PolylinePoint[]): Promise<void> {
+    const generation = this.loadGeneration;
+    const { renderer, input } = this;
+    const camera = this.camera.clone();
+    // A render runs the low tier's camera-dependent level culling and initialises Three's
+    // uniforms and attributes on first use. Match the colour pass's output on each tier.
+    const target = this.composer
+      ? new THREE.WebGLRenderTarget(1, 1, { type: this.composer.composer.readBuffer.texture.type })
+      : null;
+    const viewport = new THREE.Vector4();
+    const scissor = new THREE.Vector4();
+    const start = points[0]!;
+    const end = points[points.length - 1]!;
+    const direction = R(end.x - start.x, end.y - start.y, 0).normalize();
+    const position = new THREE.Vector3();
+    const destinationMarker = this.routeGroup.children.find((object) => object.userData.routeMarker && !object.userData.routeStart);
+    let previous: THREE.Vector3 | undefined;
+    input.enabled = false;
+    try {
+      for (const [index, point] of points.entries()) {
+        position.copy(R(point.x, point.y, point.z));
+        if (previous && position.distanceTo(previous) < 2.5 && index !== points.length - 1) continue;
+        previous = position.clone();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (generation !== this.loadGeneration || this.disposed) return;
+        camera.position.copy(position);
+        camera.position.y += 0.9;
+        camera.lookAt(position.clone().addScaledVector(direction, 3));
+        // A wide view covers the extra geometry exposed as the follow camera turns on each landing.
+        camera.fov = 100;
+        camera.updateProjectionMatrix();
+        const before = renderer.getRenderTarget();
+        const scissorTest = renderer.getScissorTest();
+        renderer.getViewport(viewport);
+        renderer.getScissor(scissor);
+        try {
+          if (target) renderer.setRenderTarget(target);
+          else {
+            renderer.setViewport(0, 0, 1, 1);
+            renderer.setScissor(0, 0, 1, 1);
+            renderer.setScissorTest(true);
+          }
+          const markerVisible = destinationMarker?.visible;
+          if (destinationMarker) destinationMarker.visible = true;
+          try { renderer.render(this.scene, camera); }
+          finally { if (destinationMarker) destinationMarker.visible = markerVisible!; }
+        } finally {
+          renderer.setViewport(viewport);
+          renderer.setScissor(scissor);
+          renderer.setScissorTest(scissorTest);
+          renderer.setRenderTarget(before);
+        }
+      }
+    } finally {
+      target?.dispose();
+      if (generation === this.loadGeneration && !this.disposed) input.enabled = true;
+    }
+  }
+
   /** QA-only: place the walker and snap the follow camera to an absolute heading. */
   setView(bundle: StationBundle, nodeId: string, headingDeg: number): { placed: boolean; placeMs: number; turnMs: number } {
     const start = performance.now();

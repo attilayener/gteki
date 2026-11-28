@@ -583,9 +583,18 @@ export class App {
       this.setDestination(pair.to, null, true);
       const first = this.s.polyline[0];
       if (first) {
-        if (this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline))) this.explorer.setOpeningShot(pair.from.id);
-        this.bootWalkAt = performance.now();
+        const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
+        if (walking) this.explorer.setOpeningShot(pair.from.id);
         performance.mark("boot-walk");
+        const route = this.s.route;
+        if (walking && pair.from.id === "poi:exit:1" && route?.ok) {
+          const b1 = route.steps.findIndex((step) => step.fromFloorId !== "toei-nwd-m1" && step.toFloorId === "toei-nwd-m1");
+          if (b1 >= 0) {
+            await this.explorer.warmExitDescent(this.s.polyline.filter((point) => point.stepIndex <= b1));
+            if (!current()) return;
+          }
+        }
+        this.bootWalkAt = performance.now();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
       if (first) this.panelFold.fold();
     } else {
