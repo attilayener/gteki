@@ -439,6 +439,7 @@ stairwellRegions	function	apps/web/src/explorer/stairwellCut.ts
 stairwellWells	function	apps/web/src/explorer/stairwellCut.ts
 wellRails	function	apps/web/src/explorer/stairwellCut.ts
 wellsSha256	function	apps/web/src/explorer/stairwellCut.ts
+resolveStationLook	function	apps/web/src/explorer/station-look.ts
 StationCaches	class	apps/web/src/explorer/stationCaches.ts
 shouldRelease	function	apps/web/src/explorer/stationCaches.ts
 STREET	const	apps/web/src/explorer/streetBackdrop.ts

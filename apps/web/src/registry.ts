@@ -100,7 +100,7 @@ export async function listStations(): Promise<StationEntry[]> {
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
         if (sceneModule !== null && !isSceneModule(sceneModule)) sceneImportError = "scene module does not export buildScene(ctx)";
-        const activeLook = s.dir === "shinjuku" && !previewNext ? look : undefined;
+        const activeLook = s.dir === "shinjuku" ? look : undefined;
         const assetUrls = new Map<string, string>();
         const exitBake = activeLook === "day" ? "assets/look/exit1-anime.jpg" : "assets/look/exit1-dusk.jpg";
         await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
