@@ -4,6 +4,16 @@
   "lineCode": "TJ",
   "stationCode": "TJ01",
   "status": "representative",
+  "publication": {
+    "id": "tobu-tojo-evidence",
+    "sourceIds": [
+      "plateau-ubld-13116",
+      "tobu-ikebukuro-insidemap-2026-10",
+      "tobu-ikebukuro-station-2026-11"
+    ],
+    "modified": true,
+    "derivation": "Hand-authored register of station facts and representative levels (2026-11-26 JST). The public B1 approach uses the existing station graph. The lane source list records fact provenance. 出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成"
+  },
   "levels": [
     { "id": "b1", "label": "B1", "z_m": 28, "source": "toshima-accessibility", "elevationStatus": "representative" },
     { "id": "tobu-1f", "label": "1F", "z_m": 32.5, "source": "tobu-tj-guide", "elevationStatus": "representative" }
