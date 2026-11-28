@@ -1,0 +1,95 @@
+name: GLB report
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  glb-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find changed GLBs
+        id: changed
+        shell: bash
+        run: |
+          git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- '*.glb' > "$RUNNER_TEMP/changed-glbs.txt"
+          if [ -s "$RUNNER_TEMP/changed-glbs.txt" ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+            echo 'No changed GLB files; report skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.changed.outputs.any == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.any == 'true'
+        with:
+          node-version: 24
+
+      - name: Install pinned glTF tools
+        if: steps.changed.outputs.any == 'true'
+        run: pnpm dlx @gltf-transform/cli@4.5.1 --version
+
+      - name: Build report
+        if: steps.changed.outputs.any == 'true'
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/glb-report.md"
+          : > "$report"
+          while IFS= read -r file; do
+            optimized="$RUNNER_TEMP/optimized.glb"
+            inspect="$RUNNER_TEMP/inspect.md"
+            validation="$RUNNER_TEMP/validation.txt"
+            pnpm dlx @gltf-transform/cli@4.5.1 inspect "$file" --format=md > "$inspect"
+            if ! pnpm dlx @gltf-transform/cli@4.5.1 optimize "$file" "$optimized" > /dev/null 2>&1; then
+              optimized=''
+            fi
+            pnpm dlx @gltf-transform/cli@4.5.1 validate "$file" > "$validation" 2>&1 || true
+            original_bytes=$(wc -c < "$file" | tr -d ' ')
+            if [ -n "$optimized" ]; then
+              optimized_bytes=$(wc -c < "$optimized" | tr -d ' ')
+              savings=$((original_bytes - optimized_bytes))
+            else
+              savings=0
+              optimized_bytes=$original_bytes
+            fi
+            if [ -z "$optimized" ]; then
+              savings_text="unavailable (optimization did not produce a candidate)"
+            elif [ "$savings" -gt 0 ]; then
+              savings_text="${savings} bytes (${original_bytes} to ${optimized_bytes})"
+            else
+              savings_text="0 bytes (optimized candidate is $((-savings)) bytes larger)"
+            fi
+            {
+              echo "## \`$file\`"
+              echo
+              echo "- File size: ${original_bytes} bytes"
+              echo "- Potential savings from glTF Transform optimize: ${savings_text}"
+              echo
+              cat "$inspect"
+              echo
+              echo '### Khronos glTF Validator'
+              echo
+              echo '```text'
+              cat "$validation"
+              echo '```'
+              echo
+            } >> "$report"
+          done < "$RUNNER_TEMP/changed-glbs.txt"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload GLB report
+        if: steps.changed.outputs.any == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glb-report
+          path: ${{ runner.temp }}/glb-report.md
