@@ -879,7 +879,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const plinth = opts.exitLook?.platform.plinth;
       if (plinth) {
         const bases = coalesceWallPanels(lv.walls).filter((w) =>
-          w.kind === "room" && Math.abs(w.zMin - lv.z) < .17 && w.zMax >= lv.z + .2);
+          (w.kind === "room" || (w.kind === "wall" && !w.finish)) &&
+          Math.abs(w.zMin - lv.z) < .17 && w.zMax >= lv.z + .2);
         placePlatformPanels(plinth, bases.map(({ a, b }) => [a, b]), lv.z, g);
       }
       buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g, lv.floorId);
