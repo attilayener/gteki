@@ -2287,7 +2287,7 @@ export class Explorer {
           if (!mesh.isMesh) return;
           const kit = /^kit:toei-nwd-m(4_5|6):gteki_palette/.test(mesh.name);
           const stair = mesh.name === "linear-light:underground" ||
-            (!Array.isArray(mesh.material) && /^(mat\.floor|mat\.rubber)$/.test(mesh.material.name));
+            (!Array.isArray(mesh.material) && /^mat\.(floor|rubber|wall|identityFaces)$/.test(mesh.material.name));
           if (kit || (this.quality === "low" && stair)) compiles.push(renderer.compileAsync(mesh, camera, scene));
         });
       } finally {
