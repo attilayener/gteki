@@ -37,7 +37,11 @@ jobs:
 
       - name: Install pinned glTF tools
         if: steps.changed.outputs.any == 'true'
-        run: pnpm dlx @gltf-transform/cli@4.5.1 --version
+        shell: bash
+        run: |
+          pnpm dlx @gltf-transform/cli@4.5.1 --version
+          curl -fsSL https://github.com/KhronosGroup/glTF-Validator/releases/download/2.0.0-dev.3.10/gltf_validator-2.0.0-dev.3.10-linux64.tar.xz -o "$RUNNER_TEMP/gltf-validator.tar.xz"
+          tar -xJf "$RUNNER_TEMP/gltf-validator.tar.xz" -C "$RUNNER_TEMP"
 
       - name: Build report
         if: steps.changed.outputs.any == 'true'
@@ -53,7 +57,7 @@ jobs:
             if ! pnpm dlx @gltf-transform/cli@4.5.1 optimize "$file" "$optimized" > /dev/null 2>&1; then
               optimized=''
             fi
-            pnpm dlx @gltf-transform/cli@4.5.1 validate "$file" > "$validation" 2>&1 || true
+            "$RUNNER_TEMP/gltf_validator" --stdout "$file" > "$validation" 2> "$RUNNER_TEMP/validator-log.txt" || true
             original_bytes=$(wc -c < "$file" | tr -d ' ')
             if [ -n "$optimized" ]; then
               optimized_bytes=$(wc -c < "$optimized" | tr -d ' ')
@@ -79,9 +83,7 @@ jobs:
               echo
               echo '### Khronos glTF Validator'
               echo
-              echo '```text'
-              cat "$validation"
-              echo '```'
+              jq -r '"Errors: \(.issues.numErrors), warnings: \(.issues.numWarnings), infos: \(.issues.numInfos), hints: \(.issues.numHints)" + (if (.issues.messages | length) > 0 then "\n" + ([.issues.messages[:8][] | "- \(.code): \(.message)"] | join("\n")) else "" end)' "$validation"
               echo
             } >> "$report"
           done < "$RUNNER_TEMP/changed-glbs.txt"
