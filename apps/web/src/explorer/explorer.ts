@@ -2270,26 +2270,18 @@ export class Explorer {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       if (generation !== this.loadGeneration || this.disposed) return;
       const programs = new Set(renderer.info.programs);
-      const compiles: Promise<unknown>[] = [];
       const target = renderer.getRenderTarget();
+      const compiles: Promise<unknown>[] = [];
       try {
         if (this.composer) renderer.setRenderTarget(this.composer.composer.readBuffer);
-        // The low tier's street-level culling drops three point lights. Walking first exposes the
-        // destination beacon with that light set, then the stair finishes with all lights visible.
+        // Low-tier floor culling changes the light count in the shader key. Compile the
+        // scene with the opening view's lights, then with the full set used on the stair.
         if (stationScene.beforeRender) {
-          const beacon = this.routeGroup.children.find((object) => object.userData.routeMarker && !object.userData.routeStart)!;
           stationScene.beforeRender(null, camera);
-          try { compiles.push(renderer.compileAsync(beacon, camera, scene)); }
+          try { compiles.push(renderer.compileAsync(scene, camera)); }
           finally { stationScene.afterRender?.(); }
         }
-        stationScene.root.traverse((object) => {
-          const mesh = object as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          const kit = /^kit:toei-nwd-m(4_5|6):gteki_palette/.test(mesh.name);
-          const stair = mesh.name === "linear-light:underground" ||
-            (!Array.isArray(mesh.material) && /^mat\.(floor|rubber|wall|identityFaces)$/.test(mesh.material.name));
-          if (kit || (this.quality === "low" && stair)) compiles.push(renderer.compileAsync(mesh, camera, scene));
-        });
+        compiles.push(renderer.compileAsync(scene, camera));
       } finally {
         renderer.setRenderTarget(target);
       }
