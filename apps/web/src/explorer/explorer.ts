@@ -34,7 +34,7 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { PostFx, qaPostFxSettings } from "./postfx.ts";
+import { POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
@@ -120,7 +120,7 @@ const RUN = WALKER_SPEED.runMps;
 const ZONE_RECHECK_M2 = 0.25;
 const ZONE_DAMP = 1 / 1.2;
 const ZONE_EPS = 1e-3;
-const CAT_CYAN_RIM = new THREE.Color("#80e8ff");
+const CAT_INDOOR_RIM = new THREE.Color("#fff0da").multiplyScalar(.25);
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
 
@@ -232,6 +232,7 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
+  private composerV2 = false;
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
   private slope: SlopeState = NO_SLOPE;
@@ -347,7 +348,6 @@ export class Explorer {
   readonly previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catRim = { value: new THREE.Color(0) };
-  private readonly catAnime = { value: new THREE.Vector2() };
   private get look(): StationLook | undefined {
     return this.station?.key === "shinjuku" ? this.requestedLook : undefined;
   }
@@ -1299,16 +1299,11 @@ export class Explorer {
     const fog = this.zoneFog;
     if (!fog) return;
     if (this.look) {
-      const anime = this.look === "anime";
       const indoors = 1 - THREE.MathUtils.smoothstep(this.pos.y, -2.2, -.25);
-      const platform = 1 - THREE.MathUtils.smoothstep(this.pos.y, -39, -34);
-      this.catAnime.value.set(indoors, platform);
-      this.catRim.value.set(anime ? "#ffd079" : "#a8cbff");
-      if (anime && indoors > 0) this.catRim.value.lerp(CAT_CYAN_RIM, platform);
-      this.catRim.value.multiplyScalar(anime ? .75 : .45);
+      this.catRim.value.set(this.look === "day" ? "#ffd695" : "#afc9ef").multiplyScalar(.32).lerp(CAT_INDOOR_RIM, indoors);
     }
-    const look = ZONE_LOOK[this.zone];
-    const tinted = this.zone !== "outdoor";
+    const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
+    const tinted = !this.look && this.zone !== "outdoor";
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
     const atTarget = () => near(this.zoneExposure, look.exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));
@@ -1418,10 +1413,14 @@ export class Explorer {
     this.overlayResidual = comp && this.overlayTints.length > 0 ? worst : null;
   }
 
-  /** Built once: the composer only references this explorer's scene and camera, so stations reuse it. */
+  /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
-    if (this.composer || this.quality !== "high") return;
-    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search));
+    if (this.quality !== "high") return;
+    const v2 = Boolean(this.look && this.stationScene);
+    if (this.composer && this.composerV2 === v2) return;
+    this.composer?.dispose();
+    this.composerV2 = v2;
+    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, v2 ? POSTFX_SHINJUKU_V2 : undefined));
     this.composer.setOcclusionExcluded(this.routeGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here
     // on the first load; later loads register them in the scene step.
@@ -1431,7 +1430,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, catAnime: this.requestedLook === "anime" && this.catAvatar ? this.catAnime : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -1455,7 +1454,7 @@ export class Explorer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
-      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.47 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
+      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.34 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
       this.avatar.add(...this.avatarMarker);
     }
   }
@@ -1512,7 +1511,6 @@ export class Explorer {
     this.station = station;
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catRim.value.set(0);
-    this.catAnime.value.set(0, 0);
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);

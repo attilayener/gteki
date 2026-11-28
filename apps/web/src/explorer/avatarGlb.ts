@@ -34,7 +34,6 @@ export interface GlbAvatarOptions {
   cat?: boolean;
   catGait?: CatGaitChoice;
   catRim?: { value: THREE.Color };
-  catAnime?: { value: THREE.Vector2 };
 }
 
 export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promise<AvatarRig> {
@@ -125,22 +124,13 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           materials.add(material);
           const rim = opts.catRim;
           if (rim) {
-            const anime = opts.catAnime;
-            material.customProgramCacheKey = () => anime ? "avatar-dither-anime" : "avatar-dither-rim";
+            material.customProgramCacheKey = () => "avatar-dither-rim";
             material.onBeforeCompile = (shader) => {
               patchAvatarDither(shader, fade);
               shader.uniforms.catRim = rim;
-              if (anime) shader.uniforms.catAnime = anime;
-              shader.fragmentShader = `uniform vec3 catRim; ${anime ? "uniform vec2 catAnime;" : ""}\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+              shader.fragmentShader = `uniform vec3 catRim;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
                 float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.8);
                 float backlight = smoothstep(-.65, .78, dot(normal, vec3(-.68, .59, -.4)));
-                ${anime ? `
-                  float portrait = dot(normal, normalize(vec3(-.46,.78,.44))) * .5 + .5;
-                  float cel = smoothstep(.37,.43,portrait) * .52 + smoothstep(.69,.75,portrait) * .42;
-                  vec3 shadow = mix(vec3(.34,.33,.62),vec3(.18,.46,.57),catAnime.y);
-                  vec3 lit = mix(vec3(.99,.77,.51),vec3(.57,.95,1.04),catAnime.y);
-                  outgoingLight = mix(outgoingLight, diffuseColor.rgb * (shadow + lit * cel), catAnime.x);
-                ` : ""}
                 outgoingLight += catRim * grazing * backlight;
                 #include <opaque_fragment>
               `);

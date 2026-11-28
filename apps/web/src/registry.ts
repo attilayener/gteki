@@ -102,9 +102,13 @@ export async function listStations(): Promise<StationEntry[]> {
         if (sceneModule !== null && !isSceneModule(sceneModule)) sceneImportError = "scene module does not export buildScene(ctx)";
         const activeLook = s.dir === "shinjuku" && !previewNext ? look : undefined;
         const assetUrls = new Map<string, string>();
+        const exitBake = activeLook === "day" ? "assets/look/exit1-anime.jpg" : "assets/look/exit1-dusk.jpg";
         await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
-          if (s.dir === "shinjuku" && uri.startsWith("assets/look/") &&
-            (!activeLook || (uri.endsWith(".jpg") && !uri.endsWith(`-${activeLook}.jpg`)))) return;
+          if (s.dir === "shinjuku" && uri.startsWith("assets/look/")) {
+            if (!activeLook) return;
+            if (uri.endsWith(".jpg") && uri !== exitBake &&
+                (uri.startsWith("assets/look/exit1-") || !uri.endsWith("-dusk.jpg"))) return;
+          }
           assetUrls.set(uri, await url());
         }));
         const privateRegions = privateBuild && s.privateRegions ? await s.privateRegions() : undefined;

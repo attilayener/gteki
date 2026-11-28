@@ -717,7 +717,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const concourseTiles = tileTextures({ base: "#817c71", grout: "#56534d", n: 4, seed: 11, speckle: 0.13 });
   const paidTiles = tileTextures({ base: "#76776f", grout: "#4c4f49", n: 4, seed: 23, speckle: 0.12 });
   const platformTiles = tileTextures({ base: "#777b7a", grout: "#484d4c", n: 4, seed: 37, speckle: 0.13 });
-  const wallMaps = wallTexture(OEDO_MAGENTA), ceilingMaps = ceilingTexture();
+  const v2 = Boolean(opts.exitLook);
+  const wallMaps = wallTexture(OEDO_MAGENTA, v2), ceilingMaps = ceilingTexture();
   markScene("build-textures-generated");
   if (opts.quality === "low") {
     for (const maps of [concourseTiles, paidTiles, platformTiles, wallMaps, ceilingMaps]) for (const texture of Object.values(maps)) {
@@ -736,10 +737,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     floor: track(new THREE.MeshStandardMaterial({ ...concourseTiles, bumpScale: 0.012, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.9 })),
     floorPaid: track(new THREE.MeshStandardMaterial({ ...paidTiles, bumpScale: 0.012, roughness: 0.68, metalness: 0.0, envMapIntensity: 0.9 })),
     floorPlatform: track(new THREE.MeshStandardMaterial({ ...platformTiles, bumpScale: 0.016, roughness: 0.82, metalness: 0.0 })),
-    wall: track(new THREE.MeshStandardMaterial({ ...wallMaps, color: "#d3cec4", bumpScale: 0.003, roughness: 0.76, metalness: 0.03 })),
+    wall: track(new THREE.MeshStandardMaterial({ ...wallMaps, color: v2 ? "#fffdfb" : "#d3cec4", bumpScale: 0.003, roughness: 0.76, metalness: 0.03 })),
     wallRoom: track(new THREE.MeshStandardMaterial({ color: "#d8d5ce", roughness: 0.7, side: THREE.DoubleSide })),
-    ceiling: track(new THREE.MeshStandardMaterial({ ...ceilingMaps, color: "#c0c2bd", bumpScale: 0.008, roughness: 0.96, side: THREE.DoubleSide })),
-    light: track(new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#fff6e8", emissiveIntensity: 3.2, roughness: 0.4 })),
+    ceiling: track(new THREE.MeshStandardMaterial({ ...ceilingMaps, color: v2 ? "#eeefec" : "#c0c2bd", bumpScale: 0.008, roughness: 0.96, side: THREE.DoubleSide })),
+    light: track(new THREE.MeshStandardMaterial({ color: v2 ? "#a99e8d" : "#ffffff", emissive: "#fff6e8", emissiveIntensity: v2 ? .45 : 3.2, roughness: v2 ? .85 : .4 })),
     lightHousing: track(new THREE.MeshStandardMaterial({ color: "#9a9ea2", roughness: 0.35, metalness: 0.6 })),
     tactile: track(new THREE.MeshStandardMaterial({ map: track(tactileTexture()), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })),
     steel: track(new THREE.MeshStandardMaterial({ color: "#aab2b5", roughness: 0.58, metalness: 0.6, envMapIntensity: 0.22, side: THREE.DoubleSide })),
@@ -895,7 +896,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
   const shell = escalatorShellGeometry(layout, bundle);
   const emitters = opts.exitLook ? [] as UndergroundEmitter[] : undefined;
-  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, opts.exitLook?.look, emitters);
+  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
     m.name = roof.spaceId;
@@ -1414,14 +1415,19 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
       mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
     root.traverse((object) => {
-      if (object instanceof THREE.Mesh && object.name.startsWith("sign-faces:") &&
-          object.material instanceof THREE.MeshStandardMaterial) object.material.emissiveIntensity = .52;
+      if (!(object instanceof THREE.Mesh) || !object.name.startsWith("sign-faces:") ||
+          !(object.material instanceof THREE.MeshStandardMaterial)) return;
+      const m = object.material;
+      m.emissiveIntensity = .24;
+      m.customProgramCacheKey = () => "shinjuku-soft-sign";
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+          "outgoingLight = diffuseColor.rgb * vec3(.69,.67,.62);\n#include <opaque_fragment>");
+      };
     });
-    if (opts.exitLook.look === "dusk") {
-      mat.trainBody.color.set("#151e2a"); mat.trainBody.roughness = .58; mat.trainBody.metalness = .34;
-      mat.trainDoor.color.set("#252d37"); mat.trainDoor.roughness = .53; mat.trainDoor.metalness = .40;
-      mat.trainWindow.emissive.set("#ecae64"); mat.trainWindow.emissiveIntensity = .36;
-    }
+    mat.trainBody.color.set("#151e2a"); mat.trainBody.roughness = .58; mat.trainBody.metalness = .34;
+    mat.trainDoor.color.set("#252d37"); mat.trainDoor.roughness = .53; mat.trainDoor.metalness = .40;
+    mat.trainWindow.emissive.set("#e8bd85"); mat.trainWindow.emissiveIntensity = .26;
   }
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
   const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
@@ -1706,7 +1712,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     return { tt: Math.round(tt), present: trainS(tt, tr) !== null, doorsOpen: tt > 16 && tt < 37 };
   });
   function trainS(tt: number, tr: (typeof platformTracks)[number]) {
-    if (opts.exitLook?.look === "dusk") return tr.stopS;
+    if (opts.exitLook) return tr.stopS;
     if (tt < 14) return tr.stopS - tr.dirSign * tr.far * (1 - tt / 14) ** 2; // decelerate in
     if (tt < 40) return tr.stopS;
     if (tt < 54) return tr.stopS + tr.dirSign * tr.far * ((tt - 40) / 14) ** 2; // accelerate out
@@ -2176,7 +2182,6 @@ function buildUndergroundLighting(
   root: THREE.Group,
   track: <T extends { dispose(): void }>(x: T) => T,
   extraRoofs: Soffit[] = [],
-  look?: NonNullable<BuildOptions["exitLook"]>["look"],
   emitters?: UndergroundEmitter[],
 ) {
   type Fixture = { a: XYZ; b: XYZ; ground: XYZ; upright: boolean; edgeId: string; sample: number; roof: Omit<Soffit, "kind"> };
@@ -2280,18 +2285,16 @@ function buildUndergroundLighting(
   }
   const fixtures = [...batches].flatMap(([floorId, entries]) => {
     const lv = layout.levels.find((l) => l.floorId === floorId)!;
-    const platform = lv.label === "B6";
-    const coolant = platform || (look === "anime" && lv.z <= -33);
-    const color = new THREE.Color(look
-      ? (look === "dusk" ? (coolant ? "#e8f2ff" : "#ffd6a4") : (coolant ? "#b2f2ff" : "#ffcd82"))
-      : lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(look ? 1.5 : 1.05);
+    const color = new THREE.Color(emitters
+      ? (lv.label === "B6" ? "#f6f4ee" : "#f8f0e2")
+      : lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(emitters ? .99 : 1.05);
     return entries.map((entry) => ({ ...entry, color }));
   });
   if (emitters) for (const { a, b, ground } of fixtures) emitters.push({ a, b, ground, strength: 1 });
   if (fixtures.length) {
     const strip = new THREE.BoxGeometry(0.16, 0.035, 1);
     const casing = new THREE.BoxGeometry(0.25, 0.045, 1.04).translate(0, 0.035, 0);
-    for (const [geo, color] of [[strip, new THREE.Color("#ffffff")], [casing, new THREE.Color("#454b48")]] as const) {
+    for (const [geo, color] of [[strip, new THREE.Color("#ffffff")], [casing, new THREE.Color(emitters ? "#81837e" : "#454b48")]] as const) {
       const colors = new Float32Array(geo.attributes.position!.count * 3);
       for (let i = 0; i < colors.length; i += 3) { colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -2370,7 +2373,7 @@ function buildUndergroundLighting(
   // An anchor with no ceiling over it gets no light, so it does not take one of the 8.
   for (const [p, roof] of anchors.flatMap((p) => { const roof = ceilingAt(p, undefined, layout.levels.reduce((a, b) => Math.abs(a.z - p.z) < Math.abs(b.z - p.z) ? a : b).floorId); return roof ? [[p, roof] as const] : []; }).slice(0, 8)) {
     const lv = layout.levels.find((l) => l.floorId === roof.floorId)!;
-    const light = new THREE.PointLight(lv.label === "B1" || lv.label === "B5" ? "#fff0dc" : "#e0efff", 3.5, 12, 2);
+    const light = new THREE.PointLight(emitters ? "#fff5e6" : lv.label === "B1" || lv.label === "B5" ? "#fff0dc" : "#e0efff", emitters ? 3.0 : 3.5, 12, 2);
     light.position.copy(v3({ ...p, z: roof.z - 0.22 }));
     light.castShadow = false;
     groups.get(lv.floorId)!.add(light);

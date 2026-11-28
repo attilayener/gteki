@@ -380,6 +380,7 @@ headingFromYaw	function	apps/web/src/explorer/pose.ts
 FadeAwareGTAOPass	class	apps/web/src/explorer/postfx.ts
 GradeShader	const	apps/web/src/explorer/postfx.ts
 POSTFX_HIGH	const	apps/web/src/explorer/postfx.ts
+POSTFX_SHINJUKU_V2	const	apps/web/src/explorer/postfx.ts
 PostFx	class	apps/web/src/explorer/postfx.ts
 PostFxSettings	interface	apps/web/src/explorer/postfx.ts
 qaPostFxSettings	function	apps/web/src/explorer/postfx.ts
@@ -1711,6 +1712,8 @@ signTexture	function	stations/shinjuku/scene/textures.ts
 tactileTexture	function	stations/shinjuku/scene/textures.ts
 tileTextures	function	stations/shinjuku/scene/textures.ts
 wallTexture	function	stations/shinjuku/scene/textures.ts
+UndergroundEmitter	interface	stations/shinjuku/scene/underground-look.ts
+undergroundLook	function	stations/shinjuku/scene/underground-look.ts
 AuditResult	interface	stations/shinjuku/test/fare-boundary-audit.ts
 BodySweep	class	stations/shinjuku/test/fare-boundary-audit.ts
 Leak	interface	stations/shinjuku/test/fare-boundary-audit.ts

@@ -162,7 +162,7 @@ export interface StationScene {
   dispose(): void;
 }
 
-export type StationLook = "dusk" | "anime";
+export type StationLook = "day" | "night";
 
 export interface SceneContext {
   THREE: typeof THREE;

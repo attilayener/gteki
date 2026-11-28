@@ -4,8 +4,8 @@ import type { StationLook } from "@gteki/scene-api";
 export const skyHorizon = new THREE.Color("#d5d8d6");
 export const sun = new THREE.Vector3(-0.8, 0.48, 0.28).normalize();
 const lookSky = {
-  dusk: { horizon: "#46618e", zenith: "#132b56", sun: new THREE.Vector3(-.84, .13, -.52).normalize() },
-  anime: { horizon: "#ffd19a", zenith: "#5a9bbc", sun: new THREE.Vector3(-.63, .28, -.73).normalize() },
+  night: { horizon: "#46618e", zenith: "#132b56", sun: new THREE.Vector3(-.84, .13, -.52).normalize() },
+  day: { horizon: "#ffd19a", zenith: "#5a9bbc", sun: new THREE.Vector3(-.63, .28, -.73).normalize() },
 };
 export function hash(s: string) { let n = 2166136261; for (const c of s) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return n >>> 0; }
 function texture(c: HTMLCanvasElement) {
@@ -25,21 +25,21 @@ export function pavingTexture(asphalt = false) {
 /** 4 bays by 8 storeys; five original facade families with restrained lit rooms. */
 export function facadeTexture(style: number, look?: StationLook) {
   const c = document.createElement("canvas"); c.width = 512; c.height = 1024; const x = c.getContext("2d", { willReadFrequently: true })!;
-  const bases = look === "dusk" ? ["#2f495e", "#586c83", "#516376", "#717583", "#3c5063"]
-    : look === "anime" ? ["#728b95", "#dab18a", "#b9b6a0", "#dfb88f", "#958b83"]
+  const bases = look === "night" ? ["#2f495e", "#586c83", "#516376", "#717583", "#3c5063"]
+    : look === "day" ? ["#728b95", "#dab18a", "#b9b6a0", "#dfb88f", "#958b83"]
     : ["#50727d", "#bdbcb4", "#9caaa9", "#d1ccc0", "#626e76"];
   x.fillStyle = bases[style]!; x.fillRect(0, 0, c.width, c.height);
   for (let r = 0; r < 8; r++) for (let col = 0; col < 4; col++) {
     const u = col * 128, v = r * 128, seed = hash(`${style}:${r}:${col}`);
-    const lit = seed % (look === "dusk" ? 5 : 17) === 0;
-    const shades = look === "dusk" ? ["#253e58", "#30485e", "#38546d", "#25384c", "#4b6073"]
-      : look === "anime" ? ["#526c82", "#5c7c8e", "#7b9ca4", "#537989", "#8ca5a4"]
+    const lit = seed % (look === "night" ? 5 : 17) === 0;
+    const shades = look === "night" ? ["#253e58", "#30485e", "#38546d", "#25384c", "#4b6073"]
+      : look === "day" ? ["#526c82", "#5c7c8e", "#7b9ca4", "#537989", "#8ca5a4"]
       : ["#56737d", "#63808a", "#6c8790", "#45616e", "#789098"];
-    const glass = lit ? (look === "dusk" ? (seed & 1 ? "#dba16e" : "#e6c6a3") : "#b9b6a2") : shades[seed % shades.length]!;
-    x.fillStyle = look === "dusk" ? "#516983" : style === 0 ? "#a4b5b8" : "#7f898b"; x.fillRect(u, v, 128, 2);
+    const glass = lit ? (look === "night" ? (seed & 1 ? "#dba16e" : "#e6c6a3") : "#b9b6a2") : shades[seed % shades.length]!;
+    x.fillStyle = look === "night" ? "#516983" : style === 0 ? "#a4b5b8" : "#7f898b"; x.fillRect(u, v, 128, 2);
     if (style === 0) {
       x.fillStyle = glass; x.fillRect(u + 3, v + 3, 122, 122);
-      if (look === "dusk") {
+      if (look === "night") {
         x.fillStyle = "#263f57";
         for (const offset of [4, 43, 83, 123]) x.fillRect(u + offset, v + 3, 2, 122);
         x.fillRect(u + 4, v + 84, 120, 4);
@@ -85,13 +85,13 @@ export function daylight(color: string, map: THREE.Texture | null = null, reflec
     s.fragmentShader = `uniform vec3 surfaceSun; uniform vec3 surfaceHorizon; varying vec3 surfaceNormal; varying vec3 surfaceWorld;\n${s.fragmentShader}`.replace("#include <opaque_fragment>", `
       vec3 n = normalize(surfaceNormal);
       float direct = max(0., dot(n, surfaceSun));
-      outgoingLight *= ${glow ? "vec3(1.05)" : look === "dusk" ? "vec3(.27,.38,.62) + vec3(.19,.24,.39)*direct"
-        : look === "anime" ? "vec3(.67,.48,.46) + vec3(.90,.58,.25)*smoothstep(.12,.30,direct) + vec3(.26,.16,.07)*direct"
+      outgoingLight *= ${glow ? (look ? "vec3(.72)" : "vec3(1.05)") : look === "night" ? "vec3(.27,.38,.62) + vec3(.19,.24,.39)*direct"
+        : look === "day" ? "vec3(.67,.48,.46) + vec3(.90,.58,.25)*smoothstep(.12,.30,direct) + vec3(.26,.16,.07)*direct"
         : "vec3(.48,.53,.59) + vec3(.65,.51,.33)*direct"};
       ${reflection ? `vec3 v = normalize(cameraPosition - surfaceWorld);
       vec3 r = reflect(-v,n);
-      vec3 reflected = mix(surfaceHorizon, ${look === "dusk" ? "vec3(.025,.063,.153)" : "vec3(.30,.47,.62)"}, clamp(r.y,0.,1.));
-      reflected += vec3(.8,.65,.4)*pow(max(dot(r,surfaceSun),0.),128.);${look === "dusk" && facade ? `
+      vec3 reflected = mix(surfaceHorizon, ${look === "night" ? "vec3(.025,.063,.153)" : "vec3(.30,.47,.62)"}, clamp(r.y,0.,1.));
+      reflected += ${look ? "vec3(.19,.15,.10)" : "vec3(.8,.65,.4)"}*pow(max(dot(r,surfaceSun),0.),128.);${look === "night" && facade ? `
       float office = smoothstep(.075,.22,diffuseColor.r - diffuseColor.b) * smoothstep(.22,.56,diffuseColor.r);
       outgoingLight += diffuseColor.rgb * office * 1.38;` : ""}
       float glassMask = smoothstep(.005,.055,diffuseColor.b-diffuseColor.r);
@@ -112,9 +112,9 @@ export function skyMaterial(look?: StationLook) {
       float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 k=vec2(127.1,311.7); return mix(mix(fract(sin(dot(i,k))*43758.5453),fract(sin(dot(i+vec2(1,0),k))*43758.5453),f.x),mix(fract(sin(dot(i+vec2(0,1),k))*43758.5453),fract(sin(dot(i+vec2(1),k))*43758.5453),f.x),f.y); }
       void main(){ vec3 d=normalize(skyDir); vec3 c=mix(horizon,zenith,pow(max(d.y,0.),.55));
       vec2 p=d.xz/(max(d.y,.06)+.3)*3.; float clouds=noise(p)+.45*noise(p*2.2)+.2*noise(p*5.);
-      c=mix(c,${look === "dusk" ? "vec3(.16,.21,.38)" : look === "anime" ? "vec3(.98,.72,.48)" : "vec3(.87,.86,.82)"},smoothstep(.86,1.3,clouds)*smoothstep(0.,.25,d.y)*${look === "dusk" ? ".24" : ".6"});
-      float alignment=max(dot(d,sunDir),0.); c+=vec3(1.,.77,.44)*pow(alignment,64.)*${look === "dusk" ? ".035" : ".2"};
-      ${look !== "dusk" ? "c=mix(c,vec3(1.,.95,.78),smoothstep(.99965,.99985,alignment));" : ""} gl_FragColor=vec4(c,1.);
+      c=mix(c,${look === "night" ? "vec3(.16,.21,.38)" : look === "day" ? "vec3(.98,.72,.48)" : "vec3(.87,.86,.82)"},smoothstep(.86,1.3,clouds)*smoothstep(0.,.25,d.y)*${look === "night" ? ".24" : ".6"});
+      float alignment=max(dot(d,sunDir),0.); c+=vec3(1.,.77,.44)*pow(alignment,64.)*${look === "night" ? ".035" : ".2"};
+      ${look !== "night" ? "c=mix(c,vec3(1.,.95,.78),smoothstep(.99965,.99985,alignment));" : ""} gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
