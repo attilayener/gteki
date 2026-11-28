@@ -19,7 +19,7 @@ jobs:
         id: changed
         shell: bash
         run: |
-          git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- '*.glb' > "$RUNNER_TEMP/changed-glbs.txt"
+          git diff --diff-filter=d --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- '*.glb' > "$RUNNER_TEMP/changed-glbs.txt"
           if [ -s "$RUNNER_TEMP/changed-glbs.txt" ]; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
