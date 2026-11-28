@@ -537,7 +537,7 @@ export class Explorer {
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
-    this.requestedLook = options.look;
+    this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     if (this.catAvatar) { const framing = this.previewNext ? FOLLOW_CAT_NEXT : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
     // Mesh callbacks run after Three uploads instance matrices: the station packs its shared low-tier step
@@ -1769,7 +1769,7 @@ export class Explorer {
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
   private async loadStairwellRecipe(station: LoadedStation, tier: "high" | "low"): Promise<CutRecipe | null> {
     try {
-      const url = await station.scene?.stairwellRecipeUrl?.(tier);
+      const url = await station.scene?.stairwellRecipeUrl?.(tier, this.look);
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;

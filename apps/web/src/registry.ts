@@ -52,14 +52,6 @@ function isSceneModule(m: unknown): m is StationSceneModule {
   return typeof (m as { buildScene?: unknown })?.buildScene === "function";
 }
 
-function withoutExitLook(bundle: StationBundle): StationBundle {
-  return {
-    ...bundle,
-    assets: bundle.assets?.filter((asset) => !asset.uri.startsWith("assets/look/")),
-    sources: bundle.sources.filter((source) => source.id !== "gteki-shinjuku-exit1-look"),
-  };
-}
-
 export async function listStations(): Promise<StationEntry[]> {
   const entries: StationEntry[] = [];
   for (const s of discovered) {
@@ -84,7 +76,7 @@ export async function listStations(): Promise<StationEntry[]> {
         ]);
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
-        return s.dir === "shinjuku" ? withoutExitLook(parsed.bundle) : parsed.bundle;
+        return parsed.bundle;
       },
       async load(previewNext = false, look) {
         // The scene module is optional presentation: its failure must never block valid routing data.
@@ -100,21 +92,20 @@ export async function listStations(): Promise<StationEntry[]> {
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
         if (sceneModule !== null && !isSceneModule(sceneModule)) sceneImportError = "scene module does not export buildScene(ctx)";
-        const activeLook = s.dir === "shinjuku" ? look : undefined;
+        const activeLook = s.dir === "shinjuku" && !previewNext ? look : undefined;
         const assetUrls = new Map<string, string>();
-        const exitBake = activeLook === "day" ? "assets/look/exit1-anime.jpg" : "assets/look/exit1-dusk.jpg";
+        const exitBake = activeLook === "day" ? "assets/look/exit1-anime.webp" : "assets/look/exit1-dusk.webp";
         await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
           if (s.dir === "shinjuku" && uri.startsWith("assets/look/")) {
             if (!activeLook) return;
-            if (uri.endsWith(".jpg") && uri !== exitBake &&
-                (uri.startsWith("assets/look/exit1-") || !uri.endsWith("-dusk.jpg"))) return;
+            if (uri.endsWith(".webp") && uri !== exitBake &&
+                (uri.startsWith("assets/look/exit1-") || !uri.endsWith("-dusk.webp"))) return;
           }
           assetUrls.set(uri, await url());
         }));
         const privateRegions = privateBuild && s.privateRegions ? await s.privateRegions() : undefined;
         const preview = (sceneModule as (StationSceneModule & { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> }) | null)?.previewBundle;
-        const base = s.dir === "shinjuku" && !activeLook ? withoutExitLook(parsed.bundle) : parsed.bundle;
-        const bundle = previewNext && preview ? await preview(base) : base;
+        const bundle = previewNext && preview ? await preview(parsed.bundle) : parsed.bundle;
         return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls };
       },
     });

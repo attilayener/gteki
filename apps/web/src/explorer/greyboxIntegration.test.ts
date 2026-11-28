@@ -25,6 +25,7 @@ function fixture() {
   const keys = new Set<string>();
   const state = Object.assign(Object.create(Explorer.prototype), {
     interactionController: new InteractionController([]),
+    catRim: { value: new THREE.Color(0) },
     loadGeneration: 0, disposed: false, mode: "walk", quality: "high", stationCaches: { remember: vi.fn() },
     releaseStationCaches: vi.fn(), clearStation: vi.fn(), ensureAudio: () => false,
     buildStationScene: async () => scene, overviewLook: { set: vi.fn() }, street: { restore: vi.fn(), attach: vi.fn() },

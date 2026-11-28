@@ -228,8 +228,10 @@ export function releaseShinjukuCaches() {
 export const releaseCaches = releaseShinjukuCaches;
 
 /** Baked stairwell cut recipe for a tier (#650), as a data URL. Dynamic imports keep the bundled recipe text out of headless loads and load one tier only. */
-export const stairwellRecipeUrl = async (tier: "high" | "low"): Promise<string | null> =>
-  (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"]): Promise<string> => {
+  if (look) return (tier === "high" ? await import("../scene/stairwell-recipe-v2-high.ts") : await import("../scene/stairwell-recipe-v2-low.ts")).default;
+  return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+};
 
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {
   const [{ depatoPreviewBundle }, { mergeRailBundle }] = await Promise.all([
@@ -257,7 +259,7 @@ export const buildScene: BuildScene = (ctx) => {
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
-  const look = ctx.look;
+  const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
   return Promise.all([markedSwap, shops, layoutBake, rail, exit]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook]) => {
     markScene("assemble-start");

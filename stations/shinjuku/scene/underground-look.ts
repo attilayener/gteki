@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Layout, XYZ } from "./layout.ts";
+import { stableHypot } from "./stable-hypot.ts";
 
 export interface UndergroundEmitter {
   a: XYZ;
@@ -70,7 +71,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         const x = x0 + (i + .5) * spacing;
         const t = THREE.MathUtils.clamp(((x - a.x) * dx + (y - a.y) * dy) / length2, 0, 1);
         const nearX = a.x + dx * t - x, nearY = a.y + dy * t - y;
-        const distance = Math.hypot(nearX, nearY);
+        const distance = stableHypot(nearX, nearY);
         if (distance >= edgeReach) continue;
         const bottom = profile ? THREE.MathUtils.lerp(profile.bottomA, profile.bottomB, t) : w.zMin;
         const top = profile ? THREE.MathUtils.lerp(profile.topA, profile.topB, t) : w.zMax;

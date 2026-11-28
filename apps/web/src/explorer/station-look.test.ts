@@ -12,7 +12,11 @@ it("defaults to the Tokyo 06:00–17:59 day window", () => {
   expect(resolve("", "2026-11-29T09:00:00Z")).toBe("night");
   expect(resolve("look=v2", beforeDawn)).toBe("night");
   expect(resolve("look=auto", "2026-11-29T08:59:00Z")).toBe("day");
-  expect(resolve("station=shinjuku&next=1", beforeDawn)).toBe("night");
+});
+
+it("leaves the rail preview on its own camera and scenery setup", () => {
+  expect(resolve("station=shinjuku&next=1", beforeDawn)).toBeUndefined();
+  expect(resolve("next=1&look=day", dawn)).toBeUndefined();
 });
 
 it("uses a pinned QA band unless look explicitly overrides it", () => {

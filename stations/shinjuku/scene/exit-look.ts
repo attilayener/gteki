@@ -5,7 +5,7 @@ import { undergroundLook } from "./underground-look.ts";
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
   const [{ scene: root }, lightMap] = await Promise.all([
     ctx.loadGlb(`assets/look/gteki_shinjuku_${kit}.glb`),
-    ctx.loadTexture(`assets/look/${kit}-${bake}.jpg`, { flipY: false }),
+    ctx.loadTexture(`assets/look/${kit}-${bake}.webp`, { flipY: false }),
   ]);
   lightMap.channel = 1;
   lightMap.flipY = false;

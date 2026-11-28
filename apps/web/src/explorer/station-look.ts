@@ -2,6 +2,7 @@ import type { StationLook } from "@gteki/scene-api";
 import { tokyoHour } from "../../../../stations/ikebukuro/scene/time-band.ts";
 
 export function resolveStationLook(params: URLSearchParams, now = new Date()): StationLook | undefined {
+  if (params.get("next") === "1") return;
   const look = params.get("look");
   if (look === "day" || look === "anime") return "day";
   if (look === "night" || look === "dusk") return "night";

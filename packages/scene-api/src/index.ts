@@ -215,10 +215,10 @@ export interface StationSceneModule {
    */
   releaseCaches?: () => void;
   /**
-   * URL of the baked stairwell cut recipe for a quality tier (#650), or null when the station has none. The
+   * URL of the baked stairwell cut recipe for a quality tier and look (#650), or null when the station has none. The
    * explorer falls back to the live cut for a missing or failed fetch.
    */
-  stairwellRecipeUrl?: (tier: "high" | "low") => Promise<string | null>;
+  stairwellRecipeUrl?: (tier: "high" | "low", look?: StationLook) => Promise<string | null>;
   /**
    * Navmesh walk paths baked offline for this station's walk edges (`stations/<id>/navmesh-paths.json`), or null.
    * The guide walks these instead of the graph polylines; an edge without one is drawn as a fallback (dashed).

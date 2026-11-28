@@ -186,15 +186,15 @@ def output(label, family, asset_id, prefix, apply_lighting):
         scene.render.bake.use_pass_indirect = True
         pixels = bake("DIFFUSE")
         rgb = denoise(np.ascontiguousarray(pixels[:, :3])) * (.55 + .45 * np.clip(ao, 0, 1))
-        # Keep highlights within the JPEG while preserving the soft light-pool tails.
+        # Keep highlights within the lightmap while preserving the soft light-pool tails.
         pixels[:, :3] = np.clip(rgb * 1.8 / (1 + rgb * .68), 0, 1)
         pixels[:, 3] = 1
         image.pixels.foreach_set(pixels.ravel())
         image.update()
-        scene.render.image_settings.file_format = "JPEG"
+        scene.render.image_settings.file_format = "WEBP"
         scene.render.image_settings.color_mode = "RGB"
-        scene.render.image_settings.quality = 91
-        image.save_render(str(OUT / f"{label}-{look}.jpg"), scene=scene)
+        scene.render.image_settings.quality = 87
+        image.save_render(str(OUT / f"{label}-{look}.webp"), scene=scene)
 
     for mat, node in nodes:
         mat.node_tree.nodes.remove(node)

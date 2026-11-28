@@ -488,7 +488,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
               /\/shinjuku\/gteki\/(?!assets\/look\/).*\?url/.test(id) ||
               id.endsWith("/stations/shinjuku/navmesh-paths.json") ||
               id.endsWith("/stations/shinjuku/gteki/scene.ts") ||
-              /\/stations\/shinjuku\/scene\/stairwell-recipe-(high|low)\.ts$/.test(id) ||
+              /\/stations\/shinjuku\/scene\/stairwell-recipe-(v2-)?(high|low)\.ts$/.test(id) ||
               id.endsWith("/assets/library/mobile/manifest.json") ||
               id.endsWith("/stations/shinjuku/gteki/assets/kit/mobile.manifest.json"))) addModule(output.fileName);
           } else {
@@ -504,8 +504,11 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         return _html.replace('document.documentElement.dataset.coldOpen = "1";', `
 document.documentElement.dataset.coldOpen = "1";
   const low = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
+  const v2 = params.get("next") !== "1" && params.get("look") !== "legacy";
+  const recipeTier = low ? "low" : "high";
+  const recipePrefix = "stairwell-recipe-" + (v2 ? "v2-" : "") + recipeTier + "-";
   for (const href of ${JSON.stringify([...modules])}) {
-    if (href.includes("stairwell-recipe-" + (low ? "high" : "low"))) continue;
+    if (href.startsWith("assets/stairwell-recipe-") && !href.startsWith("assets/" + recipePrefix)) continue;
     const link = document.createElement("link");
     link.rel = "modulepreload"; link.href = "./" + href; link.crossOrigin = "anonymous";
     document.head.append(link);
