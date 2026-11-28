@@ -71,12 +71,61 @@ function beam(a: THREE.Vector3, b: THREE.Vector3, width: number, depth: number) 
   g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   return g;
 }
+
+/** Cool, feathered spill on the treads below the canopy's lower pair of strips. */
+function lightExitStairs(material: THREE.MeshStandardMaterial, left: THREE.Vector3, right: THREE.Vector3, gain: number) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.exitPoolLeft = { value: left };
+    shader.uniforms.exitPoolRight = { value: right };
+    shader.uniforms.exitPoolGain = { value: gain };
+    shader.vertexShader = `varying vec3 exitStairWorld;\n${shader.vertexShader}`.replace("#include <project_vertex>", `
+      exitStairWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #include <project_vertex>`);
+    shader.fragmentShader = `varying vec3 exitStairWorld;
+      uniform vec3 exitPoolLeft, exitPoolRight;
+      uniform float exitPoolGain;
+      ${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+      vec3 left = (exitStairWorld - exitPoolLeft) * vec3(1.35, 1.0, 0.7);
+      vec3 right = (exitStairWorld - exitPoolRight) * vec3(1.35, 1.0, 0.7);
+      float spill = 1.0 - smoothstep(0.15, 2.5, min(length(left), length(right)));
+      outgoingLight += vec3(0.49, 0.74, 1.0) * spill * exitPoolGain;
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => "shinjuku-exit-stair-spill";
+}
+
+function exitWallStrips() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec2 wallUV;
+      void main() { wallUV = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 wallUV;
+      float stripDistance(vec2 p, vec2 a, vec2 b) {
+        vec2 d = b - a;
+        return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+      }
+      void main() {
+        vec2 p = vec2(abs(wallUV.x - 0.5), wallUV.y);
+        float upper = stripDistance(p, vec2(0.42, 0.91), vec2(0.34, 0.66));
+        float lower = stripDistance(p, vec2(0.30, 0.59), vec2(0.18, 0.06));
+        float d = min(upper, lower);
+        float diffuser = 1.0 - smoothstep(0.008, 0.014, d);
+        float spill = 1.0 - smoothstep(0.01, 0.16, d);
+        gl_FragColor = vec4(mix(vec3(0.44, 0.61, 0.82), vec3(1.8, 2.0, 2.15), diffuser), max(diffuser, 0.62 * spill));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+type SurfaceOptions = { bundle: StationBundle; quality: "low" | "high"; previewNext?: boolean; stairFinishes?: { tread: THREE.MeshStandardMaterial; riser: THREE.MeshStandardMaterial } };
 /** Builds the street layer and returns only what the live scene keeps. The construction lives in its own
  * function on purpose: any closure that survives (visibility update, setViewer, dispose, the sky hook)
  * keeps the whole scope it was defined in reachable, and this scope holds the street polygons, building
  * footprints and every source geometry (#72). The survivors are created in buildSurface, whose scope
  * holds nothing else. */
-export function buildSurface(surface: SurfaceData, layout: Layout, opts: { bundle: StationBundle; quality: "low" | "high"; previewNext?: boolean }) {
+export function buildSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const { root, resources, visibility } = assembleSurface(surface, layout, opts);
   const dome = root.getObjectByName("surface-sky")!;
   dome.onBeforeRender = (_renderer, _scene, camera) => { dome.position.copy(camera.position); dome.updateMatrixWorld(); };
@@ -87,7 +136,7 @@ export function buildSurface(surface: SurfaceData, layout: Layout, opts: { bundl
   const update = (_dt: number, _t: number) => { root.visible = root.userData.suppressed !== true && viewer !== null && surfaceVisibleIn(visibility, viewer); };
   return { root, update, setViewer(p: XYZ) { viewer = { ...p }; update(0, 0); }, dispose() { if (disposed) return; disposed = true; for (const r of resources) r.dispose(); resources.clear(); root.clear(); } };
 }
-function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: StationBundle; quality: "low" | "high"; previewNext?: boolean }) {
+function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const root = new THREE.Group(); root.name = "surface-render-only"; root.visible = false;
   root.userData.attribution = surface.attribution;
   const resources = new Set<{ dispose(): void }>();
@@ -170,6 +219,27 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     // Compact 0.60 m fascia above a 2.70 m entrance clearance, facing the street.
     const sign=new THREE.PlaneGeometry(e.halfWidth*2,.6),uv=sign.attributes.uv!;
     for(let i=0;i<uv.count;i++)uv.setY(i,1-(index+1-uv.getY(i))/entrances.length);
+    if (e.id === "poi:exit:1") {
+      ctx.fillStyle = "#2b3439";
+      ctx.font = "700 136px 'GTEki Sign JP',sans-serif";
+      ctx.fillText("出口", 1490, y + 171);
+      ctx.font = "700 100px 'GTEki Sign JP',sans-serif";
+      ctx.fillText("Exit", 1490, y + 286);
+      const wallYaw = Math.atan2(e.u.x, -e.u.y);
+      const wallSign = new THREE.PlaneGeometry(e.halfWidth * 1.35, 0.55);
+      wallSign.setAttribute("uv", uv.clone());
+      wallSign.rotateY(wallYaw).translate(...at(-e.halfLength + 0.05, 0, 2.18).toArray());
+      add("signs", wallSign, null as unknown as THREE.Material);
+      const strips = new THREE.PlaneGeometry(e.halfWidth * 2, 2.9);
+      strips.rotateY(wallYaw).translate(...at(-e.halfLength + 0.025, 0, 1.45).toArray());
+      add("exit-wall-strips", strips, track(exitWallStrips()));
+      if (opts.stairFinishes) {
+        const left = at(-e.halfLength + 1.9, -0.62, -1.3);
+        const right = at(-e.halfLength + 1.9, 0.62, -1.3);
+        lightExitStairs(opts.stairFinishes.tread, left, right, 0.44);
+        lightExitStairs(opts.stairFinishes.riser, left, right, 0.20);
+      }
+    }
     sign.rotateY(Math.atan2(e.u.x,-e.u.y));const p=at(e.halfLength+.07,0,3.0);sign.translate(p.x,p.y,p.z);
     add("signs",sign,null as unknown as THREE.Material);
     const backing=new THREE.BoxGeometry(e.halfWidth*2,.6,.045);

@@ -1765,7 +1765,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // The street layer and its walls ask for the same polygon derivations; compute each once (see surface-layout.ts).
   const seed = opts.useBakedSurface === false ? null : surfaceSeed(bakedSurface, surfaceJson as SurfaceData, layout, bundle, plan);
   const { surface, surfaceBarriers } = withSurfaceMemo(() => ({
-    surface: buildSurface(surfaceJson as SurfaceData, layout, { ...opts, bundle }),
+    surface: buildSurface(surfaceJson as SurfaceData, layout, { ...opts, bundle, stairFinishes: { tread: mat.stair, riser: mat.riser } }),
     surfaceBarriers: surfaceWalls(layout, bundle, surfaceJson as SurfaceData, opts.previewNext),
   }), seed);
   surface.root.userData.bakedSurface = seed !== null; // observable by tests: was the baked table used?
