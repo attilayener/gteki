@@ -13,7 +13,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, SceneContext, StationScene } from "@gteki/scene-api";
+import type { NavmeshPaths, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -76,6 +76,7 @@ export interface ExplorerOptions {
   catGait?: CatGaitChoice;
   /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
   previewNext?: boolean;
+  look?: StationLook;
   maxPixelRatio?: number;
 }
 
@@ -343,6 +344,11 @@ export class Explorer {
   private avatarRig: AvatarSelection | null = null;
   /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
   readonly previewNext: boolean;
+  readonly requestedLook: StationLook | undefined;
+  private readonly catRim = { value: new THREE.Color(0) };
+  private get look(): StationLook | undefined {
+    return this.station?.key === "shinjuku" ? this.requestedLook : undefined;
+  }
   /** Cat protagonist: lower follow pivot, shorter boom and a smaller marker ring. */
   private catAvatar: boolean;
   private avatarMarker: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] | null = null;
@@ -529,6 +535,7 @@ export class Explorer {
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
+    this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     if (this.catAvatar) { const framing = this.previewNext ? FOLLOW_CAT_NEXT : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
     // Mesh callbacks run after Three uploads instance matrices: the station packs its shared low-tier step
@@ -1289,6 +1296,10 @@ export class Explorer {
   private updateZone(dt: number, snap: boolean): void {
     const fog = this.zoneFog;
     if (!fog) return;
+    if (this.look) {
+      this.catRim.value.set(this.look === "anime" ? "#ffd079" : "#a8cbff");
+      this.catRim.value.multiplyScalar(this.zone === "outdoor" ? (this.look === "anime" ? .82 : .45) : .14);
+    }
     const look = ZONE_LOOK[this.zone];
     const tinted = this.zone !== "outdoor";
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
@@ -1413,7 +1424,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -1430,14 +1441,14 @@ export class Explorer {
       this.avatarMarker = null;
       this.pawShadows = [];
     }
-    if (this.quality === "high") {
+    if (this.quality === "high" || (this.catAvatar && this.look)) {
       // A slim marker ring keeps "this is you" readable without outshining the character.
       const inner = this.catAvatar ? 0.3 : 0.46;
       const outer = this.catAvatar ? 0.33 : 0.5;
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
-      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
+      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.47 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
       this.avatar.add(...this.avatarMarker);
     }
   }
@@ -1492,6 +1503,8 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
+    if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
+    this.catRim.value.set(0);
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
@@ -1509,6 +1522,7 @@ export class Explorer {
       THREE,
       bundle,
       previewNext: this.previewNext,
+      ...(this.look ? { look: this.look } : {}),
       mountChunk: (chunk) => {
         if (generation !== this.loadGeneration || this.disposed) return;
         this.walkable.push(...chunk.walkable);
@@ -2545,9 +2559,11 @@ export class Explorer {
 
   private beacon(at: THREE.Vector3, color: number, height: number): THREE.Group {
     const g = new THREE.Group();
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, height, 20, 1, true), this.trackOverlay(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.FrontSide, toneMapped: false })));
+    const radius = this.look ? .19 : .35;
+    if (this.look) height *= .45;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 20, 1, true), this.trackOverlay(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: this.look ? 0.14 : 0.28, depthWrite: false, side: THREE.FrontSide, toneMapped: false })));
     col.position.y = height / 2;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.8, 40).rotateX(-Math.PI / 2), this.trackOverlay(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, toneMapped: false })));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(this.look ? .34 : 0.6, this.look ? .44 : 0.8, 40).rotateX(-Math.PI / 2), this.trackOverlay(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: this.look ? .5 : 0.85, toneMapped: false })));
     ring.position.y = 0.08;
     g.add(col, ring);
     g.position.copy(at);
@@ -2565,9 +2581,9 @@ export class Explorer {
       if (!g.userData.routeMarker || g.userData.routeStart) continue;
       const ring = g.userData.pulse as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
       ring.geometry.dispose();
-      ring.geometry = new THREE.RingGeometry(0.6, arrived ? 1.2 : 0.8, 40).rotateX(-Math.PI / 2);
-      ring.material.opacity = arrived ? 0.4 : 0.85;
-      (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.28;
+      ring.geometry = new THREE.RingGeometry(this.look ? .34 : 0.6, arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
+      ring.material.opacity = arrived ? (this.look ? .26 : 0.4) : (this.look ? .5 : 0.85);
+      (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = this.look ? .14 : 0.28;
       g.visible = this.routeMarkersVisible && !this.routeQuiet;
     }
   }
@@ -3371,8 +3387,8 @@ export class Explorer {
       const fade = 1 - Math.max(0, Math.min(1, (this.arrivalBeaconTime - 2) / 0.5));
       for (const g of this.routeGroup.children) if (g.userData.routeMarker && !g.userData.routeStart) {
         const ring = g.userData.pulse as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-        ring.material.opacity = 0.4 * fade;
-        (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = 0.28 * fade;
+        ring.material.opacity = (this.look ? .26 : 0.4) * fade;
+        (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = (this.look ? .14 : 0.28) * fade;
         g.visible = this.routeMarkersVisible && !this.routeQuiet && fade > 0;
       }
     }
@@ -3414,7 +3430,7 @@ export class Explorer {
       if (snap) this.streetProbe.at.set(Infinity, 0, 0);
       this.updateStreetProbe(dt);
       this.classify(snap || zoneSnap);
-      this.street.update(this.scene, this.camera, this.pos, backdropOutdoors(this.streetProbe.outdoors, this.zone), dt, this.streetProbe.level, snap);
+      if (!this.look) this.street.update(this.scene, this.camera, this.pos, backdropOutdoors(this.streetProbe.outdoors, this.zone), dt, this.streetProbe.level, snap);
       this.updateZone(dt, snap || zoneSnap);
     }
     // Signs between the follow camera and the avatar (or inside its near distance) are cut, never collided with.

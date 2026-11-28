@@ -1,5 +1,5 @@
 import { parseStationFiles, type StationIdentity, type StationBundle, type ValidationIssue } from "@gteki/schema";
-import type { StationSceneModule } from "@gteki/scene-api";
+import type { StationLook, StationSceneModule } from "@gteki/scene-api";
 import { stations as discovered, privateBuild } from "virtual:gteki-stations";
 import { identityNamesOf } from "./ui/identityCard.ts";
 import type { PolygonRegion } from "./explorer/privateLevels.ts";
@@ -13,7 +13,7 @@ export interface StationEntry {
   label: string;
   synthetic: boolean;
   identity?: StationIdentity;
-  load(previewNext?: boolean): Promise<LoadedStation>;
+  load(previewNext?: boolean, look?: StationLook): Promise<LoadedStation>;
   loadDirectory(): Promise<StationBundle>;
 }
 
@@ -52,6 +52,14 @@ function isSceneModule(m: unknown): m is StationSceneModule {
   return typeof (m as { buildScene?: unknown })?.buildScene === "function";
 }
 
+function withoutExitLook(bundle: StationBundle): StationBundle {
+  return {
+    ...bundle,
+    assets: bundle.assets?.filter((asset) => asset.id !== "exit1-look"),
+    sources: bundle.sources.filter((source) => source.id !== "gteki-shinjuku-exit1-look"),
+  };
+}
+
 export async function listStations(): Promise<StationEntry[]> {
   const entries: StationEntry[] = [];
   for (const s of discovered) {
@@ -76,9 +84,9 @@ export async function listStations(): Promise<StationEntry[]> {
         ]);
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
-        return parsed.bundle;
+        return s.dir === "shinjuku" ? withoutExitLook(parsed.bundle) : parsed.bundle;
       },
-      async load(previewNext = false) {
+      async load(previewNext = false, look) {
         // The scene module is optional presentation: its failure must never block valid routing data.
         let sceneImportError: string | null = null;
         const scenePromise = s.scene
@@ -92,11 +100,17 @@ export async function listStations(): Promise<StationEntry[]> {
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
         if (sceneModule !== null && !isSceneModule(sceneModule)) sceneImportError = "scene module does not export buildScene(ctx)";
+        const activeLook = s.dir === "shinjuku" && !previewNext ? look : undefined;
         const assetUrls = new Map<string, string>();
-        await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => assetUrls.set(uri, await url())));
+        await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
+          if (s.dir === "shinjuku" && uri.startsWith("assets/look/") &&
+            (!activeLook || (uri.endsWith(".jpg") && !uri.endsWith(`-${activeLook}.jpg`)))) return;
+          assetUrls.set(uri, await url());
+        }));
         const privateRegions = privateBuild && s.privateRegions ? await s.privateRegions() : undefined;
         const preview = (sceneModule as (StationSceneModule & { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> }) | null)?.previewBundle;
-        const bundle = previewNext && preview ? await preview(parsed.bundle) : parsed.bundle;
+        const base = s.dir === "shinjuku" && !activeLook ? withoutExitLook(parsed.bundle) : parsed.bundle;
+        const bundle = previewNext && preview ? await preview(base) : base;
         return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls };
       },
     });

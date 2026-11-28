@@ -17,6 +17,7 @@ import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import plan from "../data/plan.json" with { type: "json" };
+import type { loadExitLook } from "../scene/exit-look.ts";
 import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../ikebukuro/scene/kit_shops.ts";
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
@@ -255,9 +256,11 @@ export const buildScene: BuildScene = (ctx) => {
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
-  return Promise.all([markedSwap, shops, layoutBake, rail]).then(async ([kit, shopKit, layoutBakeText, registry]) => {
+  const look = ctx.previewNext ? undefined : ctx.look;
+  const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
+  return Promise.all([markedSwap, shops, layoutBake, rail, exit]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook]) => {
     markScene("assemble-start");
-    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText });
+    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}) });
     if (!registry) return scene;
     const { attachDepatoPreview } = await import("../scene/depato.ts");
     return registry.attachRailScene(ctx, await attachDepatoPreview(ctx, scene));
@@ -280,7 +283,7 @@ export function planBundle(bundle: Parameters<BuildScene>[0]["bundle"]): Paramet
 }
 
 /** The scene build itself, with an optional, already prepared kit swap. Exported for tests. */
-export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null } = {}): StationScene => {
+export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>> } = {}): StationScene => {
   const T = ctx.THREE;
   const low = ctx.quality === "low";
   const sceneBundle = planBundle(ctx.bundle);
@@ -303,7 +306,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}) });
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}), ...(options.exitLook ? { exitLook: options.exitLook } : {}) });
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
   installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
@@ -548,7 +551,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       for (const m of [(o as THREE.Mesh).material].flat()) {
         if (m instanceof T.MeshStandardMaterial && !m.envMap) {
           m.envMap = tex;
-          m.envMapIntensity = 0.55;
+          m.envMapIntensity = m.userData.exitLook ? .25 : 0.55;
           m.needsUpdate = true;
         }
       }

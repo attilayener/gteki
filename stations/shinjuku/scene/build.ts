@@ -66,6 +66,7 @@ export interface BuiltStation {
 }
 
 export interface BuildOptions {
+  exitLook?: Parameters<typeof buildSurface>[2]["exitLook"];
   quality: "low" | "high";
   previewNext?: boolean;
   pitchedCeilings?: boolean;
@@ -1025,7 +1026,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     const steelGeos: THREE.BufferGeometry[] = [];
     const greenGeos: THREE.BufferGeometry[] = [];
     const redGeos: THREE.BufferGeometry[] = [];
+    // Exit 1's Blender flight shares the original stair profile and collision.
+    const dressedFlight = opts.exitLook ? "e:b503c7d9461a4f239a60bbd4011022e9" : undefined;
     for (const r of layout.runs) {
+      if (r.edgeId === dressedFlight) continue;
       const lo = r.a.z <= r.b.z ? r.a : r.b;
       const hi = r.a.z <= r.b.z ? r.b : r.a;
       const dz = hi.z - lo.z;
@@ -1113,6 +1117,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // balustrade and its collider, including the handrail and escalator skirt.
     const runsById = new Map(layout.runs.map((r) => [r.edgeId, r]));
     for (const w of layout.runWalls) {
+      if (dressedFlight && w.runEdgeId === dressedFlight) continue;
       const r = runsById.get(w.runEdgeId!)!;
       const d = { x: r.b.x - r.a.x, y: r.b.y - r.a.y };
       const l2 = d.x * d.x + d.y * d.y;

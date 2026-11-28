@@ -160,11 +160,14 @@ export interface StationScene {
   dispose(): void;
 }
 
+export type StationLook = "dusk" | "anime";
+
 export interface SceneContext {
   THREE: typeof THREE;
   bundle: StationBundle;
   /** Host's ?next=1 preview; absent keeps the shipping scene. */
   previewNext?: boolean;
+  look?: StationLook;
   /** Register the collision targets of a chunk attached after the station has loaded. */
   mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */

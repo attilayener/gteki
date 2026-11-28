@@ -1,7 +1,12 @@
 /** Original procedural finishes; no photographs, operator artwork or font assets. */
 import * as THREE from "three";
+import type { StationLook } from "@gteki/scene-api";
 export const skyHorizon = new THREE.Color("#d5d8d6");
 export const sun = new THREE.Vector3(-0.8, 0.48, 0.28).normalize();
+const lookSky = {
+  dusk: { horizon: "#46618e", zenith: "#132b56", sun: new THREE.Vector3(-.84, .13, -.52).normalize() },
+  anime: { horizon: "#ffd19a", zenith: "#5a9bbc", sun: new THREE.Vector3(-.63, .28, -.73).normalize() },
+};
 export function hash(s: string) { let n = 2166136261; for (const c of s) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return n >>> 0; }
 function texture(c: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
@@ -18,16 +23,20 @@ export function pavingTexture(asphalt = false) {
 }
 
 /** 4 bays by 8 storeys; five original facade families with restrained lit rooms. */
-export function facadeTexture(style: number) {
+export function facadeTexture(style: number, look?: StationLook) {
   const c = document.createElement("canvas"); c.width = 512; c.height = 1024; const x = c.getContext("2d", { willReadFrequently: true })!;
-  const bases = ["#50727d", "#bdbcb4", "#9caaa9", "#d1ccc0", "#626e76"];
+  const bases = look === "dusk" ? ["#2f495e", "#586c83", "#516376", "#717583", "#3c5063"]
+    : look === "anime" ? ["#728b95", "#dab18a", "#b9b6a0", "#dfb88f", "#958b83"]
+    : ["#50727d", "#bdbcb4", "#9caaa9", "#d1ccc0", "#626e76"];
   x.fillStyle = bases[style]!; x.fillRect(0, 0, c.width, c.height);
   for (let r = 0; r < 8; r++) for (let col = 0; col < 4; col++) {
     const u = col * 128, v = r * 128, seed = hash(`${style}:${r}:${col}`);
-    const lit = seed % 17 === 0;
-    const shades = ["#56737d", "#63808a", "#6c8790", "#45616e", "#789098"];
-    const glass = lit ? "#b9b6a2" : shades[seed % shades.length]!;
-    x.fillStyle = style === 0 ? "#a4b5b8" : "#7f898b"; x.fillRect(u, v, 128, 2);
+    const lit = seed % (look === "dusk" ? 5 : 17) === 0;
+    const shades = look === "dusk" ? ["#253e58", "#30485e", "#38546d", "#25384c", "#4b6073"]
+      : look === "anime" ? ["#526c82", "#5c7c8e", "#7b9ca4", "#537989", "#8ca5a4"]
+      : ["#56737d", "#63808a", "#6c8790", "#45616e", "#789098"];
+    const glass = lit ? (look === "dusk" ? (seed & 1 ? "#dba16e" : "#e6c6a3") : "#b9b6a2") : shades[seed % shades.length]!;
+    x.fillStyle = look === "dusk" ? "#516983" : style === 0 ? "#a4b5b8" : "#7f898b"; x.fillRect(u, v, 128, 2);
     if (style === 0) {
       x.fillStyle = glass; x.fillRect(u + 3, v + 3, 122, 122);
       x.fillStyle = "#bac5c5"; x.fillRect(u + 62, v, 2, 128);
@@ -49,10 +58,11 @@ export function facadeTexture(style: number) {
 }
 
 /** Per-material sun, reflection and distance haze: never changes underground lights/fog. */
-export function daylight(color: string, map: THREE.Texture | null = null, reflection = 0, glow = false) {
+export function daylight(color: string, map: THREE.Texture | null = null, reflection = 0, glow = false, look?: StationLook, facade = false) {
   const m = new THREE.MeshBasicMaterial({ color, map, side: THREE.DoubleSide, fog: false });
   m.onBeforeCompile = (s) => {
-    s.uniforms.surfaceSun = { value: sun }; s.uniforms.surfaceHorizon = { value: skyHorizon };
+    s.uniforms.surfaceSun = { value: look ? lookSky[look].sun : sun };
+    s.uniforms.surfaceHorizon = { value: look ? new THREE.Color(lookSky[look].horizon) : skyHorizon };
     s.vertexShader = `varying vec3 surfaceNormal; varying vec3 surfaceWorld;\n${s.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
       vec4 localSurface = vec4(position,1.);
       vec3 localNormal = normal;
@@ -65,31 +75,36 @@ export function daylight(color: string, map: THREE.Texture | null = null, reflec
     s.fragmentShader = `uniform vec3 surfaceSun; uniform vec3 surfaceHorizon; varying vec3 surfaceNormal; varying vec3 surfaceWorld;\n${s.fragmentShader}`.replace("#include <opaque_fragment>", `
       vec3 n = normalize(surfaceNormal);
       float direct = max(0., dot(n, surfaceSun));
-      outgoingLight *= ${glow ? "vec3(1.05)" : "vec3(.48,.53,.59) + vec3(.65,.51,.33)*direct"};
+      outgoingLight *= ${glow ? "vec3(1.05)" : look === "dusk" ? "vec3(.27,.38,.62) + vec3(.19,.24,.39)*direct"
+        : look === "anime" ? "vec3(.67,.48,.46) + vec3(.90,.58,.25)*smoothstep(.12,.30,direct) + vec3(.26,.16,.07)*direct"
+        : "vec3(.48,.53,.59) + vec3(.65,.51,.33)*direct"};
       ${reflection ? `vec3 v = normalize(cameraPosition - surfaceWorld);
       vec3 r = reflect(-v,n);
-      vec3 reflected = mix(surfaceHorizon, vec3(.30,.47,.62), clamp(r.y,0.,1.));
-      reflected += vec3(.8,.65,.4)*pow(max(dot(r,surfaceSun),0.),128.);
+      vec3 reflected = mix(surfaceHorizon, ${look === "dusk" ? "vec3(.025,.063,.153)" : "vec3(.30,.47,.62)"}, clamp(r.y,0.,1.));
+      reflected += vec3(.8,.65,.4)*pow(max(dot(r,surfaceSun),0.),128.);${look === "dusk" && facade ? `
+      float office = smoothstep(.075,.22,diffuseColor.r - diffuseColor.b) * smoothstep(.22,.56,diffuseColor.r);
+      outgoingLight += diffuseColor.rgb * office * 1.38;` : ""}
       float glassMask = smoothstep(.005,.055,diffuseColor.b-diffuseColor.r);
       outgoingLight = mix(outgoingLight,reflected,glassMask*${reflection.toFixed(2)}*(.4+.6*pow(1.-abs(dot(v,n)),3.)));` : ""}
-      float haze = smoothstep(170., 370., distance(cameraPosition.xz, surfaceWorld.xz));
-      outgoingLight = mix(outgoingLight, surfaceHorizon, haze * .96);
+      float haze = smoothstep(${look ? "260., 570." : "170., 370."}, distance(cameraPosition.xz, surfaceWorld.xz));
+      outgoingLight = mix(outgoingLight, surfaceHorizon, haze * ${look ? ".62" : ".96"});
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `surface-daylight-${reflection}-${glow}`;
+  m.customProgramCacheKey = () => look ? `surface-daylight-${reflection}-${glow}-${look}-${facade}` : `surface-daylight-${reflection}-${glow}`;
   return m;
 }
-export function skyMaterial() {
+export function skyMaterial(look?: StationLook) {
   return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    uniforms: { horizon: { value: skyHorizon }, zenith: { value: new THREE.Color("#668da9") }, sunDir: { value: sun } },
+    uniforms: { horizon: { value: look ? new THREE.Color(lookSky[look].horizon) : skyHorizon },
+      zenith: { value: new THREE.Color(look ? lookSky[look].zenith : "#668da9") }, sunDir: { value: look ? lookSky[look].sun : sun } },
     vertexShader: "varying vec3 skyDir; void main(){ skyDir=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=p.xyww; }",
     fragmentShader: `uniform vec3 horizon; uniform vec3 zenith; uniform vec3 sunDir; varying vec3 skyDir;
       float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 k=vec2(127.1,311.7); return mix(mix(fract(sin(dot(i,k))*43758.5453),fract(sin(dot(i+vec2(1,0),k))*43758.5453),f.x),mix(fract(sin(dot(i+vec2(0,1),k))*43758.5453),fract(sin(dot(i+vec2(1),k))*43758.5453),f.x),f.y); }
       void main(){ vec3 d=normalize(skyDir); vec3 c=mix(horizon,zenith,pow(max(d.y,0.),.55));
       vec2 p=d.xz/(max(d.y,.06)+.3)*3.; float clouds=noise(p)+.45*noise(p*2.2)+.2*noise(p*5.);
-      c=mix(c,vec3(.87,.86,.82),smoothstep(.86,1.3,clouds)*smoothstep(0.,.25,d.y)*.6);
-      float alignment=max(dot(d,sunDir),0.); c+=vec3(1.,.77,.44)*pow(alignment,64.)*.2;
-      c=mix(c,vec3(1.,.95,.78),smoothstep(.99965,.99985,alignment)); gl_FragColor=vec4(c,1.);
+      c=mix(c,${look === "dusk" ? "vec3(.16,.21,.38)" : look === "anime" ? "vec3(.98,.72,.48)" : "vec3(.87,.86,.82)"},smoothstep(.86,1.3,clouds)*smoothstep(0.,.25,d.y)*${look === "dusk" ? ".24" : ".6"});
+      float alignment=max(dot(d,sunDir),0.); c+=vec3(1.,.77,.44)*pow(alignment,64.)*${look === "dusk" ? ".035" : ".2"};
+      ${look !== "dusk" ? "c=mix(c,vec3(1.,.95,.78),smoothstep(.99965,.99985,alignment));" : ""} gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
