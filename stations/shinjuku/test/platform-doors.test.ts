@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
+import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import planJson from "../data/plan.json" with { type: "json" };
 import { buildStation, carDoorCenters, psdOpeningCenters, PLATFORM_DOOR_WIDTH, TRAIN_CARS } from "../scene/build.ts";
@@ -84,4 +85,27 @@ it("reports train audio positions at the stops during dwell", () => {
     expect(track.pos!.z).toBeCloseTo(track.stop.z, 4);
   }
   built.dispose();
+}, 120_000);
+
+it("moves the V2 train through arrival, dwell, departure, and the empty interval", async () => {
+  const { bundle } = loadShinjukuBundle();
+  const scene = await loadScene("shinjuku", bundle, "low", false, "day");
+  try {
+    const train = scene.root.getObjectByName("train-cars:instanced-finish") as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    const positionAt = (t: number) => {
+      scene.update!(0, t);
+      expect(train.visible).toBe(true);
+      train.getMatrixAt(0, matrix);
+      return new THREE.Vector3().setFromMatrixPosition(matrix);
+    };
+    const stop = positionAt(20);
+    expect(positionAt(30)).toEqual(stop);
+    expect(positionAt(7).distanceTo(stop)).toBeGreaterThan(1);
+    expect(positionAt(47).distanceTo(stop)).toBeGreaterThan(1);
+    scene.update!(0, 55);
+    expect(train.visible).toBe(false);
+  } finally {
+    scene.dispose?.();
+  }
 }, 120_000);

@@ -1712,7 +1712,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     return { tt: Math.round(tt), present: trainS(tt, tr) !== null, doorsOpen: tt > 16 && tt < 37 };
   });
   function trainS(tt: number, tr: (typeof platformTracks)[number]) {
-    if (opts.exitLook) return tr.stopS;
     if (tt < 14) return tr.stopS - tr.dirSign * tr.far * (1 - tt / 14) ** 2; // decelerate in
     if (tt < 40) return tr.stopS;
     if (tt < 54) return tr.stopS + tr.dirSign * tr.far * ((tt - 40) / 14) ** 2; // accelerate out
