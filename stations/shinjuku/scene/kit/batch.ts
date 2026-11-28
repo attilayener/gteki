@@ -33,6 +33,11 @@ export interface BatchResult {
 }
 
 const NON_VISUAL = /^(COL_|SOCKET_|LIGHTHINT_)|-colonly$/;
+const LONG_ESCALATOR_BANK = new Set([
+  "e:ac906cd95e89401b9b11858e02f20895",
+  "e:2768d162a2d648cf9df2fc76ca89257f",
+  "e:fc787100b15241da8b07d38622acbfd7",
+]);
 
 /** The contract name of a node: `extras.gteki_name` when a bundle importer renamed it, else its name. */
 export const contractName = (o: THREE.Object3D): string => (typeof o.userData?.gteki_name === "string" ? (o.userData.gteki_name as string) : o.name);
@@ -75,6 +80,59 @@ function packGeometry(geo: THREE.BufferGeometry, material: string): void {
     for (let i = 0; i < uv.count; i++) packed.setXY(i, uv.getX(i), uv.getY(i));
     geo.setAttribute("uv", packed);
   }
+}
+
+/** Dress the B3–B6 bank using the folded mobile asset's opaque faces in kit-local metres. */
+function dressLongEscalator(geo: THREE.BufferGeometry, length: number, rise: number): void {
+  const position = geo.getAttribute("position");
+  const uv = geo.getAttribute("uv");
+  const uvRow = 2.5 / 16;
+  const rubber = 5.5 / 16;
+  const brushedSteel = 9.5 / 16;
+  const darkPaint = 10.5 / 16;
+  const lightPaint = 11.5 / 16;
+  const index = geo.index!;
+  const triangles: number[] = [];
+  const rim = new Set<number>();
+  const newels = new Set<number>();
+  // The kit's 0.8 m flats and 0.8 m eased transitions are symmetric.
+  const slope = rise / (length - 2.4);
+  const riseFromEnd = (distance: number) => {
+    const d = Math.max(0, distance - 0.8);
+    const eased = Math.min(d, 0.8);
+    return slope * (eased * eased / 1.6 + d - eased);
+  };
+  const distance = (i: number) => -position.getZ(i);
+  const floorHeight = (i: number) => {
+    const d = distance(i);
+    return d < length / 2 ? riseFromEnd(d) : rise - riseFromEnd(length - d);
+  };
+  const offset = (i: number) => position.getY(i) - floorHeight(i);
+  for (let i = 0; i < index.count; i += 3) {
+    const face = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const swatch = uv.getX(face[0]!);
+    const inPaletteRow = Math.abs(uv.getY(face[0]!) - uvRow) < 0.005;
+    // The belt return belongs inside the skirt. Leave the curved ends above the newel bases.
+    if (inPaletteRow && Math.abs(swatch - rubber) < 0.005 && face.every(v => offset(v) < 0.36)
+      && face.some(v => distance(v) > 0.5 && distance(v) < length - 0.5)) continue;
+    if (inPaletteRow && Math.abs(swatch - brushedSteel) < 0.005) {
+      // The glass shoe spans the slope at 205–265 mm. The boxes occupy only the ends,
+      // outside the central comb, and extend below and above the shoe.
+      if (face.every(v => offset(v) >= 0.195 && offset(v) <= 0.275)) {
+        for (const v of face) rim.add(v);
+      } else if (face.every(v => Math.abs(position.getX(v)) > 0.62 && offset(v) < 0.4
+        && (distance(v) < 0.2 || distance(v) > length - 0.2))) {
+        for (const v of face) newels.add(v);
+      }
+    }
+    triangles.push(...face);
+  }
+  for (const v of rim) {
+    position.setY(v, floorHeight(v) + 0.88 + (offset(v) - 0.205) * 0.5);
+    uv.setXY(v, lightPaint, uvRow);
+  }
+  for (const v of newels) uv.setXY(v, darkPaint, uvRow);
+  geo.setIndex(triangles);
 }
 
 export function batchKitPlacements(args: {
@@ -132,10 +190,16 @@ export function batchKitPlacements(args: {
     obj.updateMatrixWorld(true);
     const add = (src: THREE.Mesh, geo: THREE.BufferGeometry, material: THREE.Material) => {
       const key = materialKey(typeof material.userData?.gteki_name === "string" ? (material.userData.gteki_name as string) : material.name);
-      geo.applyMatrix4(src.matrixWorld);
       if (!geo.index) geo.setIndex([...Array(geo.attributes.position!.count).keys()]);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (!geo.attributes.uv) geo.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position!.count * 2), 2));
+      if (key === "gteki_palette" && LONG_ESCALATOR_BANK.has(p.anchorKey)) {
+        geo.applyMatrix4(obj.matrixWorld.clone().invert().multiply(src.matrixWorld));
+        dressLongEscalator(geo, Number(asset.params.comb_run_m), Number(asset.params.rise_mm) / 1000);
+        geo.applyMatrix4(obj.matrixWorld);
+      } else {
+        geo.applyMatrix4(src.matrixWorld);
+      }
       if (geo.index!.count < 3) { geo.dispose(); return; }
       // AO is discarded; every retained texture slot must reference the same texture to share a draw.
       const textures = Object.entries(material)
