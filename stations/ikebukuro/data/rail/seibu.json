@@ -4,6 +4,12 @@
   "lineCode": "SI",
   "stationCode": "SI01",
   "status": "representative",
+  "publication": {
+    "id": "seibu-ikebukuro-evidence",
+    "sourceIds": ["plateau-ubld-13116", "seibu-ikebukuro-station-2026-10"],
+    "modified": true,
+    "derivation": "Hand-authored register of station facts and representative levels (2026-11-26 JST). The preview datums use the existing public station scene. The lane source list records fact provenance. 出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成"
+  },
   "geometryBasis": "z_m uses the existing B1/street render elevations as preview datums in the station frame. Widths and lengths are preview dimensions. Null positions and centerlines leave alignment to the scene slice. Sources on records support the identities and topology, with specific inferences noted in gaps.",
   "levels": [
     { "id": "seibu-1f", "label": "1F", "z_m": 32.5, "source": "seibu-yard-map" },
