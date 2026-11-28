@@ -521,7 +521,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     for (let parent = m.parent; parent; parent = parent.parent) if (parent.name === "kit-swap" || parent.name === "kit-fallback") return;
     if (m.material.name === "mat.nosing") { nosingTarget ??= m; return; }
     const stair = m.material.name === "mat.stair";
-    const floor = m.name === "walkable" && m.material.name.startsWith("mat.floor");
+    // The street-finish tread batch overlaps the landing and is not a separate boom target.
+    const floor = m.name === "walkable" && m.material.name.startsWith("mat.floor") && !m.userData.streetTread;
     const bounds = floor ? new T.Box3().setFromObject(m).expandByScalar(0.35) : null;
     const landing = bounds && stairEnds.some((p) => bounds.containsPoint(p));
     if (!stair && !landing) return;

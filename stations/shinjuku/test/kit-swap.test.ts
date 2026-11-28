@@ -76,17 +76,18 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1434 (2026-11-17 JST): nosing goldenRole metadata changes nodes/lists digests; geometry and list counts unchanged.
 // #1432 (2026-11-17 JST): nosing-line stair walk proxies change the lists digest; list counts unchanged.
 // #1522 row 5 (2026-11-27 JST): align underground envelope wall UVs with the walking-floor datum.
+// Slim railings and tiled top treads change the rendered scene and the stair/nosing camera buffers.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "2409709d3bbc1dd2845dd09d8c2c99a1c1f4f90373c956e7110e0310585f0a3a",
-    "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "89c9a2aee9c888cc2f1c7bbf1b0b0783e4c4b688598ddd8350ab9747d2a2930a",
-    "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
-    "meshes": 108,
-    "bytes": 17314874
+    "geometryDigest": "b04859597d81865d900f07200cf950184001b06548bdfd6e2dc445413deff238",
+    "appearanceDigest": "9636e5c93cbff7df8e2d24f7d8ae52e9350af0d8e3f64e0a183836a38f6217ce",
+    "nodesDigest": "a98984b33ffa1a97519e3d68d236c6cf6e0be11dc5cc0a9adff9450d84d5ea23",
+    "texturesDigest": "386cd968141a5da4714047dc40dbf6a587c347d8e42d8db61388cf71daf8af6c",
+    "meshes": 111,
+    "bytes": 17259374
   },
   "lists": {
-    "listsDigest": "a3fce78f5b087586d3468fe720fc486d005fb215b79023aa70898a32b20be91d",
+    "listsDigest": "1edf0d42ae943ce224da08716c340e12c0655836f58f92485f5aacb6459b0524",
     "counts": {
       "walkable": 442,
       "colliders": 2,
@@ -1052,15 +1053,19 @@ describe("kit swap: Issue #94, Shinjuku half", () => {
       const placed = (role: string) => report.placed.filter((p) => p.role === role);
       // Per-anchor placeholder sizes, counted from the boxes build.ts emits: a lift portal's boxes are 192 triangles
       // in this dataset (9 portals = 1,728), a gate row's two machines are 96 (body 12 + top 12 + two IC pads 24, twice),
-      // and a stair's nosing is one 12-triangle strip per step. Only placed (drawn) anchors lose their placeholder.
+      // and a stair's nosing is one 12-triangle strip per step except at the tiled street landing.
       expect(report.hidden["lift-portals"]).toBe(192 * placed("lift").length);
       expect(report.hidden["gate-machines"]).toBe(96 * placed("gate").length);
-      const steps = placed("stairs").reduce((n, p) => n + (catalogJson.assets.find((e) => e.id === p.assetId)!.params.step_count as number), 0);
-      expect(report.hidden["stair-nosing"]).toBe(12 * steps);
+      const nosingSteps = placed("stairs").reduce((n, p) => {
+        const run = captured.layout.runs.find((r) => r.edgeId === p.anchorKey)!;
+        const steps = catalogJson.assets.find((e) => e.id === p.assetId)!.params.step_count as number;
+        return n + steps - Number(Math.abs(Math.max(run.a.z, run.b.z)) < 0.05);
+      }, 0);
+      expect(report.hidden["stair-nosing"]).toBe(12 * nosingSteps);
       // Escalator dressing replaces the procedural balustrade panels, handrails and steel skirts/rails per run; the
       // per-run triangle count is whatever build.ts drew, so the identity below is the exact-size check.
       expect(report.hidden["escalator-balustrade"]).toBeGreaterThan(0);
-      expect(report.hidden["escalator-balustrade"]).toBe(offTri - onTri - 192 * placed("lift").length - 96 * placed("gate").length - 12 * steps);
+      expect(report.hidden["escalator-balustrade"]).toBe(offTri - onTri - 192 * placed("lift").length - 96 * placed("gate").length - 12 * nosingSteps);
       // No lifts and 2 escalators that were not placed keep every placeholder triangle.
       expect(captured.liftAnchors.length - placed("lift").length).toBe(0);
       expect(placed("escalator").length).toBe(21);

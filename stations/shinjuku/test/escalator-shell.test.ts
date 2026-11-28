@@ -62,20 +62,28 @@ describe("#49 render-only escalator enclosure", () => {
     const meshes: THREE.Mesh[] = [];
     scene.root.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
     const stairMesh = meshes.find((m) => (m.material as THREE.Material).name === "mat.stair" && m.name === "walkable")!;
+    const streetTreads = meshes.find((m) => m.userData.streetTread)!.geometry.attributes.position!;
     const stringerMesh = meshes.find((m) => (m.material as THREE.Material).name === "mat.nosing")!;
     const stairs = layout.runs.filter((r) => r.mode === "stairs");
     const stepCount = (r: typeof stairs[number]) => Math.abs(r.a.z - r.b.z) < 0.05 ? 1 : Math.max(2, Math.round(Math.abs(r.a.z - r.b.z) / 0.165));
     const positions = stairMesh.geometry.attributes.position!;
-    // The tread boxes follow fascia geometry in this batch; each box has 24 vertices.
-    let cursor = positions.count - stairs.reduce((n, r) => n + stepCount(r) * 24, 0);
+    const hasStreetTread = (r: typeof stairs[number]) => stepCount(r) > 1 && Math.abs(Math.max(r.a.z, r.b.z)) < 0.05;
+    // Each box has 24 vertices. Street-level top treads are batched separately for the landing finish.
+    let cursor = positions.count - stairs.reduce((n, r) => n + (stepCount(r) - Number(hasStreetTread(r))) * 24, 0);
+    let streetCursor = 0;
     for (const r of stairs) {
       const dx = r.b.x - r.a.x, dy = r.b.y - r.a.y, length = Math.hypot(dx, dy);
       const wallOffset = r.width / 2 + RUN_WALL_OFFSET;
-      for (let i = 0; i < stepCount(r) * 24; i++, cursor++) {
-        const lateral = (-(positions.getX(cursor) - r.a.x) * dy + (-positions.getZ(cursor) - r.a.y) * dx) / length;
+      const steps = stepCount(r);
+      for (let i = 0; i < steps * 24; i++) {
+        const streetTread = hasStreetTread(r) && i >= (steps - 1) * 24;
+        const treadPositions = streetTread ? streetTreads : positions;
+        const vertex = streetTread ? streetCursor++ : cursor++;
+        const lateral = (-(treadPositions.getX(vertex) - r.a.x) * dy + (-treadPositions.getZ(vertex) - r.a.y) * dx) / length;
         expect(wallOffset - Math.abs(lateral), `${r.edgeId} tread vertex ${i}`).toBeGreaterThanOrEqual(0.003);
       }
     }
+    expect(streetCursor).toBe(streetTreads.count);
     const byId = new Map(stairs.map((r) => [r.edgeId, r]));
     const walls = layout.runWalls.filter((w) => byId.has(w.runEdgeId!));
     const stringers = stringerMesh.geometry.attributes.position!;

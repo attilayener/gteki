@@ -1169,7 +1169,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     const streetTreadMesh = add(streetTreadGeos, mat.floor, "walkable");
     const riserMesh = add(riserGeos, mat.riser);
     if (stairMesh) stairMesh.userData.goldenRole = "stairs_ramps";
-    if (streetTreadMesh) streetTreadMesh.userData.goldenRole = "stairs_ramps";
+    if (streetTreadMesh) {
+      streetTreadMesh.userData.goldenRole = "stairs_ramps";
+      streetTreadMesh.userData.streetTread = true;
+    }
     if (riserMesh) riserMesh.userData.goldenRole = "stairs_ramps";
     add(trussGeos, mat.escTruss);
     const nosingMesh = add(nosingGeos, mat.nosing);
