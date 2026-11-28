@@ -1,10 +1,47 @@
-# Sunshine City tenant sources
+# Department-store tenant sources
+
+## Tobu Ikebukuro (`tobu-ikebukuro`)
+
+Fetched 2026-11-27 JST with sequential curl requests using curl's default User-Agent. The mobile shop guide supplies the printed shop names, category tags and position text. The desktop floor map lists the same cards, checked by shop ID, printed name and position.
+
+The `name_latin` column contains 832 printed names. It uses the floor heading when it is written in Latin script, otherwise the Latin name printed on the page linked from that card, such as [Din Tai Fung](https://www.tobu-dept.jp/sp/ikebukuro/shop/115441201) or [HANA 3 TERRACE](https://www.tobu-dept.jp/ikebukuro/event/detail/7969). Blank values indicate that these sources supplied no Latin-script shop name in text. The [6F Rolex listing](https://www.tobu-dept.jp/sp/ikebukuro/shop/108959401) redirects to [Tobu's Rolex page](https://www.tobu-dept.jp/ikebukuro/tnb/shop/rolex/shop_rolex.html), which prints the boutique name in Japanese.
+
+Tobu's displayed total is the number of `.list li` cards already in the page HTML. Its [pagination script](https://www.tobu-dept.jp/ikebukuro/search/js/search.js) sets that total and shows 20 cards at a time. Counts below include named services and event spaces when Tobu includes them in the directory.
+
+| Floor | TSV rows | Official cards | Coverage | Mobile shop guide | Desktop floor map |
+| --- | ---: | ---: | --- | --- | --- |
+| B2F | 108 | 108 | complete | [B2F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/B2F) | [B2F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/B2F) |
+| B1F | 87 | 87 | complete | [B1F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/B1F) | [B1F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/B1F) |
+| 1F | 37 | 37 | complete | [1F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/1F) | [1F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/1F) |
+| 2F | 130 | 130 | complete | [2F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/2F) | [2F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/2F) |
+| 3F | 81 | 81 | complete | [3F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/3F) | [3F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/3F) |
+| 4F | 100 | 100 | complete | [4F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/4F) | [4F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/4F) |
+| 5F | 108 | 108 | complete | [5F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/5F) | [5F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/5F) |
+| 6F | 130 | 130 | complete | [6F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/6F) | [6F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/6F) |
+| 7F | 49 | 49 | complete | [7F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/7F) | [7F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/7F) |
+| 8F | 12 | 12 | complete | [8F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/8F) | [8F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/8F) |
+| 9F | 2 | 2 | complete | [9F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/9F) | [9F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/9F) |
+| 10F | 1 | 1 | complete | [10F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/10F) | [10F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/10F) |
+| 11F | 8 | 8 | complete | [11F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/11F) | [11F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/11F) |
+| 12F | 12 | 12 | complete | [12F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/12F) | [12F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/12F) |
+| 13F | 13 | 13 | complete | [13F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/13F) | [13F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/13F) |
+| 14F | 10 | 10 | complete | [14F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/14F) | [14F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/14F) |
+| 15F | 5 | 5 | complete | [15F](https://www.tobu-dept.jp/sp/ikebukuro/search/floor/15F) | [15F](https://www.tobu-dept.jp/ikebukuro/floormap/detail/15F) |
+| **Total** | **893** | **893** | **complete** | | |
+
+Live spot checks on 2026-11-27 JST matched the rendered totals and sampled listings:
+
+- B2F (108) — 麻布あさひ at 4番地 and RF1 at 5番地.
+- 7F (49) — 伊東屋 at 8・9番地 and 紀伊國屋書店 at 9～11番地.
+- 13F (13) — 鼎泰豐 and 大阪道頓堀 ぼてぢゅう in スパイス. Both live guides include 鼎泰豐.
+
+## Sunshine City tenant sources
 
 Fetched 2026-11-27 JST. Counts refer to published listings and named public-facing facilities. Shared entrances, elevators, toilets, vacant renovation slots and online-only stores have no tenant rows. Separate directory cards for the same brand are retained when the floor map gives them separate positions. Floor labels follow the source, including `B1階`, `1階` and `3階` in the operator guides. `屋上` and `屋上(10F)` refer to the same World Import Mart rooftop.
 
 The landmark pass reconciles the [facility guide](https://sunshinecity.jp/facility/) with the [complex floor map](https://sunshinecity.jp/information/floor_map/) and the building operators' guides. The six TSVs contain 317 rows. Bunka Kaikan and Prince Hotel have their own TSVs because the complex map identifies them separately. The Annex's Chiikawa Park also has its own building file.
 
-## sunshine-city-alpa
+### sunshine-city-alpa
 
 2026-11-27 JST · **complete for published listings** · 165 rows across B1–4F, including seven facility rows beyond the 158 entries reconciled below. The Japanese [shop](https://sunshinecity.jp/shop/shop_list/) and [restaurant](https://sunshinecity.jp/restaurant/restaurant_list/) lists were read through pages 8 and 5. The [English shop](https://sunshinecity.jp/en/shop/shop_list/) and [English restaurant](https://sunshinecity.jp/en/restaurant/restaurant_list/) lists supply Latin names where shown. Map positions come from the respective floor legends. The [services guide](https://sunshinecity.jp/information/guide.html#anc_09) supplies the separately listed ATM locations.
 
@@ -23,7 +60,7 @@ Live spot checks, 2026-11-27 JST
 - 2F map, 19 slots. Compared the renovation slot (01), Re.Ra.Ku (10) and the Orico counter (19). [2F map](https://sunshinecity.jp/information/floor_map/2f.html)
 - 3F map, 31 entries. Compared 焼肉トラジ (01), Ducky Duck (16) and JOURNAL STANDARD CAFE (32). [3F map](https://sunshinecity.jp/information/floor_map/3f.html)
 
-## sunshine-city-world-import-mart
+### sunshine-city-world-import-mart
 
 2026-11-27 JST · **complete for published listings** · 94 rows. The [complex overview](https://sunshinecity.jp/information/floor_map/) identifies public uses. The five-card [World Import Mart shop filter](https://sunshinecity.jp/shop/shop_list/field/reg_section/301/) and two-card [food filter](https://sunshinecity.jp/restaurant/restaurant_list/field/reg_section/301/) cover the listings filed under the building. ALTA, NAMJATOWN, Cross Store and the aquarium publish their own directories.
 
@@ -41,7 +78,7 @@ Live spot checks, 2026-11-27 JST
 
 The overview and both directories publish no tenant counts for 7F or 8F and identify no public tenant floors there. Shared visitor parking is described in the [parking guide](https://sunshinecity.jp/information/access_car.html).
 
-## sunshine-city-60
+### sunshine-city-60
 
 2026-11-27 JST · **complete for published listings** · 34 rows. Sources are the [complex overview](https://sunshinecity.jp/information/floor_map/), [12-card building shop filter](https://sunshinecity.jp/shop/shop_list/field/reg_section/101/) and [one-card building restaurant filter](https://sunshinecity.jp/restaurant/restaurant_list/field/reg_section/101/), supplemented by the main directories, [services guide](https://sunshinecity.jp/information/guide.html), [Sky Restaurants](https://sunshinecity.jp/facility/sky-restaurant.html) and [observatory map](https://sunshinecity.jp/observatory/information/floor_map.html).
 
@@ -63,19 +100,19 @@ The overview and both directories publish no tenant counts for 7F or 8F and iden
 
 The operator does not publish building-wide office tenant totals or a tenant directory for the shared B3 parking level. The table covers floors with a published, named public-facing listing and does not estimate office tenants.
 
-## sunshine-city-bunka-kaikan
+### sunshine-city-bunka-kaikan
 
 2026-11-27 JST · 10 rows. The [complex overview](https://sunshinecity.jp/information/floor_map/) assigns the bus terminal to 1F, the [exhibition halls D, C and B](https://sunshinecity.jp/facility/exhibition.html) to 2F, 3F and 4F respectively, the [theatre](https://sunshine-theatre.co.jp/access/index.html) to 4F, the special hall and [sports club](https://sunshinecity.jp/shop/shop_list/entry-376.html) to 5F, and the meeting rooms and [museum](https://aom-tokyo.com/about/) to 7F. The [room directory](https://co.sunshinecity.co.jp/conference/guidance.html) lists rooms 701–710 as the 7F meeting suite. The [services guide](https://sunshinecity.jp/information/guide.html) places the disaster prevention center inside the 1F bus terminal. The [operator FAQ](https://sunshinecity.jp/information/faq.html) identifies 6F as an office floor and publishes no tenant roster for it.
 
-## sunshine-city-prince-hotel
+### sunshine-city-prince-hotel
 
 2026-11-27 JST · 13 rows. The [hotel floor diagram](https://www.princehotels.co.jp/sunshine/files/170328_kyouikuryoko.pdf) and current [facility guide](https://www.princehotels.co.jp/sunshine/facility/) place the lobby and front desk on 1F. B1 has three separately listed restaurants and mamaro. 1F also has Chef’s Palette, FamilyMart and WiFiBOX. The hotel pages give floors for the laundry (6F), meeting room (19F), stretch room (21F), IKEPRI25 concept floor (25F) and conference rooms (29F).
 
-## sunshine-city-annex
+### sunshine-city-annex
 
 2026-11-27 JST · 1 row. The [operator's Chiikawa Park listing](https://sunshinecity.jp/shop/shop_list/entry-33932.html) identifies the entrance and immersive exhibit on B1, and the games and shop on 1F.
 
-## Route evidence
+### Route evidence
 
 All commands below ran 2026-11-27 JST, using curl's default user agent. The table gives HTTP status, downloaded bytes and what the response contained. The PDFs were deleted after text extraction.
 
