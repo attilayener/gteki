@@ -108,7 +108,7 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: { bundle: S
     canvas.getContext("2d", { willReadFrequently: true })!.drawImage(source, 0, 0, canvas.width, canvas.height);
     material.map!.image = canvas;
   }
-  mats.glass.transparent = true; mats.glass.opacity = .24; mats.glass.depthWrite = false;
+  mats.glass.transparent = true; mats.glass.opacity = .38; mats.glass.depthWrite = false;
   const batches = new Map<string, { material: THREE.Material; geometries: THREE.BufferGeometry[] }>();
   const add = (key: string, geometry: THREE.BufferGeometry, material: THREE.Material) => {
     let batch = batches.get(key); if (!batch) { batch = { material, geometries: [] }; batches.set(key, batch); } batch.geometries.push(geometry);
