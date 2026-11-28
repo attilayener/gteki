@@ -569,7 +569,8 @@ describe("#342 original Shinjuku identity recognition proxy (CPU only)", () => {
         let draws = 0;
         built.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) draws += Array.isArray(m.material) ? m.material.length : 1; });
         // J7 pitched shaft ceilings default-on (2026-11-13 JST): +12 pitched roof meshes.
-        expect(draws).toBe(quality === "low" ? 107 : 128); // Low tier shares one escalator step mesh.
+        // Hero A4 (2026-11-29 JST): +5 draws for the platform plinth, contact shadow and screen-door frame batches.
+        expect(draws).toBe(quality === "low" ? 112 : 133); // Low tier shares one escalator step mesh.
         console.log(JSON.stringify({ quality, identityTexture: entry, totalTextureBytes: budget.totalBytes, meshMaterialDraws: draws }));
       } finally { if (built !== station) built.dispose(); }
     }, 60_000);
