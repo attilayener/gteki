@@ -332,6 +332,8 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOpti
     }
     const merged=mergeGeometries(gs,false)!;gs.forEach(g=>g.dispose());
     const mesh=new THREE.Mesh(track(merged),batch.material);mesh.name=`surface-${name}`;root.add(mesh);
+    // The explorer's generic pavement would span the openings in this mesh.
+    if (name === "ground") mesh.userData.gteki_street_surface = true;
   }
   const dome=new THREE.Mesh(track(new THREE.SphereGeometry(300,24,12)),track(skyMaterial()));dome.name="surface-sky";dome.frustumCulled=false;dome.renderOrder=-1000;root.add(dome);
   root.userData.drawCallBudget=batches.size+4;root.userData.buildingParts=buildings.length;
