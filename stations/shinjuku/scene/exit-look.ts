@@ -104,7 +104,7 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
           float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
           float highlight = max(peak - .56, 0.);
           outgoingLight *= min(1., (.56 + .36 * highlight / (highlight + .36)) / max(peak, .001));
-          ${enamel ? "outgoingLight *= .72;" : ""}
+          ${enamel ? "outgoingLight *= .40;" : ""}
           // Local fill from each pair of wall strips, visible on the low tier without bloom.
           vec3 stripPoint = vec3(abs(exitLocal.x), exitLocal.yz);
           float spill = stripPool(stripPoint, vec3(1.58, 2.73, 2.775), vec3(1.28, 1.98, 2.775))
