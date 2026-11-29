@@ -348,6 +348,8 @@ export class Explorer {
   readonly previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catRim = { value: new THREE.Color(0) };
+  private levelGrade: SVGFEColorMatrixElement | null = null;
+  private gradeY = NaN;
   private get look(): StationLook | undefined {
     return this.station?.key === "shinjuku" ? this.requestedLook : undefined;
   }
@@ -1334,6 +1336,38 @@ export class Explorer {
     if (settled) this.applyOverlayTone();
   }
 
+  /** Grade the displayed canvas on both tiers without changing the scene's lights or bakes. */
+  private updateLevelGrade(): void {
+    const canvas = this.renderer.domElement;
+    if (!this.look || !this.stationScene || this.mode === "overview") {
+      canvas.style.removeProperty("filter");
+      this.gradeY = NaN;
+      return;
+    }
+    const y = this.pos.y;
+    if (y === this.gradeY) return;
+    this.gradeY = y;
+    if (!this.levelGrade) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.style.cssText = "position:absolute;width:0;height:0";
+      const filter = document.createElementNS(ns, "filter");
+      filter.id = "gteki-level-grade";
+      filter.setAttribute("color-interpolation-filters", "sRGB");
+      this.levelGrade = document.createElementNS(ns, "feColorMatrix");
+      filter.append(this.levelGrade);
+      svg.append(filter);
+      canvas.after(svg);
+    }
+    const street = THREE.MathUtils.smoothstep(y, -2.2, -.25);
+    const platform = 1 - THREE.MathUtils.smoothstep(y, -42.8, -34);
+    const warm = .125 + .025 * street - .105 * platform;
+    const blue = -.205 - .035 * street + .175 * platform;
+    // Weight the tint by green to keep the saturated magenta wayfinding stripe close to its authored colour.
+    this.levelGrade.setAttribute("values", `1 ${warm} 0 0 0  0 ${1 - .2973 * warm - .101 * blue} 0 0 0  0 ${blue} 1 0 0  0 0 0 1 0`);
+    canvas.style.filter = "url(#gteki-level-grade)";
+  }
+
   private coreEnv(): THREE.Texture {
     if (!this.coreEnvMap) {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -1631,6 +1665,8 @@ export class Explorer {
       if (env?.fog) this.scene.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);
       this.applyLighting(env);
       this.attachZone(station.bundle);
+      // V2's street materials own their haze. Keep the base fog object for zone bookkeeping only.
+      if (this.look) this.scene.fog = null;
       const streets = station.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate);
       this.streetY = env?.lighting === "scene" && streets.length ? Math.max(...streets.map((f) => f.renderElevationM)) : null;
       this.streetTops = station.bundle.nodes
@@ -3354,6 +3390,7 @@ export class Explorer {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
     }
+    if (this.requestedLook) this.updateLevelGrade();
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels();
@@ -4172,6 +4209,7 @@ export class Explorer {
       m.material.dispose();
     });
     this.coreEnvMap?.dispose();
+    this.levelGrade?.ownerSVGElement?.remove();
     this.renderer.dispose();
   }
 }
