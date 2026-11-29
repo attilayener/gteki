@@ -65,14 +65,7 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
         m.side = THREE.DoubleSide;
         m.forceSinglePass = true;
       }
-      if (m.name === "gteki_exit1_led") {
-        diffuser(m, night ? "#fff1df" : "#fffaf1", 1.65);
-        // Advance the wall diffusers past the channel bevel. The ceiling LEDs stay in their recesses.
-        const positions = object.geometry.attributes.position!;
-        for (let i = 0; i < positions.count; i++) {
-          if (positions.getZ(i) > 2.7) positions.setZ(i, positions.getZ(i) - .045);
-        }
-      }
+      if (m.name === "gteki_exit1_led") diffuser(m, night ? "#ffe3ba" : "#fff0d9", 1.03);
       if (m.name === "gteki_exit1_stair_led") diffuser(m, "#f4e8d5", .86);
       if (m.name === "gteki_exit1_steel") m.color.set(night ? "#465975" : "#4a5454");
       if (m.name === "gteki_exit1_trim") m.color.set(night ? "#6b8395" : "#657767");
@@ -113,8 +106,8 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
           outgoingLight *= min(1., (.56 + .36 * highlight / (highlight + .36)) / max(peak, .001));
           // Local fill from each pair of wall strips, visible on the low tier without bloom.
           vec3 stripPoint = vec3(abs(exitLocal.x), exitLocal.yz);
-          float spill = stripPool(stripPoint, vec3(1.58, 2.73, 2.81), vec3(1.28, 1.98, 2.81))
-                      + stripPool(stripPoint, vec3(1.15, 1.84, 2.81), vec3(.68, .36, 2.81));
+          float spill = stripPool(stripPoint, vec3(1.58, 2.73, 2.775), vec3(1.28, 1.98, 2.775))
+                      + stripPool(stripPoint, vec3(1.15, 1.84, 2.775), vec3(.68, .36, 2.775));
           outgoingLight += spill * vec3(1., .94, .85);
           #include <opaque_fragment>
         `);
@@ -131,6 +124,23 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
       };
     }
   });
+
+  const stripMaterial = new THREE.MeshBasicMaterial({
+    color: night ? "#fff1df" : "#fffaf1", fog: false, toneMapped: false, side: THREE.DoubleSide,
+  });
+  stripMaterial.color.multiplyScalar(1.5);
+  resources.add(stripMaterial);
+  for (const [x0, y0, x1, y1] of [[1.58, 2.73, 1.28, 1.98], [1.15, 1.84, .68, .36]] as const) {
+    const stripGeometry = new THREE.PlaneGeometry(.064, Math.hypot(x1 - x0, y1 - y0));
+    resources.add(stripGeometry);
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(stripGeometry, stripMaterial);
+      strip.name = "exit1-wall-strip";
+      strip.position.set(side * (x0 + x1) / 2, (y0 + y1) / 2, 2.775);
+      strip.rotation.z = Math.atan2(side * (x0 - x1), y1 - y0);
+      root.add(strip);
+    }
+  }
 
   shaft.root.name = "escalator-baked-look";
   shaft.root.traverse((object) => {
