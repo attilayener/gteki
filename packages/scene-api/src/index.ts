@@ -169,6 +169,8 @@ export type StationLook = "day" | "night";
 export interface SceneContext {
   THREE: typeof THREE;
   bundle: StationBundle;
+  /** Bundle before preview routes were composed, for scenes with a separately baked base layout. */
+  baseBundle?: StationBundle;
   /** Host's ?next=1 preview; absent keeps the shipping scene. */
   previewNext?: boolean;
   look?: StationLook;
