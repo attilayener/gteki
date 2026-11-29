@@ -3,6 +3,117 @@ import type { SceneContext, StationLook } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
 import { stableHypot } from "./stable-hypot.ts";
+import { SIGN_FONT_STACK } from "./textures.ts";
+
+/** Atlas slots match the UVs authored by build_shinjuku_interior.py. */
+function interiorGraphics() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ink = canvas.getContext("2d")!;
+  const cream = "#eae7dc", dark = "#272e37", magenta = "#a03969";
+  const rect = (x: number, y: number, w: number, h: number, fill: string) => {
+    ink.fillStyle = fill;
+    ink.fillRect(x, y, w, h);
+  };
+  const text = (value: string, x: number, y: number, size: number, fill: string, weight = 650) => {
+    ink.fillStyle = fill;
+    ink.font = `${weight} ${size}px ${SIGN_FONT_STACK}`;
+    ink.fillText(value, x, y);
+  };
+  const tile = (slot: number, height: number, base: string, paint: () => void) => {
+    const x = (slot % 4) * 256, y = Math.floor(slot / 4) * 256;
+    rect(x, y, 256, 256, base);
+    ink.save();
+    ink.translate(x + 4, y + 4);
+    ink.scale(1, 248 / height);
+    paint();
+    ink.restore();
+  };
+  rect(0, 0, 256, 256, "#ffffff"); // Neutral sample used by solid vertex-coloured geometry.
+  for (const [slot, gate, exit] of [[1, "↑", "←"], [2, "↓", "↑"]] as const) tile(slot, 47, dark, () => {
+    rect(0, 43, 146, 4, magenta);
+    rect(146, 0, 102, 47, "#dbc16a");
+    text(gate, 7, 32, 27, cream);
+    text("大江戸線 改札", 34, 20, 16, cream);
+    text("Oedo Line Gates", 34, 35, 10.5, cream);
+    text(exit, 153, 31, 23, dark);
+    text("1 出口", 182, 20, 17, dark);
+    text("Exit 1", 182, 35, 11, dark);
+  });
+  tile(3, 128, "#e9e5da", () => {
+    rect(0, 0, 248, 28, dark);
+    rect(8, 8, 4, 13, "#bc6087");
+    text("新宿  構内案内", 19, 20, 14, cream);
+    text("SHINJUKU  /  STATION MAP", 132, 19, 7.5, cream);
+    for (const y of [51, 94]) {
+      rect(45, y-2, 184, 20, "#d6d4ca");
+      rect(62, y+5, 143, 4, y === 51 ? "#a89052" : magenta);
+    }
+    rect(118, 61, 3, 36, magenta);
+    rect(49, 47, 28, 17, "#cfb765");
+    text("出口 1", 52, 59, 8, dark);
+    text("B1", 13, 64, 15, dark);
+    text("B7", 13, 106, 15, dark);
+    text("改札", 144, 54, 8, dark);
+    text("大江戸線", 147, 96, 8, dark);
+    for (const [x,y] of [[111,56], [164,56], [222,56], [119,99], [201,99]]) {
+      ink.fillStyle = magenta;
+      ink.beginPath();
+      ink.arc(x!, y!, 4, 0, Math.PI * 2);
+      ink.fill();
+    }
+    text("現在地  YOU ARE HERE", 81, 121, 8, magenta);
+    text("GTEki", 207, 121, 8, dark);
+  });
+  tile(4, 285, "#c5d5d1", () => {
+    rect(0, 0, 248, 38, dark);
+    text("GTEki  /  STATION GRAPHICS", 15, 24, 13, cream);
+    ink.fillStyle = "#be6d59";
+    ink.beginPath();
+    ink.arc(176,119,51,0,Math.PI*2);
+    ink.fill();
+    for (const [x,y,w] of [[22,145,35], [68,98,43], [112,135,34], [159,177,52]])
+      rect(x!,y!,w!,223-y!,x! % 2 ? "#475f66" : "#5f797b");
+    rect(0, 223, 248, 62, dark);
+    text("新宿  都市の輪郭", 14, 251, 23, cream);
+    text("SHINJUKU  /  CITY OUTLINES", 14, 273, 12, "#dec589");
+  });
+  tile(5, 59, "#262b2b", () => {
+    rect(0, 0, 248, 16, "#404949");
+    text("列車案内", 9, 12, 10, cream);
+    text("DEPARTURES", 59, 11, 8.5, cream);
+    text("案内表示例", 194, 11, 8, "#d1cbbd");
+    rect(7, 36, 234, 0.65, "#555954");
+    text("先発   大門・六本木方面  2分", 10, 31, 13, "#e9be74");
+    text("次発   都庁前方面       6分", 10, 52, 13, "#9fd2a7");
+  });
+  for (const [slot, arrow, car] of [[6, "↑", "3号車"], [7, "↑", "4号車"]] as const) tile(slot, 62, dark, () => {
+    rect(0, 57, 248, 5, magenta);
+    text(arrow, 9, 39, 30, cream);
+    text("エスカレーター / 出口", 39, 26, 14, cream);
+    text("Escalator / Exit", 39, 44, 11, cream);
+    rect(187, 0, 61, 57, "#7b3c58");
+    text(car, 194, 27, 16, cream);
+    text("Car", 194, 43, 11, cream);
+  });
+  tile(8, 51, "#d7d0c0", () => {
+    rect(0, 0, 248, 5, "#996078");
+    text(">   乗車位置   BOARD HERE   <", 15, 34, 16, dark);
+  });
+  tile(9, 370, "#c6c4ba", () => {
+    rect(9, 9, 230, 352, "#dedbd0");
+    rect(18, 74, 212, 35, "#b8625b");
+    text("消火栓", 67, 99, 23, cream);
+    text("HYDRANT", 56, 129, 19, dark);
+    rect(194, 207, 15, 47, "#8d9190");
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = false; // GLTFLoader keeps the atlas UVs in glTF's top-left convention.
+  texture.anisotropy = 4;
+  return texture;
+}
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
   const [{ scene: root }, lightMap] = await Promise.all([
@@ -43,12 +154,23 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
 
 export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   const night = look === "night";
-  const [{ root, lightMap }, shaft, platformKit] = await Promise.all([
+  const [{ root, lightMap }, shaft, platformKit, { scene: architecture }] = await Promise.all([
     loadKit(ctx, "exit1", night ? "dusk" : "anime"),
     loadKit(ctx, "escalator", "dusk"),
     loadKit(ctx, "platform", "dusk"),
+    ctx.loadGlb("assets/look/gteki_shinjuku_interior.glb"),
   ]);
   const resources = new Set<{ dispose(): void }>([lightMap, shaft.lightMap, platformKit.lightMap]);
+  const graphics = interiorGraphics();
+  const dressing = new THREE.MeshBasicMaterial({ map: graphics, vertexColors: true, toneMapped: false });
+  resources.add(graphics).add(dressing);
+  architecture.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    resources.add(object.geometry);
+    for (const m of [object.material].flat()) resources.add(m);
+    object.material = dressing;
+    object.userData.gteki_role = "decoration";
+  });
   root.name = "exit1-baked-look";
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -225,7 +347,7 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   sign.rotation.y = Math.PI;
   root.add(sign);
   return {
-    look, root, escalator: shaft.root, platform,
+    look, root, escalator: shaft.root, platform, architecture,
     underground: undergroundLook,
     dispose() { for (const resource of resources) resource.dispose(); },
   };
