@@ -72,7 +72,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const rise=plan.floors[index+1] ? plan.height(plan.floors[index+1]!.level)-y : Infinity;
     const clear=Math.min(food?3.1:isetanMain&&floor.level==="7F"?3.4:3.8,odakyuOrKeio?rise-0.12:luminePreview?rise-0.2:Infinity);
     const rooftop=(fullIsetan || fullStore || luminePreview) && floor.category==="rooftop";
-    const counters=odakyuOrKeio&&rooftop?[]:isetanMain&&food&&phone
+    const defaultCounters=odakyuOrKeio&&rooftop?[]:isetanMain&&food&&phone
       ? plan.counters.filter(([x],i)=>Math.abs(x-plan.aisleX)<11 || i%3===0)
       : plan.counters;
     const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):index+1<plan.floors.length?plan.height(plan.floors[index+1]!.level)-y:clear;
@@ -93,9 +93,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
     }
     if(index>0)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
-    for(const [x,z] of counters) physical(cube(x,y+0.48,z,1.1,0.96,4),colliders);
+    const floorBays=plan.floorBays?.[floor.level];
+    const counterWidth=floorBays?.width??4;
+    const counters=floorBays?.positions??defaultCounters.map(([x,z])=>({x,z,facing:x<plan.aisleX?1:-1}));
+    for(const {x,z} of counters) physical(cube(x,y+0.48,z,1.1,0.96,counterWidth),colliders);
     if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,counters,rooftop,floorG,ceilingG,wallG};
+    return {floor,index,y,food,clear,rooftop,floorG,ceilingG,wallG,counters,counterWidth,floorBays};
   });
   function directoryStand(y:number,z:number) {
     return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
@@ -199,8 +202,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       paint.fillStyle=LANDMARK_SIGN.band;paint.textAlign="left";
       for(const [column,rows] of [levels.slice(0,half),levels.slice(half)].entries()){
         let y=24;
-        for(const {floor} of rows){
-          const left=column*512+12,gap=Math.max(0,floor.tenants.length-plan.counters.length);
+        for(const {floor,counters} of rows){
+          const left=column*512+12,gap=Math.max(0,floor.tenants.length-counters.length);
           paint.font=signFont(18);paint.fillText(floor.level,left,y);
           const labels=[floor.label.ja+(gap?` / 未配置 ${gap} 件`:""),
             (floor.label.en===floor.label.ja?"":floor.label.en)+(gap?` / ${gap} listings without bays`:"")];
@@ -311,15 +314,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
         instance(group,downlight,glow,discs);
       }
-      const counters=l.counters.map(([x,z])=>({x,z,side:x<plan.aisleX?-1:1}));
+      const counters=l.counters.map(({x,z,facing})=>({x,z,side:-facing}));
       if(counters.length){
-        instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,4),counterMat,counters.map(({x,z})=>({x,z,y:l.y+(l.food?0.29:0.475)})));
+        instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,l.counterWidth),counterMat,counters.map(({x,z})=>({x,z,y:l.y+(l.food?0.29:0.475)})));
         if(l.rooftop){
           const planter=fullIsetan||luminePreview?new THREE.BoxGeometry(0.9,0.22,3.8):new THREE.BoxGeometry(1.08,0.12,3.98);
           instance(group,planter,basic(fullIsetan||luminePreview?"#637a4f":"#587449"),counters.map(({x,z})=>({x,z,y:l.y+(fullIsetan||luminePreview?0.97:0.99)})));
         }else{
           const backHeight=l.food?(odakyuOrKeio?Math.min(2.4,l.clear-0.1):2.4):0.55;
-          instance(group,new THREE.BoxGeometry(l.food?0.12:0.04,backHeight,l.food?4:2.8),counterMat,
+          instance(group,new THREE.BoxGeometry(l.food?0.12:0.04,backHeight,l.food?l.counterWidth:l.floorBays?l.counterWidth*0.7:2.8),counterMat,
             counters.map(({x,z,side})=>({x:x+side*(l.food?0.48:0.3),z,y:l.y+(l.food?backHeight/2:1.25)})));
         }
       }
@@ -518,8 +521,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(!phone){
         // Station whole-body people use short, narrow counter-side paths, away from circulation.
         const lanes:Record<string,Lane>={};
-        const paths=counters.filter(({x})=>Math.abs(x-plan.aisleX)>6).map(({x,z,side},i)=>{
-          const id=`retail-${i}`,px=x+side*1.3;
+        const paths=l.counters.filter(({x})=>Math.abs(x-plan.aisleX)>6).map(({x,z,facing},i)=>{
+          const id=`retail-${i}`,px=x+(l.floorBays?facing:-facing)*1.3;
           lanes[id]={stepM:3,left:[0.2],right:[0.2]};
           return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
         }).filter(p=>p.geometry.every(p=>plan.contains([p.x,-p.y])));
