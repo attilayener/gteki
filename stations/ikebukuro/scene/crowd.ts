@@ -544,6 +544,7 @@ export function buildCrowd(
   lanes: Record<string, Lane> = {},
   band?: TimeBand,
   gates: readonly string[] = [],
+  contact?: THREE_NS.Mesh<THREE_NS.PlaneGeometry, THREE_NS.MeshBasicMaterial>,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const count = Math.max(1, Math.round(maxCount * preset.density));
@@ -685,6 +686,14 @@ export function buildCrowd(
   // QA captures keep commuters out of both stations, regardless of elapsed frames.
   const params = new URLSearchParams(globalThis.location?.search);
   group.visible = params.get("qaCrowd") !== "off";
+  const shadows = contact && new THREE.InstancedMesh(contact.geometry, contact.material, count);
+  if (shadows) {
+    shadows.name = "commuter-contact-shadows";
+    shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    shadows.frustumCulled = false;
+    shadows.renderOrder = 1;
+    group.add(shadows);
+  }
   const diagnostics = params.get("qaSceneQuery") === "1";
   const edgeAt = (agent: number) => paths[agents[agent]!.path]!.id;
   const c = new THREE.Color();
@@ -990,6 +999,7 @@ export function buildCrowd(
     if (who >= 0) part.mesh.setMatrixAt(who * part.per + side, m);
   };
   const hide = (i: number) => {
+    shadows?.setMatrixAt(i, hidden);
     if (lowMesh) { lowMesh.setMatrixAt(i, hidden); return; }
     for (const part of parts) {
       if (part.per === 2) { put(part, i, 0, hidden); put(part, i, 1, hidden); } else put(part, i, 0, hidden);
@@ -1371,11 +1381,18 @@ export function buildCrowd(
         lowMesh.setMatrixAt(i, base);
         lowPhase!.setX(i, a.phase);
       } else pose(i, a, L, base);
+      if (shadows) {
+        if (floorY < -.9) {
+          mT.compose(pos.setY(floorY + .012), q, vsc.set(L.sw * fade, 1, L.sw * fade));
+          shadows.setMatrixAt(i, mT);
+        } else shadows.setMatrixAt(i, hidden);
+      }
     }
     if (lowMesh) {
       lowMesh.instanceMatrix.needsUpdate = true;
       lowPhase!.needsUpdate = true;
     } else for (const part of parts) part.mesh.instanceMatrix.needsUpdate = true;
+    if (shadows) shadows.instanceMatrix.needsUpdate = true;
     nearby = near;
   }
   update(0, 0);
@@ -1412,6 +1429,10 @@ export function buildCrowd(
       parts.forEach((p) => p.mesh.dispose());
       normalTwin?.dispose();
       lowMesh?.dispose();
+      shadows?.dispose();
+      contact?.geometry.dispose();
+      contact?.material.map?.dispose();
+      contact?.material.dispose();
     },
   };
 }
