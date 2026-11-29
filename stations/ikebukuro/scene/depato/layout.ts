@@ -1,11 +1,41 @@
 import type { StationBundle, Edge, Node } from "@gteki/schema";
 
+type TenantCoverage = "complete" | "partial" | "unknown";
+interface DepatoFloor {
+  level: string;
+  order: number;
+  category: string;
+  label: { ja: string; en: string };
+  tenants: { ja: string; en: string; category?: string; zone_text?: string }[];
+  source: string;
+  read: string;
+  section_id?: string;
+  tenant_coverage?: TenantCoverage;
+}
+
 export interface DepatoStore {
   id: string;
   name: { ja: string; en: string };
   building: string | null;
-  floors: { level: string; category: string; label: { ja: string; en: string }; tenants: { ja: string; en: string }[]; source: string; read: string }[];
+  floors: DepatoFloor[];
 }
+
+type SourceFloor = Omit<DepatoFloor, "tenant_coverage"> & { tenant_coverage?: string };
+type SourceStore = Omit<DepatoStore, "floors"> & { floors: SourceFloor[] };
+
+export function readDepatoFloors(data: { version: number; stores: SourceStore[] }) {
+  return data.stores.map(store => ({
+    ...store,
+    floors: store.floors.map(floor => {
+      const coverage = floor.tenant_coverage ?? "unknown";
+      if (coverage !== "complete" && coverage !== "partial" && coverage !== "unknown") {
+        throw new Error(`Invalid tenant_coverage for ${store.id} ${floor.level}: ${coverage}`);
+      }
+      return { ...floor, tenant_coverage: coverage } satisfies DepatoFloor;
+    }),
+  }));
+}
+
 export type PlanPoint = [number, number]; // renderer x, z (east, south), metres
 export interface DepatoInput {
   store: DepatoStore;
@@ -17,6 +47,7 @@ export interface DepatoInput {
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
+  lift?: PlanPoint;
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
 }
 
@@ -55,6 +86,8 @@ export type DepatoLayout = ReturnType<typeof depatoLayout>;
 /** Preview-only graph, kept out of the published station's survey data. */
 export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): StationBundle {
   const { store, entrances } = plan.input;
+  const odakyuOrKeio = store.id === "odakyu-shinjuku" || store.id === "keio-shinjuku";
+  const fullStore = plan.input.lifts !== undefined || plan.input.lift !== undefined || odakyuOrKeio;
   const nodes: Node[] = [], edges: Edge[] = [];
   const prefix = `depato-${store.id}`;
   const evidence = { sourceIds: [plan.input.sourceId], method: "Owner-requested generated interior preview; circulation and tenant placements are illustrative, not surveyed", checkedDate: "2026-11-22" };
@@ -68,16 +101,26 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
     edges.push({ id: `${a.id}__${b.id}`, from: a.id, to: b.id, direction: mode === "escalator" || mode === "stairs" ? "forward" : "both", mode,
       lengthM: Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y, b.position.z! - a.position.z!),
       geometry: [a.position, b.position], paid: false, crossesFareBoundary: false, wheelchair: mode === "walk" || mode === "elevator", steps: mode === "escalator" || mode === "stairs",
-      hours: null, closed: false, verification: "verified", geometryEvidence: evidence, accessEvidence: access,
-      ...(mode === "elevator" ? { attributes: { deferredScene: true } } : {}) });
+      hours: null, closed: false, verification: fullStore ? "verified" : "geometry_only", geometryEvidence: evidence, accessEvidence: fullStore ? access : null,
+      ...(authoredSource ? { attributes: { deferredScene: true } } :
+        mode === "escalator" && odakyuOrKeio ? { attributes: { authoredStairwell: true } } : {}) });
   };
   let previousLower: Node | undefined;
+  let previousLift: Node | undefined;
   for (const floor of plan.floors) {
     const lower = node(floor.level, "lower", plan.aisleX, plan.stair.from - 2);
     const upper = node(floor.level, "upper", plan.aisleX, plan.stair.to + 2);
     const aisle = node(floor.level, "aisle", plan.aisleX - 4, plan.stair.from - 2);
     const bypass = node(floor.level, "bypass", plan.aisleX - 4, plan.stair.to + 2);
     edge(lower, aisle); edge(aisle, bypass); edge(bypass, upper);
+    if (plan.input.lift && floor.category !== "rooftop") {
+      const [x, z] = plan.input.lift;
+      const hall = node(floor.level, "lift-hall", plan.aisleX - 4, z);
+      const lift = node(floor.level, "lift", x, z);
+      edge(aisle, hall); edge(hall, bypass); edge(hall, lift);
+      if (previousLift) edge(previousLift, lift, "elevator");
+      previousLift = lift;
+    }
     const mode = plan.flight(floor.level);
     if (previousLower && mode) {
       const bottom = previousLower;
@@ -126,7 +169,9 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
   }
   const goal = nodes.find(n => n.id === id(plan.floors[0]!.level, "aisle"))!;
   return { ...bundle,
-    floors: [...bundle.floors, ...plan.floors.map(f => ({ id: id(f.level, "floor"), operatorId: "public", sourceLabels: [], ordinal: f.level.startsWith("B") ? -Number(f.level.slice(1)) : Number(f.level.replace("F", "")) - 1, intermediate: false, elevationM: null, elevationSource: "unknown" as const, renderElevationM: plan.height(f.level), displayNames: [{ lang: "ja", text: `${store.name.ja} ${f.level}` }, { lang: "en", text: `${store.name.en} ${f.level}` }] }))],
+    floors: [...bundle.floors, ...plan.floors.map((f, index) => ({ id: id(f.level, "floor"), operatorId: "public", sourceLabels: [],
+      ordinal: odakyuOrKeio ? f.order : f.category === "rooftop" ? index - plan.floors.findIndex(row => row.level === "1F") : f.level.startsWith("B") ? -Number(f.level.slice(1)) : Number(f.level.replace("F", "")) - 1,
+      intermediate: f.level.startsWith("M"), elevationM: null, elevationSource: "unknown" as const, renderElevationM: plan.height(f.level), displayNames: [{ lang: "ja", text: `${store.name.ja} ${f.level}` }, { lang: "en", text: `${store.name.en} ${f.level}` }] }))],
     nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges],
     pois: bundle.pois.map(p => p.id !== plan.input.poiId ? p : { ...p, floorId: goal.floorId, displayPosition: goal.position, connectorNodeIds: [goal.id], aliases: [...p.aliases, { lang: "ja", text: "デパ地下" }, { lang: "en", text: `${store.name.en} food hall` }], evidence, notes: [{ lang: "ja", text: "生成された店内プレビュー。通路・売場位置は実測ではありません。" }, { lang: "en", text: "Generated interior preview; aisles and tenant positions are illustrative." }] }),
   };

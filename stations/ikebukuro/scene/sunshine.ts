@@ -12,7 +12,7 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import floorData from "../data/depato-floors.json";
 import { createContextMaterial } from "./context.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
-import { depatoBundle, depatoLayout, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
 
 type Point = readonly [number, number];
@@ -96,14 +96,15 @@ const interiorSites: {
   },
 ];
 
-function sunshineLayouts() {
+const floorStores = readDepatoFloors(floorData);
+export function sunshineLayouts() {
   return interiorSites.map(({ site, aisleX, from, flights, elevations, transfer, lifts }) => {
-    const store = floorData.stores.find(row => row.id === site.id)!;
+    const store = floorStores.find(row => row.id === site.id)!;
     const roof = store.floors.find(floor => floor.level === "RF");
     const floors = store.floors.filter(floor => floor !== roof).map(floor => ({
       ...floor, tenants: floor.tenants.slice(0, 24),
     }));
-    floors.push(...transfer.map(level => ({ ...transferFloor(level, roof ? aquarium : directory), order: Number(level.slice(0, -1)) })));
+    floors.push(...transfer.map(level => ({ ...transferFloor(level, roof ? aquarium : directory) })));
     const plan = depatoLayout({
       store: { ...store, floors },
       footprint: site.footprint.map(([u, v]) => [...point(u, v)] as PlanPoint),
@@ -236,7 +237,7 @@ function streetSurface(ctx: SceneContext) {
   return street;
 }
 
-export async function buildSunshineScene(ctx: SceneContext, base: BuildScene) {
+export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
   const { THREE } = ctx;
   let landmarks!: Object3D;
   const towerVertices: number[] = [], neighbours: number[] = [];
@@ -375,6 +376,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene) {
   });
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
   const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap));
+  detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
       const roof = plan.input.roof;
@@ -386,33 +388,12 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene) {
       };
     })));
   scene.root.add(...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
-  let avatar: { x: number; y: number; z: number } | undefined;
-  const cameraPoint = new THREE.Vector3();
   return {
     ...scene,
     interactables: [...(scene.interactables ?? []), ...lifts],
     walkable: [...scene.walkable, street, ...interiors.flatMap(interior => interior.walkable)],
     colliders: [...(scene.colliders ?? []), ...facades, ...interiors.flatMap(interior => interior.colliders)],
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...interiors.flatMap(interior => interior.cameraBlockers)],
-    approach(position: Vector3) {
-      scene.approach?.(position);
-      avatar = position;
-      interiors.forEach(interior => interior.setAvatar(position));
-    },
-    update(dt: number, elapsed: number, camera?: import("three").Camera) {
-      scene.update?.(dt, elapsed, camera);
-      if (!camera) return;
-      const cp = camera.getWorldPosition(cameraPoint);
-      const p = avatar ?? { x: cp.x, y: cp.y - 2, z: cp.z };
-      const distances = layouts.map(plan => {
-        if (plan.contains([p.x, p.z]) && p.y >= plan.height(plan.floors[0]!.level) - 1 && p.y <= plan.height(plan.floors.at(-1)!.level) + 3.8) return 0;
-        const [x, z] = plan.input.entrances[0]!.point;
-        return Math.hypot(p.x - x, p.y - grade, p.z - z);
-      });
-      const active = distances.indexOf(Math.min(...distances));
-      interiors.forEach((interior, i) => { if (i !== active) interior.update(camera, dt, elapsed, false); });
-      interiors[active]!.update(camera, dt, elapsed);
-    },
     dispose() {
       disposePortalCuts(resources);
       interiors.forEach(interior => interior.dispose());
