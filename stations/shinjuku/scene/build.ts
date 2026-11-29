@@ -771,6 +771,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     psdLeaf: track(new THREE.MeshStandardMaterial({ color: "#c9d6dd", roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.85 })),
     trainBody: track(new THREE.MeshStandardMaterial({ color: "#d9dcde", roughness: 0.3, metalness: 0.75 })),
     trainWindow: track(new THREE.MeshStandardMaterial({ color: "#1c232a", roughness: 0.08, metalness: 0.2, emissive: "#fff2d6", emissiveIntensity: 0.35 })),
+    trainLitWindow: track(new THREE.MeshBasicMaterial({ vertexColors: true })),
     trainDoor: track(new THREE.MeshStandardMaterial({ color: "#b8bdc1", roughness: 0.25, metalness: 0.8 })),
   };
   for (const [key, m] of Object.entries(mat)) m.name = `mat.${key}`;
@@ -1428,7 +1429,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     });
     mat.trainBody.color.set("#151e2a"); mat.trainBody.roughness = .58; mat.trainBody.metalness = .34;
     mat.trainDoor.color.set("#252d37"); mat.trainDoor.roughness = .53; mat.trainDoor.metalness = .40;
-    mat.trainWindow.emissive.set("#e8bd85"); mat.trainWindow.emissiveIntensity = .26;
   }
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
   const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
@@ -1655,10 +1655,38 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     shape.closePath();
     const body = track(new THREE.ExtrudeGeometry(shape, { depth: carLen, bevelEnabled: false, curveSegments: 6 }));
     body.translate(0, 0, -carLen / 2);
-    const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
-    windowBand.translate(0, 1.745, 0);
-    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[body, mat.trainBody], [windowBand, mat.trainWindow]];
-    if (!v2) {
+    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[body, mat.trainBody]];
+    if (v2) {
+      const panes: THREE.BufferGeometry[] = [];
+      const addPane = (z: number, y: number, width: number, height: number, color: THREE.Color) => {
+        for (const side of [-1, 1]) {
+          const pane = new THREE.PlaneGeometry(width, height)
+            .rotateY(side * Math.PI / 2).translate(side * (w / 2 + 0.02), y, z);
+          const rgb = color.toArray();
+          pane.setAttribute("color", new THREE.Float32BufferAttribute([...rgb, ...rgb, ...rgb, ...rgb], 3));
+          panes.push(pane);
+        }
+      };
+      const interior = new THREE.Color("#c7bda9");
+      const ceilingLight = new THREE.Color("#fff3dd");
+      const doorGlass = new THREE.Color("#d6cab6");
+      // Bare bodywork between panes forms the pillars. The upper sliver catches the ceiling light.
+      const sidePanes = [[DOOR_PITCH + 1.49, 1.32], [DOOR_PITCH / 2 - 0.91, 1.5], [DOOR_PITCH / 2 + 0.91, 1.5]] as const;
+      for (const side of [-1, 1]) {
+        for (const [z, width] of sidePanes) {
+          addPane(side * z, 1.69, width, 0.48, interior);
+          addPane(side * z, 1.9625, width, 0.065, ceilingLight);
+        }
+      }
+      for (const z of [-DOOR_PITCH, 0, DOOR_PITCH]) {
+        addPane(z - 0.295, 1.69, 0.43, 0.52, doorGlass);
+        addPane(z + 0.295, 1.69, 0.43, 0.52, doorGlass);
+      }
+      finishes.push([track(merged(panes)!), mat.trainLitWindow]);
+    } else {
+      const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
+      windowBand.translate(0, 1.745, 0);
+      finishes.push([windowBand, mat.trainWindow]);
       const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
       stripe.translate(0, 1.18, 0);
       finishes.push([stripe, mat.accent]);
