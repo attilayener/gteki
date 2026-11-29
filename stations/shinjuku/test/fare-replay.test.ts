@@ -14,7 +14,7 @@ import { castAll, castTargets } from "../../../apps/web/src/explorer/raycast.ts"
 import { endpointClosure, barrierEnds, replayEnds, closest, replayEnvironment, APPROACHES, laneReplayWorld, fencesOf, mutateFence, removeFences, distance } from "./fare-replay-audit.ts";
 const { bundle } = loadShinjukuBundle(), plan = planJson as Plan;
 /** Open lift ends the replay test proves cannot be walked around; any other open end stays red. */
-const LIFT_CLEARANCE_ENDS = ["return:B6:690:b", "join:1:708:b"];
+const LIFT_CLEARANCE_ENDS = ["return:B6:689:b", "join:1:707:b"];
 describe("actual walker fence replay", () => {
   let built: BuiltStation, scene: StationScene, restore: () => void;
   let rayProof: { before: number[][]; after: number[][] };
@@ -86,7 +86,7 @@ describe("actual walker fence replay", () => {
     expect(env.fringes().maxM).toBeLessThan(.00002);
   }, 30_000);
   it("proves the two open door-clearance lift ends cannot be walked around", () => {
-    const ids = ["return:B6:690:b", "join:1:708:b"] as const, lifts = liftClearances(bundle, plan, built.layout);
+    const ids = LIFT_CLEARANCE_ENDS, lifts = liftClearances(bundle, plan, built.layout);
     const ends = replayEnds(built), env = replayEnvironment(built, scene, plan), failures: unknown[] = [], controls: { id: string; length: number; pieces: number; totalLength: number; witnesses: number }[] = [];
     const combos = (end: (typeof ends)[number], environment: ReturnType<typeof replayEnvironment>, starts: XYZ[], out: unknown[]) => {
       for (const start of starts) for (const walker of ["lane", "explorer"] as const) for (const fps of [30, 60]) for (const run of [false, true])
