@@ -384,10 +384,13 @@ export class App {
         if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt)) {
           performance.mark("boot-lift");
           this.setBootStage("settled");
-          this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
           boot.classList.add("lifting");
-          if (matchMedia("(prefers-reduced-motion: reduce)").matches) boot.hidden = true;
-          else setTimeout(() => { boot.hidden = true; }, poster ? 400 : 250);
+          const finishLift = () => {
+            boot.hidden = true;
+            if (this.coldOpen) cold.hidden = false;
+          };
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishLift();
+          else setTimeout(finishLift, poster ? 400 : 250);
           return;
         }
         previous = now;
