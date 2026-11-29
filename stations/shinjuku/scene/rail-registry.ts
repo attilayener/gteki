@@ -1,14 +1,10 @@
 import type { SceneContext, StationScene } from "@gteki/scene-api";
-import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane as SharedRailLane } from "@gteki/scene-api/rail-registry";
+import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, EvidenceRef, Node, Poi, StationBundle } from "@gteki/schema";
 import { stableHypot } from "./stable-hypot.ts";
 
 type XYZ = [number, number, number];
 type Names = { ja: string; en: string };
-
-type RailLane = SharedRailLane & {
-  paidConcourseNodes?: { id: string; level: string; position: [number, number] }[];
-};
 
 const B1 = "toei-nwd-m1";
 const laneFiles = import.meta.glob<RailLane>("../data/rail/*.json", { eager: true, import: "default" });
