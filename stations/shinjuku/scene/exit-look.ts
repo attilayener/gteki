@@ -99,7 +99,7 @@ function interiorGraphics() {
   });
   tile(8, 51, "#d7d0c0", () => {
     rect(0, 0, 248, 5, "#996078");
-    text("›   乗車位置   BOARD HERE   ‹", 15, 34, 16, dark);
+    text(">   乗車位置   BOARD HERE   <", 15, 34, 16, dark);
   });
   tile(9, 370, "#c6c4ba", () => {
     rect(9, 9, 230, 352, "#dedbd0");
