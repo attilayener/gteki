@@ -623,6 +623,14 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // #1435: this stair's raised nosing support puts the boom pivot above the adjacent
   // street wall's foot. Keep only its camera pivot on the original ramp datum.
   const cameraRun = layout.runs.find((r) => r.edgeId === "e:0564105d1e914395848a2b09c12368c5");
+  if (options.exitLook) {
+    // The authored dressing shares floor visibility and lives outside the
+    // colliders, camera blockers, platform doors and walk proxies above.
+    for (const [name, floor] of [["B1-interior", "toei-nwd-m1"], ["B7-interior", "toei-nwd-m6"]] as const) {
+      const mesh = options.exitLook.architecture.getObjectByName(name)!;
+      built.levelGroups.get(floor)!.add(mesh);
+    }
+  }
   const scene: StationScene = {
     root: built.root,
     interactables,
