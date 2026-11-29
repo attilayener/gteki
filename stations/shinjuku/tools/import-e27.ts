@@ -1519,6 +1519,27 @@ const spawnHeadings = Object.fromEntries(spawnNodeIds.flatMap((id) => (id in SPA
 // source and rights gate as assets; each derivation names the script that writes the file.
 const departmentStores = JSON.parse(readFileSync(join(HERE, "../data/department-stores.json"), "utf8")) as { stores: { poiId: string }[] };
 const departmentStoreSources = [...new Set(["plateau-13104-shinjuku-ku-2025", ...departmentStores.stores.flatMap(s => pois.find(p => p.id === s.poiId)!.evidence.sourceIds)])].sort();
+const depatoSources = [...new Set([...departmentStoreSources, "keio-shinjuku-shopsearch-2026-11"])].sort();
+const odakyuLane = JSON.parse(readFileSync(join(HERE, "../data/rail/odakyu.json"), "utf8")) as {
+  sources: { id: string; url: string; read_date: string; use: string }[];
+};
+const odakyuFacts = [
+  { id: "mlit-terminal", title: "Shinjuku terminal field experiment report", publisher: "国土交通省", datasetDate: "2014-02" },
+  { id: "tokyo-lifts", title: "Shinjuku terminal improvement examples", publisher: "東京都都市整備局", datasetDate: null },
+  { id: "tokyo-platforms", title: "Odakyu Shinjuku platform accessibility inventory", publisher: "東京都都市整備局", datasetDate: "2024-03" },
+].map(({ id, title, publisher, datasetDate }): Source => {
+  const { url, read_date, use } = odakyuLane.sources.find(source => source.id === id)!;
+  return {
+    id: `odakyu-${id}`, title, publisher, url, license: null, rights: "REFERENCE_ONLY",
+    usage: "facts-only",
+    decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+    attribution: `${publisher} — ${title} (facts only)`, modified: false, retrievedAt: null, datasetDate,
+    notes: `Read ${read_date}. ${use}`,
+  };
+});
+sources.push(...odakyuFacts);
+const LOOK_SOURCE_ID = "gteki-shinjuku-exit1-look";
+const stairwellSources = [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...depatoSources])].sort();
 const dataFiles: DataFile[] = [
   {
     id: "jr-yamanote", path: "data/rail/jr-yamanote.json",
@@ -1527,10 +1548,28 @@ const dataFiles: DataFile[] = [
     derivation: "data/rail/jr-yamanote.json: S03 gate and platform labels, E27 north concourse level, and authored illustrative geometry.",
   },
   {
+    id: "odakyu", path: "data/rail/odakyu.json",
+    sourceIds: [S03_SOURCE_ID, ...odakyuFacts.map(source => source.id)].sort(),
+    modified: true,
+    derivation: "data/rail/odakyu.json: S03-derived gate and platform context, government station facts, and authored representative preview geometry (2026-11-26 JST).",
+  },
+  {
     id: "department-stores", path: "data/department-stores.json",
     sourceIds: departmentStoreSources,
     modified: true,
     derivation: "tools/import-department-stores.ts: pinned PLATEAU LOD2 walls/roofs and LOD1 footprints, bases flattened to street level; facts-only names from the existing department-store POIs. Render-only, no entrance or routing claims (2026-11-22 JST).",
+  },
+  {
+    id: "depato-floors", path: "data/depato-floors.json",
+    sourceIds: depatoSources,
+    modified: true,
+    derivation: "data/depato-floors.json: Official store floor labels and tenant names for the preview, compiled 2026-11-25 JST.",
+  },
+  {
+    id: "depato-rollout", path: "data/depato-rollout.json",
+    sourceIds: depatoSources,
+    modified: true,
+    derivation: "data/depato-rollout.json: PLATEAU-fitted store footprints and authored preview entrances, circulation and street approaches, 2026-11-25 JST.",
   },
   { id: "shop-bays", path: "scene/shop_bays.json", sourceIds: [SRC_NWD, SRC_MAP].sort(), modified: true, derivation: "tools/shop-bays.ts: illustrative bays derived from the scene layout, visual only." },
   { id: "shop-placements", path: "scene/shop_placements.json", sourceIds: ["gteki-kit-0-1-0"], modified: true, derivation: "scene/shop_placements.json: original illustrative shop categories, visual only." },
@@ -1577,14 +1616,14 @@ const dataFiles: DataFile[] = [
   {
     id: "stairwell-cut-high",
     path: "scene/stairwell-cut.high.b64.txt",
-    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...departmentStoreSources])].sort(),
+    sourceIds: stairwellSources,
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#650) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources.",
   },
   {
     id: "stairwell-cut-low",
     path: "scene/stairwell-cut.low.b64.txt",
-    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...departmentStoreSources])].sort(),
+    sourceIds: stairwellSources,
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#650) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources.",
   },
@@ -1595,6 +1634,13 @@ const dataFiles: DataFile[] = [
     modified: true,
     derivation: "packages/godot/src/navmesh-fallback.ts --write-paths: navmesh walk paths baked from the public scene and greybox (#647 navmesh switch).",
   },
+  ...(["high", "low"] as const).map((tier) => ({
+    id: `stairwell-cut-v2-${tier}`,
+    path: `scene/stairwell-cut.v2.${tier}.b64.txt`,
+    sourceIds: [...stairwellSources, LOOK_SOURCE_ID].sort(),
+    modified: true,
+    derivation: "packages/godot/src/stairwell-bake.ts: stairwell cut recipe for the Shinjuku V2 day and night scene geometry.",
+  })),
 ];
 
 // ---------------------------------------------------------------- assets (Lane E kit, Issue #94 batch 2)
@@ -1642,6 +1688,51 @@ const assets: Asset[] = [{
 }];
 assets.push({ id: "shopfront-kit", uri: "kit/high/gteki_shopfront_door_w2000.glb", uriMobile: "kit/low/gteki_shopfront_door_w2000.glb", format: "glb", floorIds: kitFloorIds, role: "visual", sourceIds: ["gteki-kit-0-1-0"], derivationSummary: [{ lang: "ja", text: "GTEki オリジナルの店頭キットで、池袋と同じものを使っています。表示用で、実在の店の位置を示すものではありません。" }, { lang: "en", text: "Original GTEki shopfront kit, shared with Ikebukuro. Visual only; it does not mark a real shop's position." }], derivation: "Original GTEki shopfront kit, copied from Ikebukuro; visual only." });
 
+sources.push({
+  id: LOOK_SOURCE_ID,
+  title: "GTEki Shinjuku V2 station kits",
+  publisher: "GTEki contributors",
+  url: "https://github.com/nurockplayer/gteki/blob/main/tools/blender/build_exit1_look.py",
+  license: {"name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/"},
+  rights: "REUSABLE_WITH_CONDITIONS",
+  attribution: "GTEki contributors, CC BY 4.0. Original illustrative entrance, escalator and platform kits with baked lightmaps.",
+  modified: false,
+  retrievedAt: "2026-11-29T02:35:00+09:00",
+  datasetDate: "2026-11",
+});
+assets.push(
+  {
+    id: "exit1-look",
+    uri: "assets/look/gteki_shinjuku_exit1.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-0"],
+    role: "visual",
+    sourceIds: [LOOK_SOURCE_ID],
+    files: ["assets/look/exit1-dusk.webp", "assets/look/exit1-anime.webp"],
+    derivation: "Original Blender canopy, glazing, and UV1 Cycles lightmaps fitted to the symbolic Exit 1 layout. Render-only, downloaded for dusk and anime looks.",
+  },
+  {
+    id: "escalator-look",
+    uri: "assets/look/gteki_shinjuku_escalator.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-m3", "toei-nwd-m6"],
+    role: "visual",
+    sourceIds: [LOOK_SOURCE_ID],
+    files: ["assets/look/escalator-dusk.webp", "assets/look/escalator-anime.webp"],
+    derivation: "Original beveled stainless, clear glass and molded rubber escalator kit with UV1 Cycles lightmaps, fitted to the B3–B6 bank. Render-only; the animated treads and collision follow the station layout.",
+  },
+  {
+    id: "platform-look",
+    uri: "assets/look/gteki_shinjuku_platform.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-m6"],
+    role: "visual",
+    sourceIds: [LOOK_SOURCE_ID],
+    files: ["assets/look/platform-dusk.webp", "assets/look/platform-anime.webp"],
+    derivation: "Original glazed screen doors and room skirting with UV1 Cycles lightmaps, fitted to the B7 platform. Visual modules follow the existing door animation.",
+  },
+);
+
 const bundle: StationBundle = {
   schema: SCHEMA_VERSION,
   station: {
@@ -1687,7 +1778,7 @@ const plan = {
   note: "Render-only geometry derived from 構内地図データ（都営地下鉄大江戸線 新宿駅）（国土交通省）, published under the Owner's #16 override; licence basis unconfirmed. Not routing truth. Heights are symbolic.",
   // S03 (#411), the merchant sources (#214), the WP4 line sources (#501) and the kit catalog (nothing in the plan)
   // supply POIs or art only, nothing in the plan, so their credit is not listed here.
-  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_CATALOG && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id)).map((s) => s.attribution),
+  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_CATALOG && s.id !== LOOK_SOURCE_ID && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id) && !odakyuFacts.includes(s)).map((s) => s.attribution),
   levels: mapLevels.map((ml) => {
     const nwdOrd = ml.ordinal === -5 ? -4.5 : ml.ordinal;
     return {
