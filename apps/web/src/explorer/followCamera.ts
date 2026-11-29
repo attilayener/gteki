@@ -74,7 +74,7 @@ export const FOLLOW_CAT_NEXT = { pivotY: 0.42, shoulder: 0.2, distance: 2.25, li
 
 /** Authored Oedo arrival framing, in metres and clockwise degrees from north. */
 export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number } }> = {
-  "poi:platform:oedo": { desktop: { heading: 185, distance: 3, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 174, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
+  "poi:platform:oedo": { desktop: { heading: 196, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 174, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
 };
 
 /** Authored exit-mouth opening framing; shoulder places the cat just left of centre. */
