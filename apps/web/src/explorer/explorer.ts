@@ -3751,7 +3751,7 @@ export class Explorer {
     const avatar = this.catAvatar ? this.catWorldBox().getCenter(new THREE.Vector3()) : null;
     const changed = (a: THREE.Vector3 | null | undefined, b: THREE.Vector3 | null) =>
       a == null || b == null ? (a ?? null) !== b : a.distanceToSquared(b) > 0.05 * 0.05;
-    const opening = this.openingState === "active";
+    const opening = this.openingState === "active" || (this.look != null && this.openingRelease !== null);
     if (!changed(this.cameraFocus, p) && !changed(this.cameraAvatar, avatar) && this.cameraSignFocus === sign && this.cameraOpeningHold === opening) return;
     this.cameraOpeningHold = opening;
     this.cameraFocus = p ? (this.cameraFocus ?? new THREE.Vector3()).copy(p) : null;

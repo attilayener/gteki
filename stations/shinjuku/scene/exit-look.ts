@@ -65,33 +65,57 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
         m.side = THREE.DoubleSide;
         m.forceSinglePass = true;
       }
-      if (m.name === "gteki_exit1_led") diffuser(m, night ? "#ffe3ba" : "#fff0d9", 1.03);
+      if (m.name === "gteki_exit1_led") {
+        diffuser(m, night ? "#fff1df" : "#fffaf1", 1.65);
+        // Advance the wall diffusers past the channel bevel. The ceiling LEDs stay in their recesses.
+        const positions = object.geometry.attributes.position!;
+        for (let i = 0; i < positions.count; i++) {
+          if (positions.getZ(i) > 2.7) positions.setZ(i, positions.getZ(i) - .045);
+        }
+      }
       if (m.name === "gteki_exit1_stair_led") diffuser(m, "#f4e8d5", .86);
       if (m.name === "gteki_exit1_steel") m.color.set(night ? "#465975" : "#4a5454");
       if (m.name === "gteki_exit1_trim") m.color.set(night ? "#6b8395" : "#657767");
       if (!object.geometry.hasAttribute("uv1")) continue;
       const tiled = m.name === "gteki_exit1_landing" || m.name === "gteki_exit1_tread";
       if (tiled) { m.color.set(night ? "#515965" : "#89755d"); m.roughness = .76; }
-      if (m.name === "gteki_exit1_enamel") m.color.set(night ? "#665e56" : "#78736c");
+      const enamel = m.name === "gteki_exit1_enamel";
+      if (enamel) { m.color.set(night ? "#b9bdc5" : "#d6d9db"); m.roughness = .69; }
       if (m.name === "gteki_exit1_porcelain") m.color.set(night ? "#626574" : "#597a83");
       m.lightMap = lightMap;
       m.lightMapIntensity = night ? 3.0 : 2.05;
-      m.customProgramCacheKey = () => `exit1-lightmap-${tiled}`;
+      m.customProgramCacheKey = () => `exit1-lightmap-${tiled}-${enamel}`;
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_maps>", `
           irradiance *= .20;
           #include <lights_fragment_maps>
         `);
-        shader.vertexShader = `varying vec2 exitTile; varying float exitHeight;\n${shader.vertexShader}`
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\n exitTile = uv; exitHeight = (modelMatrix * vec4(position, 1.)).y;");
-        shader.fragmentShader = `varying vec2 exitTile; varying float exitHeight;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+        shader.vertexShader = `varying vec2 exitTile; varying float exitHeight; varying vec3 exitLocal;\n${shader.vertexShader}`
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n exitTile = uv; exitHeight = (modelMatrix * vec4(position, 1.)).y; exitLocal = position;");
+        shader.fragmentShader = `
+          varying vec2 exitTile; varying float exitHeight; varying vec3 exitLocal;
+          float stripPool(vec3 p, vec3 a, vec3 b) {
+            vec3 span = (b - a) * vec3(1., .46, 1.);
+            vec3 offset = (p - a) * vec3(1., .46, 1.);
+            vec3 nearest = offset - span * clamp(dot(offset, span) / dot(span, span), 0., 1.);
+            float d2 = dot(nearest, nearest);
+            return .21 * exp(-7. * d2) + .16 * exp(-1.05 * d2);
+          }
+          ${shader.fragmentShader}
+        `.replace("#include <opaque_fragment>", `
           float stairInterior = 1. - smoothstep(-2.45, -.15, exitHeight);
           float bakedLight = dot(texture2D(lightMap, vLightMapUv).rgb, vec3(.2126,.7152,.0722));
           vec3 stairFinish = vec3(.62,.595,.55) * (.85 + min(bakedLight, 1.) * .12) ${tiled ? "* tileFinish" : ""};
           outgoingLight = mix(outgoingLight, stairFinish, stairInterior);
+          ${enamel ? "outgoingLight = max(outgoingLight, diffuseColor.rgb * .53);" : ""}
           float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
           float highlight = max(peak - .56, 0.);
           outgoingLight *= min(1., (.56 + .36 * highlight / (highlight + .36)) / max(peak, .001));
+          // Local fill from each pair of wall strips, visible on the low tier without bloom.
+          vec3 stripPoint = vec3(abs(exitLocal.x), exitLocal.yz);
+          float spill = stripPool(stripPoint, vec3(1.58, 2.73, 2.81), vec3(1.28, 1.98, 2.81))
+                      + stripPool(stripPoint, vec3(1.15, 1.84, 2.81), vec3(.68, .36, 2.81));
+          outgoingLight += spill * vec3(1., .94, .85);
           #include <opaque_fragment>
         `);
         if (!tiled) return;

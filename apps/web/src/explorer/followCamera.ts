@@ -79,7 +79,7 @@ export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distanc
 
 /** Authored exit-mouth opening framing; shoulder places the cat just left of centre. */
 export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
-  "poi:exit:1": { desktop: { heading: 174, distance: 2.75, height: 2.45, pitch: -24, fov: 55, shoulder: 0.24 }, phone: { heading: 174, distance: 3.16, height: 2.42, pitch: -29, fov: 70, shoulder: 0.36 } },
+  "poi:exit:1": { desktop: { heading: 174, distance: 2.24, height: 1.66, pitch: -14, fov: 55, shoulder: 0.19 }, phone: { heading: 174, distance: 2.48, height: 1.48, pitch: -15, fov: 70, shoulder: 0.30 } },
 };
 
 /** Hold immediately in next mode, then release once on guide start or visitor input. */
