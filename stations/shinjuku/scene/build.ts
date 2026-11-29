@@ -936,9 +936,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
   // ---- landing pads
   {
-    const pg = merged([...layout.pads.map((p) => slabGeometry(p.rings, p.z + 0.002, 2.4)), ...layout.linkStrips.filter((s) => s.z < -0.5).map((s) => slabGeometry(s.rings, s.z - 0.006, 2.4))]);
-    if (pg) {
-      const m = new THREE.Mesh(track(pg), mat.floor);
+    const platform = v2 ? layout.levels.find(({ label }) => label === "B6") : undefined;
+    const other: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [];
+    // The pads sit just above the slab. Match its tile finish as well as its world-planar UVs.
+    for (const [pieces, offset] of [[layout.pads, .002], [layout.linkStrips.filter((s) => s.z < -.5), -.006]] as const) {
+      for (const { rings, z } of pieces) {
+        (platform && Math.abs(z - platform.z) < .01 ? deck : other).push(slabGeometry(rings, z + offset, 2.4));
+      }
+    }
+    for (const [pieces, material] of [[other, mat.floor], [deck, mat.floorPlatform]] as const) {
+      const geo = merged(pieces);
+      if (!geo) continue;
+      const m = new THREE.Mesh(track(geo), material);
       m.name = "walkable";
       root.add(m);
     }
@@ -1407,7 +1416,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       emitters.push({ a: { x: x - dx, y: -south - dy, z }, b: { x: x + dx, y: -south + dy, z },
         ground: { x, y: -south, z: z - 3.3 }, strength: .23 });
     }
-    const finish = interior = track(opts.exitLook.underground(layout, emitters));
+    const finish = interior = track(opts.exitLook.underground(layout, emitters, opts.quality === "high"));
     for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform]) finish.shade(m, "floor");
     for (const m of [mat.wall, mat.wallRoom]) finish.shade(m, "wall");
     finish.shade(mat.ceiling, "ceiling");
