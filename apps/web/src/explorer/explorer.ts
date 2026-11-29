@@ -120,7 +120,7 @@ const RUN = WALKER_SPEED.runMps;
 const ZONE_RECHECK_M2 = 0.25;
 const ZONE_DAMP = 1 / 1.2;
 const ZONE_EPS = 1e-3;
-const CAT_INDOOR_RIM = new THREE.Color("#fff0da").multiplyScalar(.22);
+const CAT_TREAD_RIM = new THREE.Color("#abc9ed").multiplyScalar(0.10);
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
 
@@ -1300,9 +1300,16 @@ export class Explorer {
     if (!fog) return;
     if (this.look) {
       const indoors = 1 - THREE.MathUtils.smoothstep(this.pos.y, -2.2, -.25);
-      const day = this.look === "day";
-      this.catLight.rim.value.set(day ? "#ffd695" : "#afc9ef").multiplyScalar(day ? 0.29 : 0.42).lerp(CAT_INDOOR_RIM, indoors);
-      this.catLight.fur.value = THREE.MathUtils.lerp(day ? 0.94 : 1.12, 0.72, indoors);
+      // The short B1–B3 escalator has dark treads behind the descending cat.
+      // Its surrounding walls and the deeper well use the unlit edge.
+      const treads = THREE.MathUtils.smoothstep(this.pos.y, -18, -15)
+        * (1 - THREE.MathUtils.smoothstep(this.pos.y, -10, -7));
+      const { x, z } = this.camera.position;
+      const towardTreads = THREE.MathUtils.smoothstep(x - this.pos.x, 0.8, 1.3)
+        * THREE.MathUtils.smoothstep(this.pos.z - z, 0.2, 0.5);
+      this.catLight.rim.value.copy(CAT_TREAD_RIM).multiplyScalar(treads * towardTreads);
+      const indoorFur = THREE.MathUtils.lerp(0.53, 0.34, 1 - THREE.MathUtils.smoothstep(this.pos.y, -40, -33));
+      this.catLight.fur.value = THREE.MathUtils.lerp(this.look === "day" ? 0.94 : 0.73, THREE.MathUtils.lerp(indoorFur, 0.125, treads * towardTreads), indoors);
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
@@ -1456,7 +1463,13 @@ export class Explorer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
-      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.50 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
+      const shadow = this.catAvatar ? contactShadow(0.3, this.look ? 0.82 : 0.28) : contactShadow(0.42);
+      if (this.catAvatar && this.look) {
+        // Narrow the soft footprint across the body while keeping the same depth geometry.
+        shadow.material.map!.repeat.x = 1.35;
+        shadow.material.map!.offset.x = -0.175;
+      }
+      this.avatarMarker = [shadow, ring, ...this.pawShadows];
       this.avatar.add(...this.avatarMarker);
     }
   }
