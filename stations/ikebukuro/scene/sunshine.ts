@@ -101,10 +101,10 @@ export function sunshineLayouts() {
   return interiorSites.map(({ site, aisleX, from, flights, elevations, transfer, lifts }) => {
     const store = floorStores.find(row => row.id === site.id)!;
     const roof = store.floors.find(floor => floor.level === "RF");
-    const floors = store.floors.filter(floor => floor !== roof).map(floor => ({
+    const floors: DepatoInput["store"]["floors"] = store.floors.filter(floor => floor !== roof).map(floor => ({
       ...floor, tenants: floor.tenants.slice(0, 24),
     }));
-    floors.push(...transfer.map(level => ({ ...transferFloor(level, roof ? aquarium : directory) })));
+    floors.push(...transfer.map(level => transferFloor(level, roof ? aquarium : directory)));
     const plan = depatoLayout({
       store: { ...store, floors },
       footprint: site.footprint.map(([u, v]) => [...point(u, v)] as PlanPoint),
