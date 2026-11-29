@@ -379,7 +379,9 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
                 float light = mix(walls.x, walls.y, step(.5, atlas.y));
                 float accent = smoothstep(.11, .28, finish.r - finish.g);
                 vec3 enamel = mix(vec3(.86, .77, .65), finish, accent);
-                finish = enamelPanels(metres.x / 1.2, height, enamel) * light;
+                // The escalator rails hide the floor-side contact from the guide camera.
+                float skirtingContact = 1. - .08 * (1. - smoothstep(.225, .545, height));
+                finish = enamelPanels(metres.x / 1.2, height, enamel) * light * skirtingContact;
               ` : `
                 vec4 light = texture2D(s2Lightmap, atlas);
                 ${surface === "ceiling" ? "finish *= vec3(1.06, 1.04, 1.00) * light.a * (1. - seam);" : ""}
