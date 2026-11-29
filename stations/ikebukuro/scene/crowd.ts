@@ -1045,15 +1045,21 @@ export function buildCrowd(
 
   function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4) {
     const cyc = a.phase / TAU, ph = cyc - Math.floor(cyc);
-    sampleFoot(ph, L.stride, ftL);
-    sampleFoot(ph + 0.5, L.stride, ftR);
+    const standing = a.speed === 0;
+    if (standing) {
+      ftL.f = ftL.lift = ftL.pitch = 0;
+      ftR.f = ftR.lift = ftR.pitch = 0;
+    } else {
+      sampleFoot(ph, L.stride, ftL);
+      sampleFoot(ph + 0.5, L.stride, ftR);
+    }
     const F = (L.stride * BETA) / 2;
     const fl = ftL.f / F, fr = ftR.f / F; // fore-aft fraction of each foot, ~ -1 (back) .. 1 (front)
-    const stanceSide = Math.cos(TAU * (ph - BETA / 2)); // +1 over the left (+X) foot, -1 over the right
+    const stanceSide = standing ? 0 : Math.cos(TAU * (ph - BETA / 2)); // +1 over the left (+X) foot, -1 over the right
     const bob = Math.cos(2 * TAU * (ph - BETA / 2)); // pelvis rises over each stance foot
 
     // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw
-    const hipsY = 0.918 + 0.026 * bob - L.stoop * 0.12;
+    const hipsY = standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12;
     loc(mHipsL, 0.012 * stanceSide, hipsY, 0, 0.02, -0.075 * fl, 0.035 * stanceSide);
     mHips.multiplyMatrices(bodyBase, mHipsL);
     mHipsInv.copy(mHipsL).invert();
