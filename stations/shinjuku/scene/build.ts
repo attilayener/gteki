@@ -695,10 +695,11 @@ function cylAlong(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 8): THREE
 // ---------------------------------------------------------------- main
 export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptions): BuiltStation {
   // `let`, not `const`: both are cleared before returning (see the end of this function).
-  let { layout, protection } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
+  let { layout, protection, cached } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
   // Build callbacks share this scope; release the large fetch text before retaining any of them.
   opts = { ...opts, layoutBakeText: undefined };
   markScene("build-layout");
+  markScene(cached ? "layout-reused" : "layout-rebuilt");
   const preview = layout.shaftCeilingPreview;
   const visibleSoffits = [...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const root = new THREE.Group();
@@ -714,11 +715,11 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const headway = HEADWAY[opts.timeBand ?? "midday"];
 
   // ---- materials
+  const concourseTiles = tileTextures({ base: "#817c71", grout: "#56534d", n: 4, seed: 11, speckle: 0.13 });
+  const paidTiles = tileTextures({ base: "#76776f", grout: "#4c4f49", n: 4, seed: 23, speckle: 0.12 });
+  const platformTiles = tileTextures({ base: "#777b7a", grout: "#484d4c", n: 4, seed: 37, speckle: 0.13 });
   const v2 = Boolean(opts.exitLook);
-  const concourseTiles = tileTextures({ base: v2 ? "#999184" : "#817c71", grout: v2 ? "#706b62" : "#56534d", n: 4, seed: 11, speckle: v2 ? 0.23 : 0.13, v2 });
-  const paidTiles = tileTextures({ base: v2 ? "#8f8a7f" : "#76776f", grout: v2 ? "#6a655b" : "#4c4f49", n: 4, seed: 23, speckle: v2 ? 0.22 : 0.12, v2 });
-  const platformTiles = tileTextures({ base: v2 ? "#92928c" : "#777b7a", grout: v2 ? "#676862" : "#484d4c", n: 4, seed: 37, speckle: v2 ? 0.23 : 0.13, v2 });
-  const wallMaps = wallTexture(OEDO_MAGENTA, v2), ceilingMaps = ceilingTexture(v2);
+  const wallMaps = wallTexture(OEDO_MAGENTA, v2), ceilingMaps = ceilingTexture();
   markScene("build-textures-generated");
   if (opts.quality === "low") {
     for (const maps of [concourseTiles, paidTiles, platformTiles, wallMaps, ceilingMaps]) for (const texture of Object.values(maps)) {
@@ -742,7 +743,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     ceiling: track(new THREE.MeshStandardMaterial({ ...ceilingMaps, color: v2 ? "#eeefec" : "#c0c2bd", bumpScale: 0.008, roughness: 0.96, side: THREE.DoubleSide })),
     light: track(new THREE.MeshStandardMaterial({ color: v2 ? "#a99e8d" : "#ffffff", emissive: "#fff6e8", emissiveIntensity: v2 ? .45 : 3.2, roughness: v2 ? .85 : .4 })),
     lightHousing: track(new THREE.MeshStandardMaterial({ color: "#9a9ea2", roughness: 0.35, metalness: 0.6 })),
-    tactile: track(new THREE.MeshStandardMaterial({ map: track(tactileTexture(v2)), roughness: v2 ? 0.84 : 0.6, polygonOffset: true, polygonOffsetFactor: -2 })),
+    tactile: track(new THREE.MeshStandardMaterial({ map: track(tactileTexture()), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })),
     steel: track(new THREE.MeshStandardMaterial({ color: "#aab2b5", roughness: 0.58, metalness: 0.6, envMapIntensity: 0.22, side: THREE.DoubleSide })),
     darkSteel: track(new THREE.MeshStandardMaterial({ color: "#3b3f44", roughness: 0.45, metalness: 0.6 })),
     rubber: track(new THREE.MeshStandardMaterial({ color: "#121314", roughness: 0.55 })),
@@ -770,6 +771,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     psdLeaf: track(new THREE.MeshStandardMaterial({ color: "#c9d6dd", roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.85 })),
     trainBody: track(new THREE.MeshStandardMaterial({ color: "#d9dcde", roughness: 0.3, metalness: 0.75 })),
     trainWindow: track(new THREE.MeshStandardMaterial({ color: "#1c232a", roughness: 0.08, metalness: 0.2, emissive: "#fff2d6", emissiveIntensity: 0.35 })),
+    trainLitWindow: track(new THREE.MeshBasicMaterial({ vertexColors: true })),
     trainDoor: track(new THREE.MeshStandardMaterial({ color: "#b8bdc1", roughness: 0.25, metalness: 0.8 })),
   };
   for (const [key, m] of Object.entries(mat)) m.name = `mat.${key}`;
@@ -1395,7 +1397,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   world.addWalls(propWalls);
 
   // ---- wayfinding signs from the verified graph and original station identity
-  const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality, v2);
+  const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
   let interior: BuiltStation["interior"];
   if (opts.exitLook && emitters) {
     for (const sign of signs) {
@@ -1415,22 +1417,18 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
       mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
     root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
+      if (!(object instanceof THREE.Mesh) || !object.name.startsWith("sign-faces:") ||
+          !(object.material instanceof THREE.MeshStandardMaterial)) return;
       const m = object.material;
-      if (object.name === "sign-cases") {
-        finish.shade(m, "fitting");
-        return;
-      }
-      if (!object.name.startsWith("sign-faces:")) return;
+      m.emissiveIntensity = .24;
       m.customProgramCacheKey = () => "shinjuku-soft-sign";
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
-          "outgoingLight = diffuseColor.rgb * vec3(.65,.63,.58);\n#include <opaque_fragment>");
+          "outgoingLight = diffuseColor.rgb * vec3(.69,.67,.62);\n#include <opaque_fragment>");
       };
     });
     mat.trainBody.color.set("#151e2a"); mat.trainBody.roughness = .58; mat.trainBody.metalness = .34;
     mat.trainDoor.color.set("#252d37"); mat.trainDoor.roughness = .53; mat.trainDoor.metalness = .40;
-    mat.trainWindow.emissive.set("#e8bd85"); mat.trainWindow.emissiveIntensity = .26;
   }
   // ---- optional Lane E kit swap (Issue #94): off unless a KitSwap was passed in
   const kitLayout = dressedEscalators ? { ...layout, runs: layout.runs.filter((run) => !dressedEscalators.has(run.edgeId)) } : layout;
@@ -1635,7 +1633,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           return leaf;
         });
 
-        // Train: 8 small-profile cars (generic original design; line-colour accent only).
         const cars = buildTrain(TRAIN_CARS);
         for (const c of cars) g.add(c);
         platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, leaves, phase: gi * headway / 2, far: EXT + 60 });
@@ -1658,10 +1655,42 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     shape.closePath();
     const body = track(new THREE.ExtrudeGeometry(shape, { depth: carLen, bevelEnabled: false, curveSegments: 6 }));
     body.translate(0, 0, -carLen / 2);
-    const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
-    windowBand.translate(0, 1.745, 0);
-    const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
-    stripe.translate(0, 1.18, 0);
+    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[body, mat.trainBody]];
+    if (v2) {
+      const panes: THREE.BufferGeometry[] = [];
+      const addPane = (z: number, y: number, width: number, height: number, color: THREE.Color) => {
+        for (const side of [-1, 1]) {
+          const pane = new THREE.PlaneGeometry(width, height)
+            .rotateY(side * Math.PI / 2).translate(side * (w / 2 + 0.02), y, z);
+          const rgb = color.toArray();
+          pane.setAttribute("color", new THREE.Float32BufferAttribute([...rgb, ...rgb, ...rgb, ...rgb], 3));
+          panes.push(pane);
+        }
+      };
+      const interior = new THREE.Color("#c7bda9");
+      const ceilingLight = new THREE.Color("#fff3dd");
+      const doorGlass = new THREE.Color("#d6cab6");
+      // Bare bodywork between panes forms the pillars. The upper sliver catches the ceiling light.
+      const sidePanes = [[DOOR_PITCH + 1.49, 1.32], [DOOR_PITCH / 2 - 0.91, 1.5], [DOOR_PITCH / 2 + 0.91, 1.5]] as const;
+      for (const side of [-1, 1]) {
+        for (const [z, width] of sidePanes) {
+          addPane(side * z, 1.69, width, 0.48, interior);
+          addPane(side * z, 1.9625, width, 0.065, ceilingLight);
+        }
+      }
+      for (const z of [-DOOR_PITCH, 0, DOOR_PITCH]) {
+        addPane(z - 0.295, 1.69, 0.43, 0.52, doorGlass);
+        addPane(z + 0.295, 1.69, 0.43, 0.52, doorGlass);
+      }
+      finishes.push([track(merged(panes)!), mat.trainLitWindow]);
+    } else {
+      const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
+      windowBand.translate(0, 1.745, 0);
+      finishes.push([windowBand, mat.trainWindow]);
+      const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
+      stripe.translate(0, 1.18, 0);
+      finishes.push([stripe, mat.accent]);
+    }
     const doorGeo = track(merged([-DOOR_PITCH, 0, DOOR_PITCH].map((z) => new THREE.BoxGeometry(w + 0.025, 1.8, 1.3).translate(0, 1.155, z)))!);
     const skirt = track(new THREE.BoxGeometry(w - 0.1, 0.205, carLen - 0.6));
     skirt.translate(0, -0.3525, 0);
@@ -1674,8 +1703,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // Cars retain their independent curved-track transforms; repeated finishes share draws.
     const trainFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
     const carBounds = new THREE.Sphere(new THREE.Vector3(), 8.6);
-    const meshes = [[body, mat.trainBody], [windowBand, mat.trainWindow], [stripe, mat.accent], [skirt, mat.darkSteel], [doorGeo, mat.trainDoor]].map(([geo, material]) => {
-      const mesh = new THREE.InstancedMesh(geo as THREE.BufferGeometry, material as THREE.Material, n);
+    finishes.push([skirt, mat.darkSteel], [doorGeo, mat.trainDoor]);
+    const meshes = finishes.map(([geo, material]) => {
+      const mesh = new THREE.InstancedMesh(geo, material, n);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.name = "train-cars:instanced-finish";
       mesh.visible = false;
@@ -2288,7 +2318,7 @@ function buildUndergroundLighting(
   const fixtures = [...batches].flatMap(([floorId, entries]) => {
     const lv = layout.levels.find((l) => l.floorId === floorId)!;
     const color = new THREE.Color(emitters
-      ? (lv.label === "B6" ? "#eee9db" : "#f2e7d3")
+      ? (lv.label === "B6" ? "#f6f4ee" : "#f8f0e2")
       : lv.label === "B1" || lv.label === "B5" ? "#fff0d3" : "#e7f4ff").multiplyScalar(emitters ? .99 : 1.05);
     return entries.map((entry) => ({ ...entry, color }));
   });
@@ -2296,16 +2326,12 @@ function buildUndergroundLighting(
   if (fixtures.length) {
     const strip = new THREE.BoxGeometry(0.16, 0.035, 1);
     const casing = new THREE.BoxGeometry(0.25, 0.045, 1.04).translate(0, 0.035, 0);
-    for (const [geo, color] of [[strip, new THREE.Color("#ffffff")], [casing, new THREE.Color(emitters ? "#a4a097" : "#454b48")]] as const) {
-      const normal = geo.attributes.normal!;
-      const colors = new Float32Array(normal.count * 3);
-      for (let i = 0; i < normal.count; i++) {
-        const tone = !emitters ? 1 : geo === strip ? (normal.getY(i) < 0 ? 1 : .74) : (normal.getY(i) < 0 ? .79 : 1);
-        colors.set([color.r * tone, color.g * tone, color.b * tone], i * 3);
-      }
+    for (const [geo, color] of [[strip, new THREE.Color("#ffffff")], [casing, new THREE.Color(emitters ? "#81837e" : "#454b48")]] as const) {
+      const colors = new Float32Array(geo.attributes.position!.count * 3);
+      for (let i = 0; i < colors.length; i += 3) { colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b; }
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     }
-    // One repeatable luminaire (recessed painted casing + soft diffuser), one draw. Both
+    // One repeatable luminaire (recessed painted casing + HDR diffuser), one draw. Both
     // vertex colour and instance colour survive so levels keep their warm/cool variation.
     const box = track(mergeGeometries([strip, casing], false)!);
     strip.dispose();
@@ -2402,7 +2428,7 @@ function raySeg(o: XY, d: XY, a: XY, b: XY): number | null {
 }
 
 // ---------------------------------------------------------------- signs
-function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"], v2: boolean): Pick<BuiltStation, "signs" | "identityBoards"> {
+function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"]): Pick<BuiltStation, "signs" | "identityBoards"> {
   const router = createRouter(bundle);
   const nodeById = new Map(bundle.nodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
@@ -2584,7 +2610,7 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
     mesh.userData.faceCount = page.rects.length;
     root.add(mesh);
   }
-  const identityBoards = buildIdentityBoards(bundle, layout, world, root, track, quality, v2);
+  const identityBoards = buildIdentityBoards(bundle, layout, world, root, track, quality);
   for (const [geos, color, metalness] of [[caseGeos, "#2b2d30", 0.4], [rodGeos, "#888888", 0.8]] as const) {
     const geo = merged(geos);
     if (geo) { const m = new THREE.Mesh(track(geo), track(new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness }))); if (geos === caseGeos) m.name = "sign-cases"; root.add(m); }

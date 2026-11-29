@@ -21,11 +21,11 @@ export const IDENTITY_ART = {
 } as const;
 
 /** Original GTEki typography; plain code/line name, no operator badge or copied layout. */
-export function identityTexture(quality: "low" | "high", v2 = false) {
+export function identityTexture(quality: "low" | "high") {
   const scale = quality === "high" ? 1 : 0.5;
   const [c, g] = canvas(IDENTITY_ART.width * scale, IDENTITY_ART.height * scale);
   g.scale(scale, scale);
-  g.fillStyle = v2 ? "#eae6dc" : "#f6f2e9";
+  g.fillStyle = "#f6f2e9";
   g.fillRect(0, 0, IDENTITY_ART.width, IDENTITY_ART.height);
   g.fillStyle = OEDO_MAGENTA; // GTEki-defined, not official (OD-29); line text below.
   g.fillRect(24, 48, 12, 380);
@@ -43,14 +43,6 @@ export function identityTexture(quality: "low" | "high", v2 = false) {
   g.fillRect(72, 457, 36, 36);
   g.fillStyle = "#555961";
   g.fillText("E27  都営大江戸線", 124, 493);
-  if (v2) {
-    g.strokeStyle = "#343638";
-    g.lineWidth = 10;
-    g.strokeRect(4, 4, IDENTITY_ART.width - 8, IDENTITY_ART.height - 8);
-    g.strokeStyle = "#9b978e";
-    g.lineWidth = 2;
-    g.strokeRect(10, 10, IDENTITY_ART.width - 20, IDENTITY_ART.height - 20);
-  }
   const texture = new THREE.CanvasTexture(c);
   texture.name = "GTEki Shinjuku identity (original design)";
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -80,7 +72,7 @@ function finish(c: HTMLCanvasElement, repeat: number, aniso = 8, color = true) {
 }
 
 /** Large-format porcelain tiles (grid of `n`×`n` per texture), subtle speckle + per-tile tone. */
-export function tileTextures(opts: { base: string; grout: string; n: number; seed: number; speckle?: number; v2?: boolean }) {
+export function tileTextures(opts: { base: string; grout: string; n: number; seed: number; speckle?: number }) {
   const S = 1024;
   const [c, g] = canvas(S, S);
   const [rc, rg] = canvas(S, S);
@@ -92,7 +84,7 @@ export function tileTextures(opts: { base: string; grout: string; n: number; see
   const base = new THREE.Color(opts.base);
   for (let i = 0; i < opts.n; i++)
     for (let j = 0; j < opts.n; j++) {
-      const k = opts.v2 ? 0.975 + r() * 0.05 : 0.94 + r() * 0.1;
+      const k = 0.94 + r() * 0.1;
       const col = base.clone().multiplyScalar(k);
       g.fillStyle = `#${col.getHexString()}`;
       g.fillRect(i * cell, j * cell, cell, cell);
@@ -103,11 +95,11 @@ export function tileTextures(opts: { base: string; grout: string; n: number; see
   // speckle
   const sp = opts.speckle ?? 0.05;
   // Fine mineral grain: many small, low-contrast flecks read as granite at floor scale.
-  for (let i = 0; i < S * S * (opts.v2 ? 0.040 : 0.026); i++) {
+  for (let i = 0; i < S * S * 0.026; i++) {
     const x = r() * S;
     const y = r() * S;
     const v = r();
-    const size = r() > (opts.v2 ? 0.70 : 0.94) ? 2 : 1;
+    const size = r() > 0.94 ? 2 : 1;
     g.fillStyle = v > 0.56
       ? `rgba(244,239,229,${sp * 0.8})`
       : v > 0.34
@@ -119,7 +111,7 @@ export function tileTextures(opts: { base: string; grout: string; n: number; see
   }
   // grout lines
   g.strokeStyle = opts.grout;
-  g.lineWidth = opts.v2 ? 2.2 : 1.5;
+  g.lineWidth = 1.5;
   rg.strokeStyle = "rgb(205,205,205)";
   rg.lineWidth = 1;
   bg.strokeStyle = "#383838";
@@ -138,21 +130,13 @@ export function tileTextures(opts: { base: string; grout: string; n: number; see
 }
 
 /** Yellow tactile paving: linear (guidance) bars. */
-export function tactileTexture(v2 = false) {
+export function tactileTexture() {
   const S = 256;
   const [c, g] = canvas(S, S);
   g.fillStyle = "#e8b81c";
   g.fillRect(0, 0, S, S);
   const grad = (x: number, w: number) => {
     const gr = g.createLinearGradient(x, 0, x + w, 0);
-    if (v2) {
-      gr.addColorStop(0, "#bd8d19");
-      gr.addColorStop(0.16, "#edbd37");
-      gr.addColorStop(0.29, "#f4ca49");
-      gr.addColorStop(0.78, "#edbf37");
-      gr.addColorStop(1, "#ae8019");
-      return gr;
-    }
     gr.addColorStop(0, "#b88a0a");
     gr.addColorStop(0.5, "#ffd84a");
     gr.addColorStop(1, "#b88a0a");
@@ -160,19 +144,13 @@ export function tactileTexture(v2 = false) {
   };
   for (let i = 0; i < 4; i++) {
     const x = 16 + i * 60;
-    if (v2) {
-      g.fillStyle = "rgba(97,65,15,0.28)";
-      g.beginPath();
-      g.roundRect(x - 2, 8, 39, S - 16, 19);
-      g.fill();
-    }
     g.fillStyle = grad(x, 34);
     g.beginPath();
     g.roundRect(x, 10, 34, S - 20, 17);
     g.fill();
   }
-  g.strokeStyle = v2 ? "rgba(86,59,23,0.40)" : "rgba(0,0,0,0.25)";
-  g.lineWidth = v2 ? 6 : 4;
+  g.strokeStyle = "rgba(0,0,0,0.25)";
+  g.lineWidth = 4;
   g.strokeRect(0, 0, S, S);
   return finish(c, 1);
 }
@@ -208,41 +186,11 @@ export function wallTexture(accent: string, bright = false) {
   bg.fillRect(0, 0, W, H);
   rg.fillStyle = "#bebebe";
   rg.fillRect(0, 0, W, H);
-  if (bright) {
-    // This atlas spans 2.4 m × 3.2 m. Keep the expansion joints legible after phone downsampling.
-    const rows = [0, 153, 381, H];
-    const shades = ["#e5ddce", "#e1d9ca", "#e6ded0", "#e2dacc", "#dfd7c8", "#e3dbcd"];
-    for (let row = 0; row < 3; row++) for (let col = 0; col < 2; col++) {
-      g.fillStyle = shades[row * 2 + col]!;
-      g.fillRect(col * W / 2, rows[row]!, W / 2, rows[row + 1]! - rows[row]!);
-    }
-    const noise = rng(53);
-    for (let i = 0; i < 7500; i++) {
-      g.fillStyle = noise() > .45 ? "rgba(99,84,63,.12)" : "rgba(254,249,234,.33)";
-      g.fillRect(noise() * W, noise() * H, 2, 2);
-    }
-    const band = 136;
-    g.fillStyle = "#a19a90";
-    g.fillRect(0, band - 1, W, 19);
-    g.fillStyle = accent;
-    g.fillRect(0, band, W, 16);
-    g.fillStyle = "rgba(255,237,224,.25)";
-    g.fillRect(0, band, W, 2);
-    for (const ctx of [g, bg]) {
-      ctx.fillStyle = ctx === g ? "rgba(80,72,62,.39)" : "#555555";
-      for (const x of [0, W / 2]) ctx.fillRect(x, 0, 2.5, H);
-      for (const y of rows.slice(1, -1)) ctx.fillRect(0, y, W, 2.5);
-      ctx.fillStyle = ctx === g ? "rgba(255,250,239,.49)" : "#c8c8c8";
-      for (const x of [2.5, W / 2 + 2.5]) ctx.fillRect(x, 0, 1.5, H);
-      for (const y of rows.slice(1, -1)) ctx.fillRect(0, y + 2.5, W, 1.5);
-    }
-    return { map: finish(c, 1), bumpMap: finish(bc, 1, 8, false), roughnessMap: finish(rc, 1, 8, false) };
-  }
   // lower kick zone (dark), upper panels (light)
   g.fillStyle = "#e8e3d9";
   g.fillRect(0, 0, W, H);
   const lowerTop = H * (1 - 1.05 / 3.2);
-  g.fillStyle = "#63645e";
+  g.fillStyle = bright ? "#d4d1c9" : "#63645e";
   g.fillRect(0, lowerTop, W, H - lowerTop);
   // accent stripe ~2.35 m
   const stripeY = H * (1 - 2.35 / 3.2);
@@ -284,42 +232,17 @@ export function wallTexture(accent: string, bright = false) {
   return { map: t, bumpMap: finish(bc, 1, 8, false), roughnessMap: finish(rc, 1, 8, false) };
 }
 
-export function ceilingTexture(v2 = false) {
+export function ceilingTexture() {
   const S = 512;
   const [c, g] = canvas(S, S);
   const [bc, bg] = canvas(S, S);
   const [rc, rg] = canvas(S, S);
-  g.fillStyle = v2 ? "#c6c3ba" : "#b9bab8";
+  g.fillStyle = "#b9bab8";
   g.fillRect(0, 0, S, S);
   bg.fillStyle = "#a5a5a5";
   bg.fillRect(0, 0, S, S);
   rg.fillStyle = "#c9c9c9";
   rg.fillRect(0, 0, S, S);
-  if (v2) {
-    // Offset cross joints on alternate baffle bays.
-    for (let i = 0; i < 4; i++) {
-      const x = i * S / 4;
-      g.fillStyle = i % 2 ? "#c6c3bb" : "#ccc9c0";
-      g.fillRect(x, 0, S / 4, S);
-      g.fillStyle = "#9e9b93";
-      g.fillRect(x, 0, 4, S);
-      g.fillStyle = "#d8d5cc";
-      g.fillRect(x + 4, 0, 2, S);
-      bg.fillStyle = "#606060";
-      bg.fillRect(x, 0, 4, S);
-      for (let y = i % 2 * S / 4; y < S; y += S / 2) {
-        g.fillStyle = "#a9a69e";
-        g.fillRect(x + 6, y, S / 4 - 6, 3);
-        g.fillStyle = "#d7d3ca";
-        g.fillRect(x + 6, y + 3, S / 4 - 6, 2);
-        bg.fillRect(x + 6, y, S / 4 - 6, 3);
-      }
-    }
-    const r = rng(7);
-    g.fillStyle = "rgba(106,101,91,.21)";
-    for (let i = 0; i < 6500; i++) g.fillRect(r() * S, r() * S, 1.4, 1.4);
-    return { map: finish(c, 1), bumpMap: finish(bc, 1, 8, false), roughnessMap: finish(rc, 1, 8, false) };
-  }
   g.strokeStyle = "rgba(38,38,36,0.2)";
   g.lineWidth = 2;
   for (let i = 0; i <= 4; i++) {

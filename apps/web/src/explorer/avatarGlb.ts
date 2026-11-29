@@ -33,7 +33,7 @@ export interface GlbAvatarOptions {
   /** Four-legged protagonist: gait clip policy and floor-hugging draw order (see `catClips`). */
   cat?: boolean;
   catGait?: CatGaitChoice;
-  catRim?: { value: THREE.Color };
+  catLight?: { rim: { value: THREE.Color }; fur: { value: number } };
 }
 
 export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promise<AvatarRig> {
@@ -122,16 +122,24 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           }
           clones.set(source, material);
           materials.add(material);
-          const rim = opts.catRim;
-          if (rim) {
+          const light = opts.catLight;
+          if (light) {
             material.customProgramCacheKey = () => "avatar-dither-rim";
             material.onBeforeCompile = (shader) => {
               patchAvatarDither(shader, fade);
-              shader.uniforms.catRim = rim;
-              shader.fragmentShader = `uniform vec3 catRim;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
-                float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.8);
-                float backlight = smoothstep(-.65, .78, dot(normal, vec3(-.68, .59, -.4)));
-                outgoingLight += catRim * grazing * backlight;
+              shader.uniforms.catRim = light.rim;
+              shader.uniforms.catFurValue = light.fur;
+              // Bind-pose normals keep the lighter belly and face attached during animation.
+              shader.vertexShader = `varying float catPaleFur;\n${shader.vertexShader}`.replace("#include <beginnormal_vertex>", `
+                #include <beginnormal_vertex>
+                catPaleFur = max(smoothstep(0.35, 0.85, -normal.y), smoothstep(0.45, 0.95, -normal.z));
+              `);
+              shader.fragmentShader = `uniform vec3 catRim;\nuniform float catFurValue;\nvarying float catPaleFur;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+                float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.4);
+                float backlight = smoothstep(-0.55, 0.8, dot(normal, vec3(-0.58, 0.77, -0.27)));
+                float furValue = mix(catFurValue, sqrt(catFurValue), catPaleFur);
+                vec3 slate = mix(vec3(0.85, 0.93, 1.0), vec3(1.0), catFurValue);
+                outgoingLight = outgoingLight * furValue * slate + catRim * grazing * backlight;
                 #include <opaque_fragment>
               `);
             };

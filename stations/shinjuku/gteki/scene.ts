@@ -17,6 +17,7 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
+import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
 import type { loadExitLook } from "../scene/exit-look.ts";
 import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../ikebukuro/scene/kit_shops.ts";
@@ -146,6 +147,49 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
   return (x: number, y: number, z: number) => new T.Vector3(...enuToRenderer({ x, y, z }));
 }
 
+function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
+  // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
+  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.0, -110.3], [-19.5, -110.1]];
+  const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
+  const lo = run.a.z < run.b.z ? run.a : run.b;
+  const hi = lo === run.a ? run.b : run.a;
+  const dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
+  const length = stableHypot(stableHypot(dx, dy) || 1, dz);
+  // Ride a physical tread on the adjacent flight at the same speed and phase as the machinery.
+  const belt = 0.4 * Math.ceil(length / 0.4);
+  const initial = 0.4 * Math.round((18 - 115 * speed) / 0.4);
+  return [
+    ...waiting.map(([x, z]) => ({
+      speed: 0,
+      sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+        position.set(x!, -42.87, z!);
+        direction.set(1, 0, -0.15);
+        return true;
+      },
+    })),
+    {
+      speed: 0,
+      sample(time, position, direction) {
+        const s = ((time * speed + initial) % belt + belt) % belt;
+        if (s < 1 || s > length - 1) return false;
+        const f = s / length;
+        position.set(lo.x + dx * f, lo.z + dz * f - 0.03, -lo.y - dy * f);
+        direction.set(dx * speed, 0, -dy * speed);
+        return true;
+      },
+    },
+    {
+      speed: 1.25,
+      sample(time, position, direction) {
+        const s = (time * 1.25) % 18;
+        position.set(-63.8, 0, -202 + Math.min(s, 18 - s));
+        direction.set(0, 0, s < 9 ? 1 : -1);
+        return true;
+      },
+    },
+  ];
+}
+
 /**
  * Explorer ambience and station sound (#859/#863/#926), with the acoustic zone setter. Lives out here for the
  * same reason as sceneLifecycle: the closures keep only the audio nodes and the train-audio sampler, never the
@@ -266,7 +310,7 @@ export const buildScene: BuildScene = (ctx) => {
     const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}) });
     if (!registry) return scene;
     const { attachDepatoPreview } = await import("../scene/depato.ts");
-    return registry.attachRailScene(ctx, await attachDepatoPreview(ctx, scene));
+    return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
   });
 };
 
@@ -289,7 +333,7 @@ export function planBundle(bundle: Parameters<BuildScene>[0]["bundle"]): Paramet
 export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>> } = {}): StationScene => {
   const T = ctx.THREE;
   const low = ctx.quality === "low";
-  const sceneBundle = planBundle(ctx.bundle);
+  const sceneBundle = planBundle(ctx.baseBundle ?? ctx.bundle);
   // Decorative train rhythm (#870): the QA param, else the Tokyo clock, read once per build. Headless
   // builds (no `location`) get build.ts's "midday" default, so their output stays deterministic.
   const timeBand = typeof location === "undefined" ? undefined : currentTimeBand(location.search, new Date());
@@ -567,7 +611,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], built.interior && contactShadow(.43, .48))
+      timeBand, [], built.interior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators))
     : null;
   const interior = built.interior;
   if (crowd) {
