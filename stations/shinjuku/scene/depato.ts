@@ -18,17 +18,33 @@ export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
   const fullStore = fullStores.has(row.id);
+  const odakyuOrKeio = row.id === "odakyu-shinjuku" || row.id === "keio-shinjuku";
   const [doorX, doorZ] = row.entrance.point as PlanPoint;
   const [inwardX, inwardZ] = row.entrance.inward as PlanPoint;
-  const elevations = { "1F": row.entrance.elevation, ...(roof === undefined ? {} : { RF: roof }) };
-  if (row.id === "shinjuku-marui-main") {
+  const street = row.entrance.elevation;
+  const elevations: Record<string, number> = { "1F": street, ...(roof === undefined ? {} : { RF: roof }) };
+  // Allow headroom beneath stacked escalators at the authored mezzanines.
+  const mezzanineRise = 3.2;
+  if (row.id === "odakyu-shinjuku") {
+    elevations.MB3 = street - 9 - mezzanineRise;
+    elevations.B3 = elevations.MB3 - mezzanineRise;
+    elevations.M2F = street + mezzanineRise;
+    for (let n = 2; n <= 8; n++) elevations[`${n}F`] = street + 2 * mezzanineRise + (n - 2) * 4.5;
+    elevations.RF = elevations["8F"]! + 4.5;
+  } else if (row.id === "keio-shinjuku") {
+    elevations.MB = street - mezzanineRise;
+    elevations.B1 = elevations.MB - mezzanineRise;
+    // Keep the 8F ceiling below the lowest PLATEAU roof surface at 32.96 m.
+    for (let n = 2; n <= 8; n++) elevations[`${n}F`] = street + (n - 1) * 4.1;
+    elevations.RF = street + 36;
+  } else if (row.id === "shinjuku-marui-main") {
     // Fit the public floors below the PLATEAU roof deck.
     Object.assign(elevations, Object.fromEntries(store.floors
       .filter(f => f.order >= 2 && f.level !== "RF")
       .map(f => [f.level, row.entrance.elevation + (f.order - 1) * 4.25])), { RF: 34.4 });
   }
   const layout = depatoLayout({
-    store: fullStore || roof !== undefined ? store : { ...store, floors: store.floors.filter(f => f.level === "1F" || f.level === "B1") },
+    store: fullStore || odakyuOrKeio || roof !== undefined ? store : { ...store, floors: store.floors.filter(f => f.level === "1F" || f.level === "B1") },
     footprint: row.footprint as PlanPoint[],
     poiId: row.poiId,
     sourceId: row.sourceTile,
@@ -182,7 +198,7 @@ export async function attachDepatoPreview(ctx: SceneContext, scene: StationScene
       const p = avatar ?? camera.position;
       const distances = layouts.map((l, n) => {
         const facade = fullStoreFacades[n];
-        const top = facade || isetanRoofs.has(l.input.store.id) ? l.floors.at(-1)!.level : "1F";
+        const top = facade || isetanRoofs.has(l.input.store.id) || l.input.store.id === "odakyu-shinjuku" || l.input.store.id === "keio-shinjuku" ? l.floors.at(-1)!.level : "1F";
         const inside = l.contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 && p.y <= l.height(top) + 4;
         // Some LOD2 roof/setback faces cross the illustrative upper-floor plates.
         if (facade) facade.visible = !inside || p.y < l.height("1F") + 2;
