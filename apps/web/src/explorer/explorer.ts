@@ -1339,12 +1339,15 @@ export class Explorer {
   /** Grade the displayed canvas on both tiers without changing the scene's lights or bakes. */
   private updateLevelGrade(): void {
     const canvas = this.renderer.domElement;
-    if (!this.look || !this.stationScene || this.mode === "overview") {
+    const y = this.pos.y;
+    const walkingV2 = this.look && this.stationScene && this.mode !== "overview";
+    const underground = y < -.25;
+    if (walkingV2) this.scene.fog = underground ? null : this.zoneFog;
+    if (!walkingV2 || !underground) {
       canvas.style.removeProperty("filter");
       this.gradeY = NaN;
       return;
     }
-    const y = this.pos.y;
     if (y === this.gradeY) return;
     this.gradeY = y;
     if (!this.levelGrade) {
@@ -1359,10 +1362,10 @@ export class Explorer {
       svg.append(filter);
       canvas.after(svg);
     }
-    const street = THREE.MathUtils.smoothstep(y, -2.2, -.25);
+    const indoors = 1 - THREE.MathUtils.smoothstep(y, -2.2, -.25);
     const platform = 1 - THREE.MathUtils.smoothstep(y, -42.8, -34);
-    const warm = .125 + .025 * street - .105 * platform;
-    const blue = -.205 - .035 * street + .175 * platform;
+    const warm = THREE.MathUtils.lerp(.039, .02, platform) * indoors;
+    const blue = THREE.MathUtils.lerp(-.065, -.03, platform) * indoors;
     // Weight the tint by green to keep the saturated magenta wayfinding stripe close to its authored colour.
     this.levelGrade.setAttribute("values", `1 ${warm} 0 0 0  0 ${1 - .2973 * warm - .101 * blue} 0 0 0  0 ${blue} 1 0 0  0 0 0 1 0`);
     canvas.style.filter = "url(#gteki-level-grade)";
@@ -1665,8 +1668,6 @@ export class Explorer {
       if (env?.fog) this.scene.fog = new THREE.Fog(env.fog.color, env.fog.near, env.fog.far);
       this.applyLighting(env);
       this.attachZone(station.bundle);
-      // V2's street materials own their haze. Keep the base fog object for zone bookkeeping only.
-      if (this.look) this.scene.fog = null;
       const streets = station.bundle.floors.filter((f) => f.ordinal === 0 && !f.intermediate);
       this.streetY = env?.lighting === "scene" && streets.length ? Math.max(...streets.map((f) => f.renderElevationM)) : null;
       this.streetTops = station.bundle.nodes
