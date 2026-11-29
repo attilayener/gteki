@@ -64,12 +64,12 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
       const underFixture = pool(bounds.y + y);
       const contact = 1 - THREE.MathUtils.smoothstep(Math.min(y, bounds.w - y), .02, .32);
       const wash = THREE.MathUtils.smoothstep(v, .015, .66);
-      const wallBase = .47 + .32 * wash;
+      const wallBase = .40 + .41 * wash;
       const index = (j * width + i) * 4;
       pixels[index] = byte(wallBase * (1 + .25 * left));
       pixels[index + 1] = byte(wallBase * (1 + .25 * right));
       pixels[index + 2] = byte(.66 + .28 * underFixture - .18 * contact);
-      pixels[index + 3] = byte(.72 + .26 * underFixture);
+      pixels[index + 3] = byte(.60 + .38 * underFixture);
     }
   }
   const texture = new THREE.DataTexture(pixels, width, height);
@@ -90,7 +90,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
   const cell = .10;
   const width = Math.ceil((Math.max(...points.map(({ x }) => x)) + .65 - x0) / cell);
   const height = Math.ceil((Math.max(...points.map(({ y }) => y)) + .65 - y0) / cell);
-  const pixels = new Uint8Array(width * height * 2);
+  const pixels = new Uint8Array(width * height * 4);
   const stamp = (a: XY, b: XY, reach: number, channel: number, intensity: (across: number, along: number) => number) => {
     const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
     if (length < 1e-6) return;
@@ -103,7 +103,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
       const x = x0 + (i + .5) * cell - a.x, y = y0 + (j + .5) * cell - a.y;
       const s = x * ux + y * uy, across = y * ux - x * uy;
       const along = Math.max(0, -s, s - length);
-      const index = (j * width + i) * 2 + channel;
+      const index = (j * width + i) * 4 + channel;
       pixels[index] = Math.max(pixels[index]!, Math.round(255 * intensity(across, along)));
     }
   };
@@ -113,11 +113,17 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
     stamp(shorten(a, b), shorten(b, a), 4.25, 0, (across, along) =>
       Math.exp(-across * across * .55 - along * along * 2.5) * (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
   }
+  const pointKey = ({ x, y }: XY) => `${x.toFixed(3)},${y.toFixed(3)}`;
+  const trackEnds = new Set(walls.filter(({ kind }) => kind === "trackside").flatMap(({ a, b }) => [pointKey(a), pointKey(b)]));
   for (const { a, b, kind, zMin, zMax } of walls) {
     if (kind === "trackside" || zMin > level.z + .06 || zMax < level.z + .18) continue;
     stamp(a, b, .32, 1, (across, along) => 1 - THREE.MathUtils.smoothstep(Math.hypot(across, along), .02, .32));
+    // Short track-edge returns are in front of the continuous wall stripe.
+    if (kind === "room" && trackEnds.has(pointKey(a)) && trackEnds.has(pointKey(b))) {
+      stamp(a, b, .20, 2, (across, along) => 1 - THREE.MathUtils.smoothstep(Math.hypot(across, along), .09, .20));
+    }
   }
-  const texture = new THREE.DataTexture(pixels, width, height, THREE.RGFormat);
+  const texture = new THREE.DataTexture(pixels, width, height);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return { texture, bounds: new THREE.Vector4(x0, y0, width * cell, height * cell),
@@ -344,13 +350,13 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
             float deckHeight = vInteriorPoint.y - platformHeight.x;
             if (deckHeight > -.12 && deckHeight < platformHeight.y + .16 &&
                 all(greaterThan(deck, vec2(0.))) && all(lessThan(deck, vec2(1.)))) {
-              vec2 light = texture2D(platformLightmap, deck).rg;
+              vec3 light = texture2D(platformLightmap, deck).rgb;
               vec3 finish = diffuseColor.rgb;
               ${surface === "wall" ? `
                 float aa = max(fwidth(deckHeight), .005);
                 float stripe = smoothstep(2.26-aa, 2.26+aa, deckHeight) - smoothstep(2.35-aa, 2.35+aa, deckHeight);
-                vec3 enamel = mix(vec3(.86, .77, .65), platformStripe, stripe);
-                float wash = .47 + .32 * smoothstep(.015, .66, deckHeight / platformHeight.y);
+                vec3 enamel = mix(vec3(.86, .77, .65), platformStripe, stripe * (1. - light.b));
+                float wash = .40 + .41 * smoothstep(.015, .66, deckHeight / platformHeight.y);
                 finish = enamelPanels(vInteriorJoint.x * 2., deckHeight, enamel) * wash * (1. + .25 * light.r);
               ` : ""}
               ${surface === "floor" ? "finish *= vec3(1.13, 1.08, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
