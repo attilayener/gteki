@@ -109,6 +109,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const a=new THREE.Vector3(x+side*0.95,side<0?lower.y:upper.y,from);
       const b=new THREE.Vector3(x+side*0.95,side<0?upper.y:lower.y,to);
       const parts=buildEscalator(a,b,ctx.quality);
+      if(fullIsetan && upper.rooftop && side>0){
+        // The walk support is excluded from camera casts. Stop the uphill boom on the rendered treads.
+        const treads=parts.filter(p=>p.material==="escStep"&&!p.walkableOnly);
+        const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(treads.flatMap(p=>p.position),3));
+        physical(g,cameraBlockers);
+        cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
+      }
       for(const part of parts.filter(p=>p.role)) {
         const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(part.position,3)); g.computeVertexNormals();
         physical(g,part.role==="walkable"?walkable:colliders,part.walkableOnly===true);
