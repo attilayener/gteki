@@ -2586,11 +2586,13 @@ export class Explorer {
   setArrivalBeacon(arrived: boolean): void {
     if (arrived === (this.arrivalBeaconTime !== null)) return;
     this.arrivalBeaconTime = arrived ? 0 : null;
+    const catFootprint = arrived && this.look && this.catAvatar && this.arrivalDestination === "poi:platform:oedo";
     for (const g of this.routeGroup.children) {
       if (!g.userData.routeMarker || g.userData.routeStart) continue;
       const ring = g.userData.pulse as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
       ring.geometry.dispose();
-      ring.geometry = new THREE.RingGeometry(this.look ? .34 : 0.6, arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
+      ring.geometry = new THREE.RingGeometry(catFootprint ? .25 : this.look ? .34 : 0.6,
+        catFootprint ? .30 : arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
       ring.material.opacity = arrived ? (this.look ? .26 : 0.4) : (this.look ? .5 : 0.85);
       (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = this.look ? .14 : 0.28;
       g.visible = this.routeMarkersVisible && !this.routeQuiet;
@@ -2835,7 +2837,7 @@ export class Explorer {
     const focusY = this.mode === "overview" ? null : this.pos.y;
     for (const l of labels) {
       const distance = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceTo(cam.position);
-      const arrivalDestination = this.previewNext && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
+      const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const state = l.identityHidden || arrivalDestination ? "hidden" : labelState({ occluded: l.occluded, distance, onFocusFloor: onFocusFloor(l.groundY, focusY), selected: l.selected, overview: this.mode === "overview" });
       if (state === l.state) continue;
       l.state = state;
@@ -3148,7 +3150,7 @@ export class Explorer {
     if (!g) return;
     const total = g.cum[g.cum.length - 1]!;
     seekGuideState(g, this.guideAllStops, total, s, firstStop);
-    if (this.previewNext && g.s < total && this.arrivalState !== "waiting") {
+    if ((this.previewNext || this.look) && g.s < total && this.arrivalState !== "waiting") {
       this.arrivalRearm = true;
       if (this.arrivalState === "active") this.arrivalState = "ended";
     }
@@ -3652,7 +3654,7 @@ export class Explorer {
     if (look.dx) this.guideYawRate = 0;
     this.yaw -= look.dx * 0.0042;
     const previousArrival = this.arrivalState;
-    this.arrivalState = arrivalShotState(this.arrivalState, this.previewNext, this.arrivalDestination, g.s >= total && !g.holding, input);
+    this.arrivalState = arrivalShotState(this.arrivalState, this.previewNext || Boolean(this.look), this.arrivalDestination, g.s >= total && !g.holding, input);
     if (previousArrival !== "active" && this.arrivalState === "active") {
       this.arrivalStart = { yaw: this.yaw, pitch: this.pitch, distance: this.camDistance };
       this.arrivalElapsed = 0;
@@ -3836,7 +3838,7 @@ export class Explorer {
     const shots = this.arrivalState === "active" || (this.arrivalState === "ended" && this.arrivalElapsed > 0) ? ARRIVAL_SHOTS[this.arrivalDestination ?? ""] : undefined;
     const shot = shots ? (this.camera.aspect < 1 ? shots.phone : shots.desktop) : undefined;
     if (shot) this.arrivalElapsed = THREE.MathUtils.clamp(this.arrivalElapsed + (this.arrivalState === "active" ? dt : -dt), 0, 1.2);
-    if (this.previewNext && this.arrivalState === "ended" && this.arrivalElapsed === 0 && this.arrivalRearm) {
+    if (this.arrivalState === "ended" && this.arrivalElapsed === 0 && this.arrivalRearm) {
       this.arrivalState = "waiting";
       this.arrivalRearm = false;
     }
