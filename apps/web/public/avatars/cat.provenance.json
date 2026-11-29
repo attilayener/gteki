@@ -1,19 +1,19 @@
 {
   "file": "apps/web/public/avatars/cat.glb",
   "issue": "#854",
-  "sha256": "0ef310244c9db3e80a6e71c19b9994fe5187a8c886f9b51eb4e5ecf417f53560",
-  "bytes": 511424,
+  "sha256": "4004e2bfa6e42811e7ce3c96c8d044ed83f9a07f8a29fff8d212b077bb2b2cf2",
+  "bytes": 888496,
   "license_spdx": "CC-BY-4.0",
   "attribution": "This work is based on \"3d modelling my cat: Fripouille\" (https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c) by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
   "base_mesh": "assets/library/source/cat-fripouille/ (Sketchfab download of \"3d modelling my cat: Fripouille\", CC-BY-4.0)",
   "edits": [
-    "Modified by GTEki contributors: whiskers removed, mesh decimated, recoloured solid blue-grey with vertex colours (textures removed), bones renamed, ear bones added and reweighted, animation clips authored.",
+    "Modified by GTEki contributors: whiskers removed, mesh decimated, silver-tabby fur and collar authored, bones renamed, ear bones added and reweighted, animation clips authored.",
     "Source repair: 0.01 unit fix and canonical axis map, yawed nose onto +Y, centred on the spine, scaled to 0.345 m bind height, feet on z = 0; the source joints are a posed skeleton inconsistent with the bind mesh, so joint positions were re-derived from the weighted mesh regions, and the eyes were re-placed by similarity onto the head",
-    "Eyes recoloured from SHD_eye_baseColor.png (luma < 0.15 -> pupil #141210, else iris #A39A52); coat #5B626B, nose leather #6E6468; one material, roughness 1, metallic 0"
+    "Silver-tabby coat with a cream bib and socks, amber eyes based on SHD_eye_baseColor.png, and a neck-skinned Oedo-magenta collar and brass bell. One UV atlas with base colour, tangent-space normal, and packed roughness and metallic maps."
   ],
-  "clip_authorship": "Authored by GTEki contributors in Blender from code (no motion capture, no third-party clips): idle, sit, walk, trot, run, start, stop, turn_l, turn_r at 30 fps",
-  "generator": "tools/blender/character/build_cat_fripouille.py, Blender 5.2.3 LTS (headless, -b) with the bundled glTF 2.0 exporter",
-  "triangles": 4558,
-  "texture_bytes": 0,
-  "budget": "one mesh, one primitive, one material, no images; <=5000 triangles (body 4170, eyes 388), <=1.2 MB GLB, <=40 joints (30)"
+  "clip_authorship": "Authored by GTEki contributors in Blender from code (no motion capture, no third-party clips): idle, run, run_a, run_b, sit, start, stop, trot, trot_a, trot_b, turn_l, turn_r, walk",
+  "generator": "tools/blender/character/build_cat_fripouille.py, Blender 5.3.0 (headless, -b) with the bundled glTF 2.0 exporter",
+  "triangles": 4968,
+  "texture_bytes": 100993,
+  "budget": "one mesh, one primitive, one material, 30 joints, <=5000 triangles, <=1.2 MB GLB, <=300 KB embedded texture data"
 }
