@@ -217,7 +217,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
   lamps.needsUpdate = joints.needsUpdate = true;
   const s2 = s2Lightmap(layout, emitters);
   const s3 = platformLightmap(layout, emitters);
-  const platformStripe = new THREE.Color(OEDO_MAGENTA).lerp(new THREE.Color("#eddcd2"), .22);
+  const stripeColor = new THREE.Color(OEDO_MAGENTA);
   const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
     const patch = material.onBeforeCompile;
@@ -231,6 +231,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
       s.uniforms.jointField = { value: joints };
       s.uniforms.fieldBase = { value: base };
       s.uniforms.fieldScale = { value: scale };
+      if (surface === "wall") s.uniforms.stripeColor = { value: stripeColor };
       if (pilot) {
         s.uniforms.s2Lightmap = { value: pilot.texture };
         s.uniforms.s2Axis = { value: pilot.axis };
@@ -242,7 +243,6 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         s.uniforms.platformLightmap = { value: platform.texture };
         s.uniforms.platformBounds = { value: platform.bounds };
         s.uniforms.platformHeight = { value: platform.height };
-        s.uniforms.platformStripe = { value: platformStripe };
       }
       s.vertexShader = `varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
@@ -267,8 +267,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           uniform sampler2D platformLightmap;
           uniform vec4 platformBounds;
           uniform vec2 platformHeight;
-          uniform vec3 platformStripe;
         ` : ""}
+        ${surface === "wall" ? "uniform vec3 stripeColor;" : ""}
         varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
         float jointLine(float p, float width) {
@@ -299,6 +299,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           return step(.25, wall.a) * (1. - smoothstep(.035, .19, distance));
         }
         ${s.fragmentShader}`.replace("#include <opaque_fragment>", `
+        ${surface === "wall" ? "float stripeCoverage = 0.;" : ""}
         if (vInteriorPoint.y < -.9) {
           vec3 uvw = (vec3(vInteriorPoint.x, -vInteriorPoint.z, vInteriorPoint.y) - fieldBase) * fieldScale;
           vec3 N = inverseTransformDirection(normal, viewMatrix);
@@ -355,11 +356,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
               ${surface === "wall" ? `
                 float aa = max(fwidth(deckHeight), .005);
                 float stripe = smoothstep(2.26-aa, 2.26+aa, deckHeight) - smoothstep(2.35-aa, 2.35+aa, deckHeight);
-                vec3 enamel = mix(vec3(.86, .77, .65), platformStripe, stripe * (1. - light.b));
+                stripeCoverage = stripe * (1. - light.b);
                 float wash = .375 + .435 * smoothstep(.015, .66, deckHeight / platformHeight.y);
-                finish = enamelPanels(vInteriorJoint.x * 2., deckHeight, enamel) * wash * (1. + .25 * light.r);
+                finish = enamelPanels(vInteriorJoint.x * 2., deckHeight, vec3(.86, .77, .65)) * wash * (1. + .25 * light.r);
               ` : ""}
-              ${surface === "floor" ? "finish *= vec3(1.13, 1.08, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
+              ${surface === "floor" ? "finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
             }${pilot ? " else " : ""}
@@ -377,11 +378,10 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
               ${surface === "wall" ? `
                 vec2 walls = texture2D(s2Lightmap, vec2(atlas.x, height / s2Pitch.y)).rg;
                 float light = mix(walls.x, walls.y, step(.5, atlas.y));
-                float accent = smoothstep(.11, .28, finish.r - finish.g);
-                vec3 enamel = mix(vec3(.86, .77, .65), finish, accent);
+                stripeCoverage = fade * smoothstep(.11, .28, finish.r - finish.g);
                 // The escalator rails hide the floor-side contact from the guide camera.
                 float skirtingContact = 1. - .08 * (1. - smoothstep(.225, .545, height));
-                finish = enamelPanels(metres.x / 1.2, height, enamel) * light * skirtingContact;
+                finish = enamelPanels(metres.x / 1.2, height, vec3(.86, .77, .65)) * light * skirtingContact;
               ` : `
                 vec4 light = texture2D(s2Lightmap, atlas);
                 ${surface === "ceiling" ? "finish *= vec3(1.06, 1.04, 1.00) * light.a * (1. - seam);" : ""}
@@ -394,6 +394,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           ` : ""}
         }
         #include <opaque_fragment>`);
+      if (surface === "wall") {
+        // Keep the line colour independent of the lightmap and tone mapping.
+        s.fragmentShader = s.fragmentShader.replace("#include <tonemapping_fragment>", `#include <tonemapping_fragment>
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, stripeColor, stripeCoverage);`);
+      }
     };
   }
   return { shade, dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };
