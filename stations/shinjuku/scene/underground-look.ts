@@ -356,7 +356,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
                 float aa = max(fwidth(deckHeight), .005);
                 float stripe = smoothstep(2.26-aa, 2.26+aa, deckHeight) - smoothstep(2.35-aa, 2.35+aa, deckHeight);
                 vec3 enamel = mix(vec3(.86, .77, .65), platformStripe, stripe * (1. - light.b));
-                float wash = .40 + .41 * smoothstep(.015, .66, deckHeight / platformHeight.y);
+                float wash = .375 + .435 * smoothstep(.015, .66, deckHeight / platformHeight.y);
                 finish = enamelPanels(vInteriorJoint.x * 2., deckHeight, enamel) * wash * (1. + .25 * light.r);
               ` : ""}
               ${surface === "floor" ? "finish *= vec3(1.13, 1.08, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
