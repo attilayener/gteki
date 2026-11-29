@@ -25,6 +25,7 @@ describe("layout equivalence", () => {
     // at -1.6, 636c6fc9 and 0564105d at -1.68) up to their own roofs, and (fix 1) cuts
     // that shell only where a passage crosses it. Includes the merge with main's
     // cornerFills changes (#1170/#1188). #1192 restores the B3 concourse source wall.
-    expect(digest).toBe("606239a7887ae61e32656017677eb0ca439eb4d5328834628cf299a65a0659db");
+    // #1667 fits the Exit 1 shaft enclosure to the B1 partition.
+    expect(digest).toBe("283f4c012004a4096e083451f18f82a285257a61f01502b2e364abbd28637d20");
   });
 });

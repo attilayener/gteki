@@ -1,5 +1,5 @@
 import { parseStationFiles, type StationIdentity, type StationBundle, type ValidationIssue } from "@gteki/schema";
-import type { StationSceneModule } from "@gteki/scene-api";
+import type { StationLook, StationSceneModule } from "@gteki/scene-api";
 import { stations as discovered, privateBuild } from "virtual:gteki-stations";
 import { identityNamesOf } from "./ui/identityCard.ts";
 import type { PolygonRegion } from "./explorer/privateLevels.ts";
@@ -13,13 +13,14 @@ export interface StationEntry {
   label: string;
   synthetic: boolean;
   identity?: StationIdentity;
-  load(previewNext?: boolean): Promise<LoadedStation>;
+  load(previewNext?: boolean, look?: StationLook): Promise<LoadedStation>;
   loadDirectory(): Promise<StationBundle>;
 }
 
 export interface LoadedStation {
   key: string;
   bundle: StationBundle;
+  baseBundle?: StationBundle;
   issues: ValidationIssue[];
   scene: StationSceneModule | null;
   /** Why the optional scene module could not be imported; routing data is still usable (L0 view). */
@@ -78,7 +79,7 @@ export async function listStations(): Promise<StationEntry[]> {
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
         return parsed.bundle;
       },
-      async load(previewNext = false) {
+      async load(previewNext = false, look) {
         // The scene module is optional presentation: its failure must never block valid routing data.
         let sceneImportError: string | null = null;
         const scenePromise = s.scene
@@ -92,12 +93,21 @@ export async function listStations(): Promise<StationEntry[]> {
         const parsed = parseStationFiles(manifest, graph, pois, tenants, { privateTier: privateBuild });
         if (!parsed.ok) throw new StationLoadError(s.dir, parsed.issues);
         if (sceneModule !== null && !isSceneModule(sceneModule)) sceneImportError = "scene module does not export buildScene(ctx)";
+        const activeLook = s.dir === "shinjuku" && !previewNext ? look : undefined;
         const assetUrls = new Map<string, string>();
-        await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => assetUrls.set(uri, await url())));
+        const exitBake = activeLook === "day" ? "assets/look/exit1-anime.webp" : "assets/look/exit1-dusk.webp";
+        await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
+          if (s.dir === "shinjuku" && uri.startsWith("assets/look/")) {
+            if (!activeLook) return;
+            if (uri.endsWith(".webp") && uri !== exitBake &&
+                (uri.startsWith("assets/look/exit1-") || !uri.endsWith("-dusk.webp"))) return;
+          }
+          assetUrls.set(uri, await url());
+        }));
         const privateRegions = privateBuild && s.privateRegions ? await s.privateRegions() : undefined;
         const preview = (sceneModule as (StationSceneModule & { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> }) | null)?.previewBundle;
         const bundle = previewNext && preview ? await preview(parsed.bundle) : parsed.bundle;
-        return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls };
+        return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, ...(bundle !== parsed.bundle ? { baseBundle: parsed.bundle } : {}), issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls };
       },
     });
   }
