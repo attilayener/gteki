@@ -404,8 +404,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           #ifdef TONE_MAPPING
             gl_FragColor.rgb = mix(gl_FragColor.rgb, stripeColor, stripeCoverage);
           #else
-            // OEDO_MAGENTA inverted through V2's AgX and grade at unit exposure (toneComp.ts).
-            vec3 stripeInput = vec3(.355372, -.022077, .112966) / toneMappingExposure;
+            // Palette magenta pre-compensated for V2's desktop compositor at unit exposure.
+            vec3 stripeInput = vec3(.449, -.047, .110) / toneMappingExposure;
             gl_FragColor.rgb = mix(gl_FragColor.rgb, stripeInput, stripeCoverage);
           #endif`);
       }
