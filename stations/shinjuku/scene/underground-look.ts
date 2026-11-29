@@ -268,7 +268,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           uniform vec4 platformBounds;
           uniform vec2 platformHeight;
         ` : ""}
-        ${surface === "wall" ? "uniform vec3 stripeColor;" : ""}
+        ${surface === "wall" ? `
+          uniform vec3 stripeColor;
+          #ifndef TONE_MAPPING
+            uniform float toneMappingExposure;
+          #endif
+        ` : ""}
         varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
         float jointLine(float p, float width) {
@@ -395,9 +400,14 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         }
         #include <opaque_fragment>`);
       if (surface === "wall") {
-        // Keep the line colour independent of the lightmap and tone mapping.
         s.fragmentShader = s.fragmentShader.replace("#include <tonemapping_fragment>", `#include <tonemapping_fragment>
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, stripeColor, stripeCoverage);`);
+          #ifdef TONE_MAPPING
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, stripeColor, stripeCoverage);
+          #else
+            // OEDO_MAGENTA inverted through V2's AgX and grade at unit exposure (toneComp.ts).
+            vec3 stripeInput = vec3(.355372, -.022077, .112966) / toneMappingExposure;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, stripeInput, stripeCoverage);
+          #endif`);
       }
     };
   }
