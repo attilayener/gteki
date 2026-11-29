@@ -10,16 +10,19 @@ import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
 import { stableHypot } from "./stable-hypot.ts";
 
+// PLATEAU roof parapets in renderer metres. The preview decks clear the parapet caps.
+const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
 const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
 const floorStores = readDepatoFloors(floorData);
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
+  const roof = isetanRoofs.get(row.id);
   const fullStore = fullStores.has(row.id);
   const odakyuOrKeio = row.id === "odakyu-shinjuku" || row.id === "keio-shinjuku";
   const [doorX, doorZ] = row.entrance.point as PlanPoint;
   const [inwardX, inwardZ] = row.entrance.inward as PlanPoint;
   const street = row.entrance.elevation;
-  const elevations: Record<string, number> = { "1F": street };
+  const elevations: Record<string, number> = { "1F": street, ...(roof === undefined ? {} : { RF: roof }) };
   // Allow headroom beneath stacked escalators at the authored mezzanines.
   const mezzanineRise = 3.2;
   if (row.id === "odakyu-shinjuku") {
@@ -41,7 +44,7 @@ export const layouts = rollout.stores.map(row => {
       .map(f => [f.level, row.entrance.elevation + (f.order - 1) * 4.25])), { RF: 34.4 });
   }
   const layout = depatoLayout({
-    store: fullStore || odakyuOrKeio ? store : { ...store, floors: store.floors.filter(f => f.level === "1F" || f.level === "B1") },
+    store: fullStore || odakyuOrKeio || roof !== undefined ? store : { ...store, floors: store.floors.filter(f => f.level === "1F" || f.level === "B1") },
     footprint: row.footprint as PlanPoint[],
     poiId: row.poiId,
     sourceId: row.sourceTile,
@@ -195,9 +198,8 @@ export async function attachDepatoPreview(ctx: SceneContext, scene: StationScene
       const p = avatar ?? camera.position;
       const distances = layouts.map((l, n) => {
         const facade = fullStoreFacades[n];
-        const inside = l.contains([p.x, p.z]) &&
-          p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 &&
-          p.y <= l.height(l.floors.at(-1)!.level) + 4;
+        const top = facade || isetanRoofs.has(l.input.store.id) || l.input.store.id === "odakyu-shinjuku" || l.input.store.id === "keio-shinjuku" ? l.floors.at(-1)!.level : "1F";
+        const inside = l.contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 && p.y <= l.height(top) + 4;
         // Some LOD2 roof/setback faces cross the illustrative upper-floor plates.
         if (facade) facade.visible = !inside || p.y < l.height("1F") + 2;
         return inside ? 0 : stableHypot(p.x - l.input.entrances[0]!.point[0], p.y - l.height("1F"), p.z - l.input.entrances[0]!.point[1]);
