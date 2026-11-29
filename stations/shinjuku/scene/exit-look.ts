@@ -151,6 +151,9 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
     if (m.name.endsWith("_enamel")) m.color.set("#d4d8d5");
     if (object.geometry.hasAttribute("uv1")) indoorBake(m, platformKit.lightMap, 1.55);
     if (m.name === "gteki_platform_plinth") {
+      m.color.set("#4b4947");
+      m.roughness = .78;
+      m.envMapIntensity = .16;
       object.geometry.translate(-6, 0, 0);
       platform.plinth.push(object);
     } else if (m.name.startsWith("gteki_platform_leaf_")) {

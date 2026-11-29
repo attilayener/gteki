@@ -122,11 +122,6 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         uniform vec3 fieldBase, fieldScale;
         varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
-        float jointLine(float p, float width) {
-          float aa = fwidth(p);
-          return (1. - smoothstep(width, width + max(aa, .001), abs(fract(p + .5) - .5))) *
-            (1. - smoothstep(.08, .42, aa));
-        }
         float wallCrease(vec3 uvw) {
           ivec3 size = textureSize(jointField, 0);
           vec3 at = uvw * vec3(size);
@@ -135,7 +130,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           vec2 delta = (fract(at.xy) - .5) * ${spacing} - (wall.rg * 2. - 1.) * ${edgeReach};
           float angle = (wall.b - .5) * 6.2831853;
           float distance = wall.a > .75 ? abs(dot(delta, vec2(-sin(angle), cos(angle)))) : length(delta);
-          return step(.25, wall.a) * (1. - smoothstep(.035, .19, distance));
+          return step(.25, wall.a) * (1. - smoothstep(.015, .15, distance));
         }
         ${s.fragmentShader}`.replace("#include <opaque_fragment>", `
         if (vInteriorPoint.y < -.9) {
@@ -156,34 +151,29 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           float platform = 1. - smoothstep(-40.7, -37.5, vInteriorPoint.y);
           vec3 ivory = mix(vec3(1.02, 1., .97), vec3(1., 1.02, 1.055), platform);
           vec3 base = diffuseColor.rgb;
-          float seam = 0., reveal = 1., sheen = 0.;
+          float reveal = 1., sheen = 0.;
           ${surface === "wall" ? `
             float h = vInteriorJoint.y * 3.2;
-            float panel = jointLine(vInteriorJoint.x * 2., .003);
-            seam = max(panel * .18, jointLine(h * .77 - .14, .002) * .12);
+            base *= mix(vec3(1., .99, .97), vec3(1., 1.045, 1.12), platform);
             float ff = max(.006, fwidth(h));
             float plinth = 1.-smoothstep(.14-ff,.14+ff,h);
-            float lip = 1.-smoothstep(.009,.009+ff,abs(h-.14));
-            base = mix(base, vec3(.24,.25,.25), plinth);
-            base += lip * .028;
-            reveal = mix(.88, 1., smoothstep(.015, .17, h));
+            float lip = 1.-smoothstep(.004,.004+ff,abs(h-.132));
+            base = mix(base, vec3(.085,.086,.085), plinth);
+            base += lip * .027;
+            reveal = mix(.85, 1., smoothstep(.015, .15, h));
           ` : ""}
           ${surface === "floor" || surface === "ceiling" ? `
-            vec2 tile = vInteriorJoint * 4.;
-            seam = max(jointLine(tile.x, .0025), jointLine(tile.y, .0025)) * .13;
-            reveal = 1. - .13 * wallCrease(uvw);
+            reveal = 1. - ${surface === "floor" ? ".16" : ".19"} * wallCrease(uvw);
           ` : ""}
           ${surface === "floor" ? `
-            float tileGrain = fract(dot(mod(floor(tile), vec2(17.,19.)), vec2(.237,.381)));
             float grazing = pow(1. - max(dot(V, N), 0.), 2.);
-            sheen = pool * (.012 + .017 * grazing);
-            base *= .98 + tileGrain * .04;
+            sheen = pool * (.014 + .021 * grazing) * (1.35 - roughnessFactor);
           ` : ""}
           vec3 scatter = base * ivory * (${fill[surface].toFixed(2)} + .065 * pool) + sheen * ivory;
           ${surface === "pedestrian" ? `
             scatter += vec3(1.,.94,.84) * pow(1.-max(dot(N,V),0.),2.5) * .025;
           ` : ""}
-          outgoingLight = scatter * reveal * (1.-seam) + min(outgoingLight, vec3(1.)) * .045 + totalEmissiveRadiance * .55;
+          outgoingLight = scatter * reveal + min(outgoingLight, vec3(1.)) * .045 + totalEmissiveRadiance * .55;
         }
         #include <opaque_fragment>`);
     };

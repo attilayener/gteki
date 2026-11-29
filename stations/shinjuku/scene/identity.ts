@@ -51,7 +51,7 @@ export function identityGlyphBox(kind: "ja" | "en"): LocalBox {
 
 /** Original render-only identity boards; no routing, collision or source-data changes. */
 export function buildIdentityBoards(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group,
-  track: <T extends { dispose(): void }>(value: T) => T, quality: "low" | "high"): THREE.Object3D[] {
+  track: <T extends { dispose(): void }>(value: T) => T, quality: "low" | "high", v2 = false): THREE.Object3D[] {
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
   const faces: THREE.BufferGeometry[] = [], hardware: THREE.BufferGeometry[] = [], boards: THREE.Object3D[] = [];
   const { width, height, depth } = IDENTITY_SIZE;
@@ -147,7 +147,7 @@ export function buildIdentityBoards(bundle: StationBundle, layout: Layout, world
   if (faces.length) {
     const geometry = mergeGeometries(faces)!;
     faces.forEach((g) => g.dispose());
-    const texture = track(identityTexture(quality));
+    const texture = track(identityTexture(quality, v2));
     const material = track(identityNearFade(new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })));
     material.name = "mat.identityFaces";
     const mesh = new THREE.Mesh(track(geometry), material);
