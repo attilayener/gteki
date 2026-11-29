@@ -90,14 +90,14 @@ export function daylight(color: string, map: THREE.Texture | null = null, reflec
         : "vec3(.48,.53,.59) + vec3(.65,.51,.33)*direct"};
       ${reflection ? `vec3 v = normalize(cameraPosition - surfaceWorld);
       vec3 r = reflect(-v,n);
-      vec3 reflected = mix(surfaceHorizon, ${look === "night" ? "vec3(.025,.063,.153)" : "vec3(.30,.47,.62)"}, clamp(r.y,0.,1.));
+      vec3 reflected = mix(${look === "day" && facade ? "vec3(.19,.24,.28)" : "surfaceHorizon"}, ${look === "night" ? "vec3(.025,.063,.153)" : "vec3(.30,.47,.62)"}, clamp(r.y,0.,1.));
       reflected += ${look ? "vec3(.19,.15,.10)" : "vec3(.8,.65,.4)"}*pow(max(dot(r,surfaceSun),0.),128.);${look === "night" && facade ? `
       float office = smoothstep(.075,.22,diffuseColor.r - diffuseColor.b) * smoothstep(.22,.56,diffuseColor.r);
       outgoingLight += diffuseColor.rgb * office * 1.38;` : ""}
       float glassMask = smoothstep(.005,.055,diffuseColor.b-diffuseColor.r);
       outgoingLight = mix(outgoingLight,reflected,glassMask*${reflection.toFixed(2)}*(.4+.6*pow(1.-abs(dot(v,n)),3.)));` : ""}
-      float haze = smoothstep(${look ? "260., 570." : "170., 370."}, distance(cameraPosition.xz, surfaceWorld.xz));
-      outgoingLight = mix(outgoingLight, surfaceHorizon, haze * ${look ? ".62" : ".96"});
+      float haze = smoothstep(${look && facade ? "75., 260." : look ? "260., 570." : "170., 370."}, distance(cameraPosition.xz, surfaceWorld.xz));
+      outgoingLight = mix(outgoingLight, surfaceHorizon, haze * ${look && facade ? ".22" : look ? ".62" : ".96"});
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => look ? `surface-daylight-${reflection}-${glow}-${look}-${facade}` : `surface-daylight-${reflection}-${glow}`;
