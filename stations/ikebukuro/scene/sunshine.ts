@@ -53,7 +53,7 @@ const towerOffices = "https://co.sunshinecity.co.jp/file/pdf/about/ssc_katsuyo_b
 const escalators = (...landings: string[]): NonNullable<DepatoInput["flights"]> =>
   Object.fromEntries(landings.map(level => [level, "escalator"]));
 const transferFloor = (level: string, source: string) => ({
-  level, category: "other", label: { ja: "乗継フロア", en: "Transfer landing" },
+  level, order: Number(level.slice(0, -1)), category: "other", label: { ja: "乗継フロア", en: "Transfer landing" },
   tenants: [], source, read: "2026-11-26",
 });
 
