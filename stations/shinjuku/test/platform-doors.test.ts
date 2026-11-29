@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
+import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import planJson from "../data/plan.json" with { type: "json" };
 import { buildStation, carDoorCenters, psdOpeningCenters, PLATFORM_DOOR_WIDTH, TRAIN_CARS } from "../scene/build.ts";
@@ -26,8 +27,8 @@ it("keeps the platform door collision modules identical to origin/main", () => {
   const built = withCanvasStub(() => buildStation(bundle, planJson as unknown as Plan, { quality: "low", reuseLayout: true, verifyRestrictedInput: true }));
   const round = (p: { x: number; y: number }) => [Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000];
   const walls = built.propWalls;
-  // Snapshot from origin/main (same values: the collision loop is untouched).
-  expect(walls.length).toBe(4704);
+  // The full prop list also includes the fare fences affected by the Exit 1 shaft.
+  expect(walls.length).toBe(4703);
   expect(round(walls[0]!.a)).toEqual([-2.87, 74.736]);
   expect(round(walls[0]!.b)).toEqual([-4.104, 80.197]);
   expect(round(walls.at(-1)!.a)).toEqual([-252.6, -68.9]);
@@ -84,4 +85,27 @@ it("reports train audio positions at the stops during dwell", () => {
     expect(track.pos!.z).toBeCloseTo(track.stop.z, 4);
   }
   built.dispose();
+}, 120_000);
+
+it("moves the V2 train through arrival, dwell, departure, and the empty interval", async () => {
+  const { bundle } = loadShinjukuBundle();
+  const scene = await loadScene("shinjuku", bundle, "low", false, "day");
+  try {
+    const train = scene.root.getObjectByName("train-cars:instanced-finish") as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    const positionAt = (t: number) => {
+      scene.update!(0, t);
+      expect(train.visible).toBe(true);
+      train.getMatrixAt(0, matrix);
+      return new THREE.Vector3().setFromMatrixPosition(matrix);
+    };
+    const stop = positionAt(20);
+    expect(positionAt(30)).toEqual(stop);
+    expect(positionAt(7).distanceTo(stop)).toBeGreaterThan(1);
+    expect(positionAt(47).distanceTo(stop)).toBeGreaterThan(1);
+    scene.update!(0, 55);
+    expect(train.visible).toBe(false);
+  } finally {
+    scene.dispose?.();
+  }
 }, 120_000);
