@@ -120,7 +120,7 @@ const RUN = WALKER_SPEED.runMps;
 const ZONE_RECHECK_M2 = 0.25;
 const ZONE_DAMP = 1 / 1.2;
 const ZONE_EPS = 1e-3;
-const CAT_TREAD_RIM = new THREE.Color("#abc9ed").multiplyScalar(0.10);
+const CAT_TREAD_RIM = new THREE.Color("#abc9ed").multiplyScalar(0.18);
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
 
@@ -1308,8 +1308,8 @@ export class Explorer {
       const towardTreads = THREE.MathUtils.smoothstep(x - this.pos.x, 0.8, 1.3)
         * THREE.MathUtils.smoothstep(this.pos.z - z, 0.2, 0.5);
       this.catLight.rim.value.copy(CAT_TREAD_RIM).multiplyScalar(treads * towardTreads);
-      const indoorFur = THREE.MathUtils.lerp(0.53, 0.34, 1 - THREE.MathUtils.smoothstep(this.pos.y, -40, -33));
-      this.catLight.fur.value = THREE.MathUtils.lerp(this.look === "day" ? 0.94 : 0.73, THREE.MathUtils.lerp(indoorFur, 0.125, treads * towardTreads), indoors);
+      const indoorFur = THREE.MathUtils.lerp(0.53, 0.59, 1 - THREE.MathUtils.smoothstep(this.pos.y, -40, -33));
+      this.catLight.fur.value = THREE.MathUtils.lerp(this.look === "day" ? 0.94 : 0.73, THREE.MathUtils.lerp(indoorFur, 0.08, treads * towardTreads), indoors);
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
