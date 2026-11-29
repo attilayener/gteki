@@ -1657,7 +1657,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     body.translate(0, 0, -carLen / 2);
     const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
     windowBand.translate(0, 1.745, 0);
-    const finishes = [[body, mat.trainBody], [windowBand, mat.trainWindow]];
+    const finishes: [THREE.BufferGeometry, THREE.Material][] = [[body, mat.trainBody], [windowBand, mat.trainWindow]];
     if (!v2) {
       const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
       stripe.translate(0, 1.18, 0);
@@ -1677,7 +1677,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     const carBounds = new THREE.Sphere(new THREE.Vector3(), 8.6);
     finishes.push([skirt, mat.darkSteel], [doorGeo, mat.trainDoor]);
     const meshes = finishes.map(([geo, material]) => {
-      const mesh = new THREE.InstancedMesh(geo as THREE.BufferGeometry, material as THREE.Material, n);
+      const mesh = new THREE.InstancedMesh(geo, material, n);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.name = "train-cars:instanced-finish";
       mesh.visible = false;
