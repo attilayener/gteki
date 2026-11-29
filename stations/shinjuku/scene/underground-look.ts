@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { OEDO_MAGENTA } from "./palette.ts";
 import { soffitHeight, stairShaftGroups, type Layout, type XY, type XYZ } from "./layout.ts";
 import { stableHypot } from "./stable-hypot.ts";
 
@@ -51,30 +52,76 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
     const x = bounds.x + (i + .5) / width * bounds.z;
     const strips = fixtures.map(({ x: center, y, halfLength }) => {
       const d = Math.max(0, Math.abs(x - center) - halfLength * .46);
-      return { y, strength: Math.exp(-d * d * 1.12) };
+      return { y, strength: Math.exp(-d * d * 2.5) };
     });
     const pool = (y: number) => strips.reduce((light, strip) => {
       const d = y - strip.y;
-      return Math.max(light, strip.strength * Math.exp(-d * d * .27));
+      return Math.max(light, strip.strength * Math.exp(-d * d * .18));
     }, 0);
     const left = pool(bounds.y), right = pool(bounds.y + bounds.w);
     for (let j = 0; j < height; j++) {
       const v = (j + .5) / height, y = v * bounds.w;
       const underFixture = pool(bounds.y + y);
-      const contact = Math.exp(-Math.min(y, bounds.w - y) / .15);
-      const wash = THREE.MathUtils.smoothstep(v, .12, .97);
-      const wallBase = .54 + .24 * wash - .14 * Math.exp(-v * 21);
+      const contact = 1 - THREE.MathUtils.smoothstep(Math.min(y, bounds.w - y), .02, .32);
+      const wash = THREE.MathUtils.smoothstep(v, .015, .66);
+      const wallBase = .47 + .32 * wash;
       const index = (j * width + i) * 4;
-      pixels[index] = byte(wallBase + .29 * left * (.52 + .48 * wash));
-      pixels[index + 1] = byte(wallBase + .29 * right * (.52 + .48 * wash));
-      pixels[index + 2] = byte(.71 + .23 * underFixture - .23 * contact);
-      pixels[index + 3] = byte(.86 + .12 * underFixture - .05 * contact);
+      pixels[index] = byte(wallBase * (1 + .25 * left));
+      pixels[index + 1] = byte(wallBase * (1 + .25 * right));
+      pixels[index + 2] = byte(.66 + .28 * underFixture - .18 * contact);
+      pixels[index + 3] = byte(.72 + .26 * underFixture);
     }
   }
   const texture = new THREE.DataTexture(pixels, width, height);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+// B7 has several fixture rows and freestanding partitions. Stamp each fixture and
+// wall segment into a plan lightmap at metre scale, including the centre block.
+function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
+  const level = layout.levels.find(({ label }) => label === "B6");
+  if (!level) return;
+  const walls = [...level.walls, ...layout.cornerFills.filter(({ level: label }) => label === level.label)];
+  const points = [...level.slabs.flatMap(({ rings }) => rings.flat()), ...walls.flatMap(({ a, b }) => [a, b])];
+  const x0 = Math.min(...points.map(({ x }) => x)) - .65;
+  const y0 = Math.min(...points.map(({ y }) => y)) - .65;
+  const cell = .10;
+  const width = Math.ceil((Math.max(...points.map(({ x }) => x)) + .65 - x0) / cell);
+  const height = Math.ceil((Math.max(...points.map(({ y }) => y)) + .65 - y0) / cell);
+  const pixels = new Uint8Array(width * height * 2);
+  const stamp = (a: XY, b: XY, reach: number, channel: number, intensity: (across: number, along: number) => number) => {
+    const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+    if (length < 1e-6) return;
+    const ux = dx / length, uy = dy / length;
+    const minX = Math.max(0, Math.floor((Math.min(a.x, b.x) - x0 - reach) / cell));
+    const maxX = Math.min(width, Math.ceil((Math.max(a.x, b.x) - x0 + reach) / cell));
+    const minY = Math.max(0, Math.floor((Math.min(a.y, b.y) - y0 - reach) / cell));
+    const maxY = Math.min(height, Math.ceil((Math.max(a.y, b.y) - y0 + reach) / cell));
+    for (let j = minY; j < maxY; j++) for (let i = minX; i < maxX; i++) {
+      const x = x0 + (i + .5) * cell - a.x, y = y0 + (j + .5) * cell - a.y;
+      const s = x * ux + y * uy, across = y * ux - x * uy;
+      const along = Math.max(0, -s, s - length);
+      const index = (j * width + i) * 2 + channel;
+      pixels[index] = Math.max(pixels[index]!, Math.round(255 * intensity(across, along)));
+    }
+  };
+  for (const { a, b, ground, strength } of emitters) {
+    if (strength !== 1 || Math.abs(ground.z - level.z) > .18) continue;
+    const shorten = (p: XY, q: XY) => ({ x: THREE.MathUtils.lerp(p.x, q.x, .23), y: THREE.MathUtils.lerp(p.y, q.y, .23) });
+    stamp(shorten(a, b), shorten(b, a), 4.25, 0, (across, along) =>
+      Math.exp(-across * across * .55 - along * along * 2.5) * (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
+  }
+  for (const { a, b, kind, zMin, zMax } of walls) {
+    if (kind === "trackside" || zMin > level.z + .06 || zMax < level.z + .18) continue;
+    stamp(a, b, .32, 1, (across, along) => 1 - THREE.MathUtils.smoothstep(Math.hypot(across, along), .02, .32));
+  }
+  const texture = new THREE.DataTexture(pixels, width, height, THREE.RGFormat);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return { texture, bounds: new THREE.Vector4(x0, y0, width * cell, height * cell),
+    height: new THREE.Vector2(level.z, level.ceilingZ - level.z) };
 }
 
 /**
@@ -163,12 +210,15 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
   lamps.minFilter = lamps.magFilter = THREE.LinearFilter;
   lamps.needsUpdate = joints.needsUpdate = true;
   const s2 = s2Lightmap(layout, emitters);
+  const s3 = platformLightmap(layout, emitters);
+  const platformStripe = new THREE.Color(OEDO_MAGENTA).lerp(new THREE.Color("#eddcd2"), .22);
   const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     const pilot = surface === "pedestrian" || surface === "fitting" ? undefined : s2;
-    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${key}`;
+    const platform = surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
+    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${key}`;
     material.onBeforeCompile = (s, renderer) => {
       patch.call(material, s, renderer);
       s.uniforms.trofferField = { value: lamps };
@@ -181,6 +231,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         s.uniforms.s2Origin = { value: pilot.origin };
         s.uniforms.s2Bounds = { value: pilot.bounds };
         s.uniforms.s2Pitch = { value: pilot.pitch };
+      }
+      if (platform) {
+        s.uniforms.platformLightmap = { value: platform.texture };
+        s.uniforms.platformBounds = { value: platform.bounds };
+        s.uniforms.platformHeight = { value: platform.height };
+        s.uniforms.platformStripe = { value: platformStripe };
       }
       s.vertexShader = `varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
@@ -201,6 +257,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           uniform vec3 s2Origin;
           uniform vec4 s2Bounds;
         ` : ""}
+        ${platform ? `
+          uniform sampler2D platformLightmap;
+          uniform vec4 platformBounds;
+          uniform vec2 platformHeight;
+          uniform vec3 platformStripe;
+        ` : ""}
         varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
         float jointLine(float p, float width) {
@@ -208,6 +270,18 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           return (1. - smoothstep(width, width + max(aa, .001), abs(fract(p + .5) - .5))) *
             (1. - smoothstep(.08, .42, aa));
         }
+        ${pilot || platform ? `
+          vec3 enamelPanels(float panel, float height, vec3 enamel) {
+            float joint = jointLine(panel, .006);
+            float bevel = jointLine(panel - .013, .003);
+            float variation = .986 + .028 * fract(floor(panel) * .381);
+            float aa = max(fwidth(height), .005);
+            enamel *= variation * mix(.94, 1., smoothstep(1.05-aa, 1.05+aa, height));
+            float board = 1. - smoothstep(.225-aa, .225+aa, height);
+            float shadowLine = 1. - smoothstep(.012, .012+aa, abs(height - .231));
+            return mix(enamel, vec3(.32, .30, .27), board) * (1. - .26 * joint - .23 * shadowLine + .044 * bevel);
+          }
+        ` : ""}
         float wallCrease(vec3 uvw) {
           ivec3 size = textureSize(jointField, 0);
           vec3 at = uvw * vec3(size);
@@ -265,7 +339,27 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
             scatter += vec3(1.,.94,.84) * pow(1.-max(dot(N,V),0.),2.5) * .025;
           ` : ""}
           outgoingLight = scatter * reveal * (1.-seam) + min(outgoingLight, vec3(1.)) * .045 + totalEmissiveRadiance * .55;
+          ${platform ? `
+            vec2 deck = (vec2(vInteriorPoint.x, -vInteriorPoint.z) - platformBounds.xy) / platformBounds.zw;
+            float deckHeight = vInteriorPoint.y - platformHeight.x;
+            if (deckHeight > -.12 && deckHeight < platformHeight.y + .16 &&
+                all(greaterThan(deck, vec2(0.))) && all(lessThan(deck, vec2(1.)))) {
+              vec2 light = texture2D(platformLightmap, deck).rg;
+              vec3 finish = diffuseColor.rgb;
+              ${surface === "wall" ? `
+                float aa = max(fwidth(deckHeight), .005);
+                float stripe = smoothstep(2.26-aa, 2.26+aa, deckHeight) - smoothstep(2.35-aa, 2.35+aa, deckHeight);
+                vec3 enamel = mix(vec3(.86, .77, .65), platformStripe, stripe);
+                float wash = .47 + .32 * smoothstep(.015, .66, deckHeight / platformHeight.y);
+                finish = enamelPanels(vInteriorJoint.x * 2., deckHeight, enamel) * wash * (1. + .25 * light.r);
+              ` : ""}
+              ${surface === "floor" ? "finish *= vec3(1.13, 1.08, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
+              ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
+              outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
+            }${pilot ? " else " : ""}
+          ` : ""}
           ${pilot ? `
+            {
             vec2 offset = vec2(vInteriorPoint.x, -vInteriorPoint.z) - s2Origin.xy;
             vec2 metres = vec2(dot(offset, s2Axis), dot(offset, vec2(-s2Axis.y, s2Axis.x)));
             vec2 atlas = (metres - s2Bounds.xy) / s2Bounds.zw;
@@ -277,20 +371,9 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
               ${surface === "wall" ? `
                 vec2 walls = texture2D(s2Lightmap, vec2(atlas.x, height / s2Pitch.y)).rg;
                 float light = mix(walls.x, walls.y, step(.5, atlas.y));
-                float panel = metres.x / 1.2;
-                float joint = jointLine(panel, .006);
-                float bevel = jointLine(panel - .013, .003);
-                float variation = fract(floor(panel) * .381);
-                vec3 enamel = vec3(.86, .77, .65) * (.977 + .044 * variation);
-                float lowerPanel = 1. - smoothstep(1.05, 1.065, height);
-                enamel *= mix(1., .85, lowerPanel);
                 float accent = smoothstep(.11, .28, finish.r - finish.g);
-                finish = mix(enamel, finish, accent);
-                float aa = max(fwidth(height), .005);
-                float board = 1. - smoothstep(.225 - aa, .225 + aa, height);
-                finish = mix(finish, vec3(.32, .30, .27), board);
-                float shadowLine = 1. - smoothstep(.012, .012 + aa, abs(height - .231));
-                finish *= light * (1. - .26 * joint - .23 * shadowLine + .044 * bevel);
+                vec3 enamel = mix(vec3(.86, .77, .65), finish, accent);
+                finish = enamelPanels(metres.x / 1.2, height, enamel) * light;
               ` : `
                 vec4 light = texture2D(s2Lightmap, atlas);
                 ${surface === "ceiling" ? "finish *= vec3(1.06, 1.04, 1.00) * light.a * (1. - seam);" : ""}
@@ -299,10 +382,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
               `}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
+            }
           ` : ""}
         }
         #include <opaque_fragment>`);
     };
   }
-  return { shade, dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); } };
+  return { shade, dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };
 }
