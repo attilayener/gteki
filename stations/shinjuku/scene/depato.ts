@@ -152,7 +152,7 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
   const facadeCuts = new Map<Object3D, CutRegion[]>();
   const facades = rollout.stores.map(row => scene.root.getObjectByName(`department-store:${row.buildingId}`)!);
-  const pavement = rollout.stores.map((row, i) => {
+  const pavement = rollout.stores.map((row, index) => {
     const exit = ctx.bundle.nodes.find(n => n.id === row.streetApproach.exitNode)!;
     const start = new THREE.Vector3(exit.position.x, exit.renderZ ?? exit.position.z!, -exit.position.y);
     const points = [start, ...row.streetApproach.waypoints.map(([x, y, z]) => new THREE.Vector3(x, y, z))];
@@ -176,7 +176,7 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
     const mesh = new THREE.Mesh(geometry, pavementMaterial);
     mesh.name = `depato-${row.id}-street-support`;
     mesh.userData.gteki_role = "walkable";
-    const building = facades[i]!;
+    const building = facades[index]!;
     const [x, z] = row.entrance.point, [nx, nz] = row.entrance.inward;
     const y = row.entrance.elevation;
     const across = (p: Vector3) => (p.x - x!) * -nz! + (p.z - z!) * nx!;
@@ -194,6 +194,25 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
     };
     const regions = facadeCuts.get(building) ?? [];
     regions.push(region);
+    if (isetanRoofs.has(row.id) || row.id === "odakyu-shinjuku" || row.id === "keio-shinjuku") {
+      const layout = layouts[index]!;
+      const roofIndex = layout.floors.findIndex(floor => floor.category === "rooftop");
+      const roof = layout.floors[roofIndex]!;
+      const lower = layout.floors[roofIndex - 1]!;
+      const { x: aisle, from, to, width } = layout.stair;
+      // The desktop and phone follow cameras trail either flight beyond the well ends.
+      const min = new THREE.Vector3(aisle - width / 2, layout.height(lower.level) - 1, from - 3.8);
+      const max = new THREE.Vector3(aisle + width / 2, layout.height(roof.level) + 3, to + 3.8);
+      regions.push({
+        key: roof, clip: null, accepts: normal => Math.abs(normal.y) > 0.5,
+        bounds: new THREE.Box3(min, max),
+        planes: [
+          p => p.x - min.x, p => max.x - p.x,
+          p => p.y - min.y, p => max.y - p.y,
+          p => p.z - min.z, p => max.z - p.z,
+        ],
+      });
+    }
     if (row.id === "shinjuku-marui-main") {
       regions.push({
         key: {}, clip: null, accepts: () => true,
