@@ -1519,6 +1519,7 @@ const spawnHeadings = Object.fromEntries(spawnNodeIds.flatMap((id) => (id in SPA
 // source and rights gate as assets; each derivation names the script that writes the file.
 const departmentStores = JSON.parse(readFileSync(join(HERE, "../data/department-stores.json"), "utf8")) as { stores: { poiId: string }[] };
 const departmentStoreSources = [...new Set(["plateau-13104-shinjuku-ku-2025", ...departmentStores.stores.flatMap(s => pois.find(p => p.id === s.poiId)!.evidence.sourceIds)])].sort();
+const depatoSources = [...new Set([...departmentStoreSources, "keio-shinjuku-shopsearch-2026-11"])].sort();
 const m08References: Source[] = [
   {
     id: "metro-yardmap",
@@ -1570,6 +1571,18 @@ const dataFiles: DataFile[] = [
     modified: true,
     derivation: "tools/import-department-stores.ts: pinned PLATEAU LOD2 walls/roofs and LOD1 footprints, bases flattened to street level; facts-only names from the existing department-store POIs. Render-only, no entrance or routing claims (2026-11-22 JST).",
   },
+  {
+    id: "depato-floors", path: "data/depato-floors.json",
+    sourceIds: depatoSources,
+    modified: true,
+    derivation: "data/depato-floors.json: Official store floor labels and tenant names for the preview, compiled 2026-11-25 JST.",
+  },
+  {
+    id: "depato-rollout", path: "data/depato-rollout.json",
+    sourceIds: depatoSources,
+    modified: true,
+    derivation: "data/depato-rollout.json: PLATEAU-fitted store footprints and authored preview entrances, circulation and street approaches, 2026-11-25 JST.",
+  },
   { id: "shop-bays", path: "scene/shop_bays.json", sourceIds: [SRC_NWD, SRC_MAP].sort(), modified: true, derivation: "tools/shop-bays.ts: illustrative bays derived from the scene layout, visual only." },
   { id: "shop-placements", path: "scene/shop_placements.json", sourceIds: ["gteki-kit-0-1-0"], modified: true, derivation: "scene/shop_placements.json: original illustrative shop categories, visual only." },
   { id: "shop-kit", path: "scene/shop_kit.json", sourceIds: ["gteki-kit-0-1-0"], modified: true, derivation: "scene/shop_kit.json: shopfront piece specification copied from the GTEki kit." },
@@ -1615,14 +1628,14 @@ const dataFiles: DataFile[] = [
   {
     id: "stairwell-cut-high",
     path: "scene/stairwell-cut.high.b64.txt",
-    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...departmentStoreSources])].sort(),
+    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...depatoSources])].sort(),
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#650) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources.",
   },
   {
     id: "stairwell-cut-low",
     path: "scene/stairwell-cut.low.b64.txt",
-    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...departmentStoreSources])].sort(),
+    sourceIds: [...new Set(["gteki-kit-0-1-0", SRC_NWD, SRC_MAP, S03_SOURCE_ID, ...depatoSources])].sort(),
     modified: true,
     derivation: "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#650) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources.",
   },
