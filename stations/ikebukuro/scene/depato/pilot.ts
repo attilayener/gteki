@@ -53,11 +53,11 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const streets = rolloutData.stores.map(row => ({ ...street, id: row.street.id,
     position: { x: row.street.point[0]!, y: -row.street.point[1]!, z: row.elevations["1F"] } }));
   const exit = bundle.nodes.find(n => n.id === esolaApproach.exitNode)!;
-  const approach = esolaApproach.waypoints.map(([x,y,z], i) => ({
+  const approach = esolaApproach.waypoints!.map(([x,y,z], i) => ({
     ...street, id: `depato-esola-approach-${i}`, position: { x: x!, y: -z!, z: y! },
   }));
   const route = [exit, ...approach, streets.find(n => n.id === esola.street.id)!];
-  const evidence = { sourceIds: [esolaApproach.sourceId], checkedDate: "2026-11-25",
+  const evidence = { sourceIds: [esolaApproach.sourceId!], checkedDate: "2026-11-25",
     method: "Preview street walk aligned to PLATEAU roads and the operator's above-ground approach map" };
   const edges: Edge[] = route.slice(1).map((to, i) => {
     const from = route[i]!;
@@ -70,7 +70,7 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const preview = rolloutPlans().reduce(depatoBundle, depatoBundle({
     ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach], edges: [...bundle.edges, ...edges],
   }, layout));
-  const pparcoRoute = [...landing, ...accessBay, ...sidewalk].map(([x, y, z]) => ({ x: x!, y: -z!, z: y! }));
+  const pparcoRoute = [...landing!, ...accessBay!, ...sidewalk!].map(([x, y, z]) => ({ x: x!, y: -z!, z: y! }));
   const geometryEvidence = {
     sourceIds: ["plateau-13116-bldg-53394576", "plateau-13116-tran-53394576"],
     method: "Authored surface approach from Exit 22 through the existing 1F opening and along the PLATEAU street context.",
@@ -82,7 +82,7 @@ export function previewBundle(bundle: StationBundle): StationBundle {
     checkedDate: "2026-11-25",
   };
   preview.edges.push({
-    id: `${pparcoExit}__${pparco.street.id}`, from: pparcoExit, to: pparco.street.id,
+    id: `${pparcoExit}__${pparco.street.id}`, from: pparcoExit!, to: pparco.street.id,
     direction: "both", mode: "walk", geometry: pparcoRoute,
     lengthM: pparcoRoute.slice(1).reduce((m, p, i) => {
       const a = pparcoRoute[i]!;
@@ -180,11 +180,11 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return geometry;
   };
   const sidewalkGeometry = pavement([
-    [108.17, 32.95, -110.87], ...sidewalk,
+    [108.17, 32.95, -110.87], ...sidewalk!,
     [px - nx * 6, py, pz - nz * 6],
   ]);
   const approachMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const approach = [pavement(landing), sidewalkGeometry].map(geometry => {
+  const approach = [pavement(landing!), sidewalkGeometry].map(geometry => {
     const mesh = new THREE.Mesh(geometry, approachMaterial);
     mesh.name = "depato-pparco-approach";
     mesh.visible = false;
@@ -234,7 +234,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       const forecourt = new THREE.Mesh(tobuPavement, road.material);
       forecourt.name = "ctx_road_tobu_forecourt";
       // Keep the visible strip between the forecourts. The full invisible strip still supports walking.
-      const walk = new THREE.Mesh(pavement(sidewalk.slice(1, -1)), road.material);
+      const walk = new THREE.Mesh(pavement(sidewalk!.slice(1, -1)), road.material);
       walk.name = "ctx_road_pparco_approach";
       loaded.scene.add(forecourt, walk);
     }
@@ -245,7 +245,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   scene.root.updateMatrixWorld(true);
   cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding], resources);
   // PLATEAU roads stay visual. A narrow continuous support strip follows the authored street route.
-  const route = [esolaApproach.exitNode, ...esolaApproach.waypoints.map((_, i) => `depato-esola-approach-${i}`), esola.street.id].map(id => {
+  const route = [esolaApproach.exitNode, ...esolaApproach.waypoints!.map((_, i) => `depato-esola-approach-${i}`), esola.street.id].map(id => {
     const { position } = ctx.bundle.nodes.find(n => n.id === id)!;
     return new THREE.Vector3(...ctx.enuToRenderer({ ...position, z: position.z! }));
   });
