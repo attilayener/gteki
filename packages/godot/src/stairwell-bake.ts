@@ -16,7 +16,7 @@ import { format } from "node:util";
 import * as THREE from "three";
 import { createRouter, DEFAULT_PROFILE } from "@gteki/navigation";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
-import type { StationScene } from "@gteki/scene-api";
+import type { StationLook, StationScene } from "@gteki/scene-api";
 import { buildGreybox } from "../../../apps/web/src/explorer/greybox.ts";
 import { greyboxSceneProbes } from "../../../apps/web/src/explorer/greyboxScene.ts";
 import { floorProbe } from "../../../apps/web/src/explorer/routeGaps.ts";
@@ -128,13 +128,13 @@ function compareOutcomes(live: Outcome, replay: Outcome): number {
 
 interface BakeResult { bytes: Uint8Array; report: Record<string, unknown> }
 
-async function bakeTier(station: string, bundle: StationBundle, tier: Tier): Promise<BakeResult> {
+async function bakeTier(station: string, bundle: StationBundle, tier: Tier, look?: StationLook): Promise<BakeResult> {
   const log = console.log, info = console.info;
   let scene: StationScene;
   try {
     console.log = console.info = (...values: unknown[]) => { process.stderr.write(`${format(...values)}\n`); };
     // Explorer cuts immediately after buildScene, before lazy catalog dressing starts on the first update.
-    scene = await loadScene(station, bundle, tier, false);
+    scene = await loadScene(station, bundle, tier, false, look);
   } finally { console.log = log; console.info = info; }
   try {
     // Mirrors Explorer.loadStation: targets, greybox, portal cut, then the stairwell cut.
@@ -207,9 +207,12 @@ async function main(): Promise<void> {
   for (const station of stations) {
     if (!(PUBLIC_STATIONS as readonly string[]).includes(station)) throw new Error(`${station}: not a public station`);
     const bundle = readBundle(path.join(root, "stations", station, "gteki"));
-    for (const tier of ["high", "low"] as const) {
-      const { bytes, report } = await bakeTier(station, bundle, tier);
-      const file = outDir ? path.join(outDir, station, `stairwell-cut.${tier}.b64.txt`) : path.join(root, "stations", station, "scene", `stairwell-cut.${tier}.b64.txt`);
+    // Day and night share V2 geometry. Bake each tier once for that look and once for the legacy scene.
+    const looks = station === "shinjuku" ? [undefined, "day"] as const : [undefined];
+    for (const look of looks) for (const tier of ["high", "low"] as const) {
+      const { bytes, report } = await bakeTier(station, bundle, tier, look);
+      const name = `stairwell-cut.${look ? "v2." : ""}${tier}.b64.txt`;
+      const file = outDir ? path.join(outDir, station, name) : path.join(root, "stations", station, "scene", name);
       const text = Buffer.from(bytes).toString("base64");
       fs.mkdirSync(path.dirname(file), { recursive: true });
       if (check) {

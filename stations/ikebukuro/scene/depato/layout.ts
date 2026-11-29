@@ -77,11 +77,14 @@ export function depatoLayout(input: DepatoInput) {
   }
   return { input, bounds, floors, height, aisleX, stair, counters, contains };
 }
-export type DepatoLayout = ReturnType<typeof depatoLayout>;
+export type DepatoLayout = ReturnType<typeof depatoLayout> & {
+  floorBays?: Record<string, { width: number; positions: { x: number; z: number; facing: number }[] }>;
+};
 
 /** Preview-only graph, kept out of the published station's survey data. */
 export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): StationBundle {
   const { store, entrances } = plan.input;
+  const odakyuOrKeio = store.id === "odakyu-shinjuku" || store.id === "keio-shinjuku";
   const nodes: Node[] = [], edges: Edge[] = [];
   const prefix = `depato-${store.id}`;
   const evidence = { sourceIds: [plan.input.sourceId], method: "Owner-requested generated interior preview; circulation and tenant placements are illustrative, not surveyed", checkedDate: "2026-11-22" };
@@ -91,11 +94,12 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
     nodes.push(n); return n;
   };
   const edge = (a: Node, b: Node, mode: Edge["mode"] = "walk") => {
-    const fullStore = plan.input.lift !== undefined;
+    const fullStore = plan.input.lift !== undefined || odakyuOrKeio;
     edges.push({ id: `${a.id}__${b.id}`, from: a.id, to: b.id, direction: mode === "escalator" ? "forward" : "both", mode,
       lengthM: Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y, b.position.z! - a.position.z!),
       geometry: [a.position, b.position], paid: false, crossesFareBoundary: false, wheelchair: mode !== "escalator", steps: mode === "escalator",
-      hours: null, closed: false, verification: fullStore ? "verified" : "geometry_only", geometryEvidence: evidence, accessEvidence: fullStore ? evidence : null });
+      hours: null, closed: false, verification: fullStore ? "verified" : "geometry_only", geometryEvidence: evidence, accessEvidence: fullStore ? evidence : null,
+      ...(mode === "escalator" && odakyuOrKeio ? { attributes: { authoredStairwell: true } } : {}) });
   };
   let previousLower: Node | undefined;
   let previousLift: Node | undefined;
@@ -145,7 +149,9 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
   }
   const goal = nodes.find(n => n.id === id(plan.floors[0]!.level, "aisle"))!;
   return { ...bundle,
-    floors: [...bundle.floors, ...plan.floors.map((f, index) => ({ id: id(f.level, "floor"), operatorId: "public", sourceLabels: [], ordinal: f.category === "rooftop" ? index - plan.floors.findIndex(row => row.level === "1F") : f.level.startsWith("B") ? -Number(f.level.slice(1)) : Number(f.level.replace("F", "")) - 1, intermediate: false, elevationM: null, elevationSource: "unknown" as const, renderElevationM: plan.height(f.level), displayNames: [{ lang: "ja", text: `${store.name.ja} ${f.level}` }, { lang: "en", text: `${store.name.en} ${f.level}` }] }))],
+    floors: [...bundle.floors, ...plan.floors.map((f, index) => ({ id: id(f.level, "floor"), operatorId: "public", sourceLabels: [],
+      ordinal: odakyuOrKeio ? f.order : f.category === "rooftop" ? index - plan.floors.findIndex(row => row.level === "1F") : f.level.startsWith("M") ? f.order - 1 : f.level.startsWith("B") ? -Number(f.level.slice(1)) : Number(f.level.replace("F", "")) - 1,
+      intermediate: f.level.startsWith("M"), elevationM: null, elevationSource: "unknown" as const, renderElevationM: plan.height(f.level), displayNames: [{ lang: "ja", text: `${store.name.ja} ${f.level}` }, { lang: "en", text: `${store.name.en} ${f.level}` }] }))],
     nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges],
     pois: bundle.pois.map(p => p.id !== plan.input.poiId ? p : { ...p, floorId: goal.floorId, displayPosition: goal.position, connectorNodeIds: [goal.id], aliases: [...p.aliases, { lang: "ja", text: "デパ地下" }, { lang: "en", text: `${store.name.en} food hall` }], evidence, notes: [{ lang: "ja", text: "生成された店内プレビュー。通路・売場位置は実測ではありません。" }, { lang: "en", text: "Generated interior preview; aisles and tenant positions are illustrative." }] }),
   };

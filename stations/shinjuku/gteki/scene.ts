@@ -5,6 +5,7 @@
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
 import type * as THREE from "three";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuiltStation } from "../scene/build.ts";
@@ -16,7 +17,9 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
+import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
+import type { loadExitLook } from "../scene/exit-look.ts";
 import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../ikebukuro/scene/kit_shops.ts";
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
@@ -144,6 +147,49 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
   return (x: number, y: number, z: number) => new T.Vector3(...enuToRenderer({ x, y, z }));
 }
 
+function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
+  // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
+  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.0, -110.3], [-19.5, -110.1]];
+  const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
+  const lo = run.a.z < run.b.z ? run.a : run.b;
+  const hi = lo === run.a ? run.b : run.a;
+  const dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
+  const length = stableHypot(stableHypot(dx, dy) || 1, dz);
+  // Ride a physical tread on the adjacent flight at the same speed and phase as the machinery.
+  const belt = 0.4 * Math.ceil(length / 0.4);
+  const initial = 0.4 * Math.round((18 - 115 * speed) / 0.4);
+  return [
+    ...waiting.map(([x, z]) => ({
+      speed: 0,
+      sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+        position.set(x!, -42.87, z!);
+        direction.set(1, 0, -0.15);
+        return true;
+      },
+    })),
+    {
+      speed: 0,
+      sample(time, position, direction) {
+        const s = ((time * speed + initial) % belt + belt) % belt;
+        if (s < 1 || s > length - 1) return false;
+        const f = s / length;
+        position.set(lo.x + dx * f, lo.z + dz * f - 0.03, -lo.y - dy * f);
+        direction.set(dx * speed, 0, -dy * speed);
+        return true;
+      },
+    },
+    {
+      speed: 1.25,
+      sample(time, position, direction) {
+        const s = (time * 1.25) % 18;
+        position.set(-63.8, 0, -202 + Math.min(s, 18 - s));
+        direction.set(0, 0, s < 9 ? 1 : -1);
+        return true;
+      },
+    },
+  ];
+}
+
 /**
  * Explorer ambience and station sound (#859/#863/#926), with the acoustic zone setter. Lives out here for the
  * same reason as sceneLifecycle: the closures keep only the audio nodes and the train-audio sampler, never the
@@ -226,8 +272,10 @@ export function releaseShinjukuCaches() {
 export const releaseCaches = releaseShinjukuCaches;
 
 /** Baked stairwell cut recipe for a tier (#650), as a data URL. Dynamic imports keep the bundled recipe text out of headless loads and load one tier only. */
-export const stairwellRecipeUrl = async (tier: "high" | "low"): Promise<string | null> =>
-  (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"]): Promise<string> => {
+  if (look) return (tier === "high" ? await import("../scene/stairwell-recipe-v2-high.ts") : await import("../scene/stairwell-recipe-v2-low.ts")).default;
+  return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+};
 
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {
   const [{ depatoPreviewBundle }, { mergeRailBundle }] = await Promise.all([
@@ -255,12 +303,14 @@ export const buildScene: BuildScene = (ctx) => {
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
-  return Promise.all([markedSwap, shops, layoutBake, rail]).then(async ([kit, shopKit, layoutBakeText, registry]) => {
+  const look = ctx.previewNext ? undefined : ctx.look;
+  const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
+  return Promise.all([markedSwap, shops, layoutBake, rail, exit]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook]) => {
     markScene("assemble-start");
-    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText });
+    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}) });
     if (!registry) return scene;
     const { attachDepatoPreview } = await import("../scene/depato.ts");
-    return registry.attachRailScene(ctx, await attachDepatoPreview(ctx, scene));
+    return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
   });
 };
 
@@ -280,13 +330,14 @@ export function planBundle(bundle: Parameters<BuildScene>[0]["bundle"]): Paramet
 }
 
 /** The scene build itself, with an optional, already prepared kit swap. Exported for tests. */
-export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null } = {}): StationScene => {
+export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>> } = {}): StationScene => {
   const T = ctx.THREE;
   const low = ctx.quality === "low";
-  const sceneBundle = planBundle(ctx.bundle);
+  const sceneBundle = planBundle(ctx.baseBundle ?? ctx.bundle);
   // Decorative train rhythm (#870): the QA param, else the Tokyo clock, read once per build. Headless
   // builds (no `location`) get build.ts's "midday" default, so their output stays deterministic.
   const timeBand = typeof location === "undefined" ? undefined : currentTimeBand(location.search, new Date());
+  const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
   const cameraKit: KitSwap | undefined = kit && { apply: (c) => {
@@ -302,8 +353,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}) });
-  installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}), ...(options.exitLook ? { exitLook: options.exitLook } : {}) });
+  if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
+  if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
 
   // Invisible walk proxies: the explorer raycasts these from above (non-recursive), so each is a Mesh.
@@ -546,7 +598,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       for (const m of [(o as THREE.Mesh).material].flat()) {
         if (m instanceof T.MeshStandardMaterial && !m.envMap) {
           m.envMap = tex;
-          m.envMapIntensity = 0.55;
+          m.envMapIntensity = m.userData.exitLook ? .25 : 0.55;
           m.needsUpdate = true;
         }
       }
@@ -558,9 +610,20 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
-    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes, timeBand)
+    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
+      timeBand, [], built.interior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators))
     : null;
-  if (crowd) built.root.add(crowd.group);
+  const interior = built.interior;
+  if (crowd) {
+    if (interior) {
+      const materials = new Set<THREE.MeshStandardMaterial>();
+      crowd.group.traverse((o) => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) materials.add(o.material);
+      });
+      for (const material of materials) interior.shade(material, "pedestrian");
+    }
+    built.root.add(crowd.group);
+  }
   markScene("crowd");
   if (shopKit && !shopKit.placements.length) {
     shopKit.dispose();
@@ -615,6 +678,16 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     spawnPoints,
     environment: { background: 0x0d0e10, exposure: 0.92, lighting: "scene" },
     ...(ctx.previewNext && envTarget ? { generatedMeshEnvMap: envTarget.texture } : {}),
+    ...(interior ? {
+      styleGeneratedShell(root: THREE.Object3D) {
+        const materials = new Set<THREE.MeshLambertMaterial>();
+        root.traverse((o) => {
+          if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
+            materials.add(o.material);
+        });
+        for (const material of materials) interior.shade(material, "fitting", "shell");
+      },
+    } : {}),
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
