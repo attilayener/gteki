@@ -1309,7 +1309,7 @@ export class Explorer {
         * THREE.MathUtils.smoothstep(this.pos.z - z, 0.2, 0.5);
       this.catLight.rim.value.copy(CAT_TREAD_RIM).multiplyScalar(treads * towardTreads);
       const indoorFur = THREE.MathUtils.lerp(0.53, 0.59, 1 - THREE.MathUtils.smoothstep(this.pos.y, -40, -33));
-      this.catLight.fur.value = THREE.MathUtils.lerp(this.look === "day" ? 0.94 : 0.73, THREE.MathUtils.lerp(indoorFur, 0.08, treads * towardTreads), indoors);
+      this.catLight.fur.value = THREE.MathUtils.lerp(this.look === "day" ? 0.94 : 0.73, THREE.MathUtils.lerp(indoorFur, 0.052, treads * towardTreads), indoors);
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
