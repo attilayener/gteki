@@ -162,3 +162,9 @@ Compared the rendered guide listings with the extracted names, categories and pr
 - [P’PARCO 3F](https://ikebukuro.parco.jp/floor/detail/?f=3f&ft=type2) — 8 listings, positions 1–8, from fantasy village to THE CHARA SHOP.
 - [Lumine 1F](https://www.lumine.ne.jp/ikebukuro/floorguide/?area=area01store01&floor=1f) — 8 listings, positions 1–8, from gelato pique cafe creperie to ete.
 - [Esola 8F](https://www.metropro-sc.jp/esola-ikebukuro/shop/floor.jsp?fid=8f) — 3 listings, positions 1–3, KICHIRI -relax&dine-, ガチ中華ＦＯＯＤ ＨＡＬＬ and H¹T.
+
+## Sunshine City tenant sources
+
+Fetched 2026-11-27 JST. Counts refer to published listings and named public-facing facilities. Shared entrances, elevators, toilets, vacant renovation slots and online-only stores have no tenant rows. Separate directory cards for the same brand are retained when the floor map gives them separate positions. Floor labels follow the source, including `B1階`, `1階` and `3階` in the operator guides. `屋上` and `屋上(10F)` refer to the same World Import Mart rooftop.
+
+... (+91 lines) [see remaining: rtk proxy git --no-pager show HEAD:stations/ikebukuro/data/depato-tenants/SOURCES.md | tail -n +66]
