@@ -544,10 +544,16 @@ export function buildCrowd(
   lanes: Record<string, Lane> = {},
   band?: TimeBand,
   gates: readonly string[] = [],
+  contact?: THREE_NS.Mesh<THREE_NS.PlaneGeometry, THREE_NS.MeshBasicMaterial>,
+  dressing: readonly {
+    speed: number;
+    sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
+  }[] = [],
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
-  const count = Math.max(1, Math.round(maxCount * preset.density));
-  const paths: Path[] = [];
+  const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
+  const count = ambientCount + dressing.length;
+  const paths: (Path & { id: string })[] = [];
   for (const e of edges) {
     if (e.verification !== "verified" || e.geometry.some((p) => p.z === null)) continue;
     const pts = e.geometry.map((p) => toRenderer(p.x, p.y, p.z as number));
@@ -557,7 +563,7 @@ export function buildCrowd(
       cum.push(cum[i - 1]! + b.distanceTo(a));
       hcum.push(hcum[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
     }
-    if (cum[cum.length - 1]! > 1) paths.push({ pts, cum, hcum, length: cum[cum.length - 1]!, from: e.from, to: e.to, lane: lanes[e.id] });
+    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, length: cum[cum.length - 1]!, from: e.from, to: e.to, lane: lanes[e.id] });
   }
   const byNode = new Map<string, number[]>();
   paths.forEach((p, i) => {
@@ -601,7 +607,7 @@ export function buildCrowd(
   const rand = rng(7);
   const total = paths.reduce((s, p) => s + p.length, 0);
   const agents: Agent[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < ambientCount; i++) {
     // place proportionally to path length
     let r = rand() * total, k = 0;
     while (k < paths.length - 1 && r > paths[k]!.length) r -= paths[k++]!.length;
@@ -609,6 +615,9 @@ export function buildCrowd(
     const a = agents[i]!;
     a.phase = a.bobPhase = rand() * 6.28;
     setDest(a);
+  }
+  for (const person of dressing) {
+    agents.push({ path: 0, forward: true, s: 0, speed: person.speed, offset: 0, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false });
   }
 
   const low = maxCount <= LOW_QUALITY_MAX_COUNT;
@@ -625,6 +634,7 @@ export function buildCrowd(
   // Appearance has its own random stream: the walking stream (`rand`) is consumed exactly as before, so
   // where everyone walks and when is unchanged.
   const vr = rng(0x2f6e2b1);
+  const dressingLook = rng(0x71b7);
   const pick = <T,>(a: readonly T[]) => a[Math.floor(vr() * a.length)]!;
   const looks: Look[] = [];
   const cols: Record<string, number[]> = {};
@@ -632,11 +642,13 @@ export function buildCrowd(
   const jitter = (hex: number, amt: number) => new THREE.Color(hex).multiplyScalar(1 - amt + vr() * 2 * amt).getHex();
   for (let i = 0; i < count; i++) {
     // legacy draws (carry choice, then 15 colour draws) keep the walking stream aligned with earlier builds
-    const r = rand();
-    rand(); // coat
-    if (!(rand() < 0.6)) rand(); // trousers
-    rand(); rand(); // skin, hair
-    for (let k = 0; k < 11; k++) rand(); // bag colour per part
+    const r = i < ambientCount ? rand() : dressingLook();
+    if (i < ambientCount) {
+      rand(); // coat
+      if (!(rand() < 0.6)) rand(); // trousers
+      rand(); rand(); // skin, hair
+      for (let k = 0; k < 11; k++) rand(); // bag colour per part
+    }
     const male = vr() < 0.52;
     const o = Math.min(0.999, Math.max(0, vr() - preset.suitBias));
     // 0 suit, 1 casual jacket, 2 hoodie / knit, 3 trench, 4 skirt outfit
@@ -664,7 +676,7 @@ export function buildCrowd(
     const sw = sh * (male ? 0.98 + vr() * 0.1 : 0.9 + vr() * 0.1);
     const speed = agents[i]!.speed;
     looks.push({
-      sh, sw, stride: Math.min(0.75 + 0.31 * speed, 1.3) * (male ? 1 : 0.94), stoop: vr() < 0.2 ? 0.05 + vr() * 0.08 : vr() * 0.04, headPitch: vr() < 0.14 ? 0.25 + vr() * 0.2 : vr() * 0.06,
+      sh, sw, stride: speed === 0 ? 0.30 : Math.min(0.75 + 0.31 * speed, 1.3) * (male ? 1 : 0.94), stoop: vr() < 0.2 ? 0.05 + vr() * 0.08 : vr() * 0.04, headPitch: vr() < 0.14 ? 0.25 + vr() * 0.2 : vr() * 0.06,
       glance: vr() * 6.28, glanceRate: 0.25 + vr() * 0.4, hair: hair as 0 | 1 | 2, open, tail,
       carry: r < 0.3 ? "backpack" : r < 0.55 ? "shoulderBag" : null, bagSide: vr() < 0.5 ? 1 : -1,
     });
@@ -683,7 +695,18 @@ export function buildCrowd(
   const group = new THREE.Group();
   group.name = "ikebukuro_crowd";
   // QA captures keep commuters out of both stations, regardless of elapsed frames.
-  group.visible = typeof location === "undefined" || new URLSearchParams(location.search).get("qaCrowd") !== "off";
+  const params = new URLSearchParams(globalThis.location?.search);
+  group.visible = params.get("qaCrowd") !== "off";
+  const shadows = contact && new THREE.InstancedMesh(contact.geometry, contact.material, count);
+  if (shadows) {
+    shadows.name = "commuter-contact-shadows";
+    shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    shadows.frustumCulled = false;
+    shadows.renderOrder = 1;
+    group.add(shadows);
+  }
+  const diagnostics = params.get("qaSceneQuery") === "1";
+  const edgeAt = (agent: number) => paths[agents[agent]!.path]!.id;
   const c = new THREE.Color();
   const owned: THREE_NS.BufferGeometry[] = [];
   const make = (name: string, g: THREE_NS.BufferGeometry, m: THREE_NS.Material, per: number, has: ((l: Look, i: number) => boolean) | null, colorKey: string): Part => {
@@ -709,6 +732,13 @@ export function buildCrowd(
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.userData.gteki_role = "ambient_crowd";
+    if (diagnostics) {
+      const peopleBySlot = slots && Array.from(slots.keys()).filter(i => slots[i]! >= 0);
+      mesh.userData.instanceDataId = (instance: number) => {
+        const slot = Math.floor(instance / per);
+        return edgeAt(peopleBySlot ? peopleBySlot[slot]! : slot);
+      };
+    }
     if (!low) group.add(mesh);
     return { mesh, per, slots };
   };
@@ -832,6 +862,7 @@ export function buildCrowd(
     lowMesh.name = "crowd_low";
     lowMesh.frustumCulled = false;
     lowMesh.userData.gteki_role = "ambient_crowd";
+    if (diagnostics) lowMesh.userData.instanceDataId = edgeAt;
     lowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(lowMesh);
   }
@@ -979,6 +1010,7 @@ export function buildCrowd(
     if (who >= 0) part.mesh.setMatrixAt(who * part.per + side, m);
   };
   const hide = (i: number) => {
+    shadows?.setMatrixAt(i, hidden);
     if (lowMesh) { lowMesh.setMatrixAt(i, hidden); return; }
     for (const part of parts) {
       if (part.per === 2) { put(part, i, 0, hidden); put(part, i, 1, hidden); } else put(part, i, 0, hidden);
@@ -1013,15 +1045,21 @@ export function buildCrowd(
 
   function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4) {
     const cyc = a.phase / TAU, ph = cyc - Math.floor(cyc);
-    sampleFoot(ph, L.stride, ftL);
-    sampleFoot(ph + 0.5, L.stride, ftR);
+    const standing = a.speed === 0;
+    if (standing) {
+      ftL.f = ftL.lift = ftL.pitch = 0;
+      ftR.f = ftR.lift = ftR.pitch = 0;
+    } else {
+      sampleFoot(ph, L.stride, ftL);
+      sampleFoot(ph + 0.5, L.stride, ftR);
+    }
     const F = (L.stride * BETA) / 2;
     const fl = ftL.f / F, fr = ftR.f / F; // fore-aft fraction of each foot, ~ -1 (back) .. 1 (front)
-    const stanceSide = Math.cos(TAU * (ph - BETA / 2)); // +1 over the left (+X) foot, -1 over the right
+    const stanceSide = standing ? 0 : Math.cos(TAU * (ph - BETA / 2)); // +1 over the left (+X) foot, -1 over the right
     const bob = Math.cos(2 * TAU * (ph - BETA / 2)); // pelvis rises over each stance foot
 
     // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw
-    const hipsY = 0.918 + 0.026 * bob - L.stoop * 0.12;
+    const hipsY = standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12;
     loc(mHipsL, 0.012 * stanceSide, hipsY, 0, 0.02, -0.075 * fl, 0.035 * stanceSide);
     mHips.multiplyMatrices(bodyBase, mHipsL);
     mHipsInv.copy(mHipsL).invert();
@@ -1135,7 +1173,7 @@ export function buildCrowd(
     }
   }
 
-  function update(dt: number, _elapsed: number) {
+  function update(dt: number, elapsed: number, nearCamera = cam) {
     let near = 0, moves = 0;
     let signMinX = Infinity, signMaxX = -Infinity, signMinY = Infinity, signMaxY = -Infinity;
     const sign = cameraSignFocus;
@@ -1152,7 +1190,8 @@ export function buildCrowd(
     queued = 0;
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i]!;
-      if (moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
+      const person = dressing[i - ambientCount];
+      if (!person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
         const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
         const d = Math.hypot(dx, dy, dz);
@@ -1165,7 +1204,7 @@ export function buildCrowd(
       const L = looks[i]!;
       // Walk by the distance actually walked: a queued person stands still, and a stand-holding
       // person's feet keep their phase instead of skating.
-      const step = a.speed * dt;
+      const step = person ? 0 : a.speed * dt;
       const gi = lineOf[i]!;
       let move = step;
       if (gi >= 0) {
@@ -1269,7 +1308,13 @@ export function buildCrowd(
       } else {
         off = 0;
       }
-      pos.addScaledVector(side, off);
+      if (person) {
+        if (!person.sample(elapsed, pos, dir)) {
+          hide(i);
+          continue;
+        }
+        a.phase = elapsed * person.speed * TAU / (L.stride * L.sw);
+      } else pos.addScaledVector(side, off);
       q.setFromAxisAngle(up, Math.atan2(dir.x, dir.z));
       base.compose(pos, q, bodyScale.set(L.sw, L.sh, L.sw)); // rendered pose: the feet stand on the true floor
       // Visibility and proximity decisions keep the earlier build's small vertical bob so who gets hidden
@@ -1277,6 +1322,8 @@ export function buildCrowd(
       const floorY = pos.y;
       pos.y += Math.abs(Math.cos(a.bobPhase)) * 0.025;
       const dx = pos.x - cam.x, dz = pos.z - cam.z, dy = pos.y + 1.1 - cam.y;
+      // Simulation can step several times between renders. Near hiding follows the simulation pose.
+      const nearDistanceSq = nearCamera.distanceToSquared(focusBody.set(pos.x, pos.y + 1.1, pos.z));
       if (dx * dx + dz * dz + dy * dy < 64) near++;
       // Someone who just moved stays hidden until a frame rendered after the move shows the spot out
       // of view: a turn of any speed between the move and the next frame never shows the jump.
@@ -1314,7 +1361,7 @@ export function buildCrowd(
         focusBody.set(pos.x, floorY + 0.9 * L.sh, pos.z);
         const distanceSq = focusBody.distanceToSquared(cam);
         excluded = distanceSq < 25
-          || (distanceSq < 64 && floorY < openingZone.floorY && floorY + 1.95 * L.sh > openingZone.floorY && inView(pos));
+          || (distanceSq < 64 && floorY < openingZone.floorY && inView(pos));
         if (!excluded && cameraFocus) {
           focusSegment.copy(cameraFocus).sub(cam);
           const length = focusSegment.length();
@@ -1333,8 +1380,13 @@ export function buildCrowd(
       }
       // The opening hold keeps its half-second return. A moving focus line fades over 0.2 s
       // in either direction so a single update across a commuter cannot erase their body.
+      // Staged people remain opaque and leave the view outright if they get too close or cross the cat.
+      if (person && (excluded || blocksFocus || nearDistanceSq < (nearFade.value.y + 1.2) ** 2)) {
+        hide(i);
+        continue;
+      }
       const openingFade = excluded ? 0 : Math.min(1, openingFades[i]! + dt / 0.5);
-      const focusFade = softenFocus ? clamp(focusFades[i]! + (blocksFocus ? -dt : dt) / 0.2, 0, 1) : 1;
+      const focusFade = !person && softenFocus ? clamp(focusFades[i]! + (blocksFocus ? -dt : dt) / 0.2, 0, 1) : 1;
       const fade = Math.min(openingFade, focusFade);
       if (fade !== Math.min(openingFades[i]!, focusFades[i]!)) {
         if (lowMesh) {
@@ -1350,7 +1402,7 @@ export function buildCrowd(
       openingFades[i] = openingFade;
       focusFades[i] = focusFade;
       const hideFocus = blocksFocus && (!softenFocus || focusFade === 0);
-      if (excluded || !shown || hideFocus || dx * dx + dz * dz + dy * dy < hideRadius * hideRadius) {
+      if (excluded || !shown || hideFocus || nearDistanceSq < hideRadius * hideRadius) {
         hide(i);
         continue;
       }
@@ -1358,11 +1410,18 @@ export function buildCrowd(
         lowMesh.setMatrixAt(i, base);
         lowPhase!.setX(i, a.phase);
       } else pose(i, a, L, base);
+      if (shadows) {
+        if (floorY < -.9) {
+          mT.compose(pos.setY(floorY + .012), q, vsc.set(L.sw * fade, 1, L.sw * fade));
+          shadows.setMatrixAt(i, mT);
+        } else shadows.setMatrixAt(i, hidden);
+      }
     }
     if (lowMesh) {
       lowMesh.instanceMatrix.needsUpdate = true;
       lowPhase!.needsUpdate = true;
     } else for (const part of parts) part.mesh.instanceMatrix.needsUpdate = true;
+    if (shadows) shadows.instanceMatrix.needsUpdate = true;
     nearby = near;
   }
   update(0, 0);
@@ -1399,6 +1458,10 @@ export function buildCrowd(
       parts.forEach((p) => p.mesh.dispose());
       normalTwin?.dispose();
       lowMesh?.dispose();
+      shadows?.dispose();
+      contact?.geometry.dispose();
+      contact?.material.map?.dispose();
+      contact?.material.dispose();
     },
   };
 }

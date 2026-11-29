@@ -1,4 +1,4 @@
-# Department-store tenant sources
+# Ikebukuro department-store tenant sources
 
 ## Tobu Ikebukuro (`tobu-ikebukuro`)
 
@@ -34,6 +34,7 @@ Live spot checks on 2026-11-27 JST matched the rendered totals and sampled listi
 - B2F (108) — 麻布あさひ at 4番地 and RF1 at 5番地.
 - 7F (49) — 伊東屋 at 8・9番地 and 紀伊國屋書店 at 9～11番地.
 - 13F (13) — 鼎泰豐 and 大阪道頓堀 ぼてぢゅう in スパイス. Both live guides include 鼎泰豐.
+
 ## seibu-ikebukuro
 
 Fetched 2026-11-27 JST. The [official main-building floor guide](https://www.sogo-seibu.jp/ikebukuro/floor-guide) was fetched with curl's default User-Agent, serially with at least one second between requests. The guide URL for each set of cards is in the TSV. Its embedded floor dataset reports the total for each floor. Card counts and unique listings within each floor matched those totals after pagination.
@@ -57,7 +58,6 @@ The [official brand search](https://www.sogo-seibu.jp/ikebukuro/brand) yielded 3
 I spot-checked all cards on the [live final pages for B2F, B1F and 3F](https://www.sogo-seibu.jp/ikebukuro/floor-guide?comp-mf11vudm_page=6&comp-mf120014_page=14&comp-mf121fxh_page=8) against the TSV. The live pages showed four, three and eight cards respectively, with matching names and categories.
 
 The guide's text cards show floor, names and category. They provide no tenant-level map numbers, 番地 or zones in text, so `zone_text` is blank. The TSV records facts only under the #1509 precedent. [Site terms](https://www.sogo-seibu.jp/usage).
-# Ikebukuro department-store tenant sources
 
 Fetched 2026-11-27 JST with curl. Counts were taken from the official text directories, which show individual listings without a separate total. Categories and printed map numbers are transcribed as shown. Blank fields mean the corresponding value was absent from the source.
 
@@ -162,7 +162,7 @@ Compared the rendered guide listings with the extracted names, categories and pr
 - [P’PARCO 3F](https://ikebukuro.parco.jp/floor/detail/?f=3f&ft=type2) — 8 listings, positions 1–8, from fantasy village to THE CHARA SHOP.
 - [Lumine 1F](https://www.lumine.ne.jp/ikebukuro/floorguide/?area=area01store01&floor=1f) — 8 listings, positions 1–8, from gelato pique cafe creperie to ete.
 - [Esola 8F](https://www.metropro-sc.jp/esola-ikebukuro/shop/floor.jsp?fid=8f) — 3 listings, positions 1–3, KICHIRI -relax&dine-, ガチ中華ＦＯＯＤ ＨＡＬＬ and H¹T.
-# Sunshine City tenant sources
+## Sunshine City tenant sources
 
 Fetched 2026-11-27 JST. Counts refer to published listings and named public-facing facilities. Shared entrances, elevators, toilets, vacant renovation slots and online-only stores have no tenant rows. Separate directory cards for the same brand are retained when the floor map gives them separate positions. Floor labels follow the source, including `B1階`, `1階` and `3階` in the operator guides. `屋上` and `屋上(10F)` refer to the same World Import Mart rooftop.
 

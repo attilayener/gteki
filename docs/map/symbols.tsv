@@ -380,6 +380,7 @@ headingFromYaw	function	apps/web/src/explorer/pose.ts
 FadeAwareGTAOPass	class	apps/web/src/explorer/postfx.ts
 GradeShader	const	apps/web/src/explorer/postfx.ts
 POSTFX_HIGH	const	apps/web/src/explorer/postfx.ts
+POSTFX_SHINJUKU_V2	const	apps/web/src/explorer/postfx.ts
 PostFx	class	apps/web/src/explorer/postfx.ts
 PostFxSettings	interface	apps/web/src/explorer/postfx.ts
 qaPostFxSettings	function	apps/web/src/explorer/postfx.ts
@@ -408,6 +409,7 @@ darkSampleDistances	function	apps/web/src/explorer/routeGroundQa.ts
 routeGroundCounts	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshNear	function	apps/web/src/explorer/routeGroundQa.ts
 sceneMeshProbe	function	apps/web/src/explorer/routeGroundQa.ts
+SceneQuery	class	apps/web/src/explorer/sceneQuery.ts
 CAST_HEADROOM_M	const	apps/web/src/explorer/shadows.ts
 CAST_RETUNE_M	const	apps/web/src/explorer/shadows.ts
 MeshShadowFlags	interface	apps/web/src/explorer/shadows.ts
@@ -437,6 +439,7 @@ stairwellRegions	function	apps/web/src/explorer/stairwellCut.ts
 stairwellWells	function	apps/web/src/explorer/stairwellCut.ts
 wellRails	function	apps/web/src/explorer/stairwellCut.ts
 wellsSha256	function	apps/web/src/explorer/stairwellCut.ts
+resolveStationLook	function	apps/web/src/explorer/station-look.ts
 StationCaches	class	apps/web/src/explorer/stationCaches.ts
 shouldRelease	function	apps/web/src/explorer/stationCaches.ts
 STREET	const	apps/web/src/explorer/streetBackdrop.ts
@@ -928,6 +931,7 @@ NavmeshPaths	interface	packages/scene-api/src/index.ts
 SCENE_API_VERSION	const	packages/scene-api/src/index.ts
 SceneContext	interface	packages/scene-api/src/index.ts
 SpawnPoint	interface	packages/scene-api/src/index.ts
+StationLook	type	packages/scene-api/src/index.ts
 StationScene	interface	packages/scene-api/src/index.ts
 StationSceneModule	interface	packages/scene-api/src/index.ts
 WALKER_BODY	const	packages/scene-api/src/index.ts
@@ -948,6 +952,10 @@ liftDoorClearance	function	packages/scene-api/src/liftShaft.ts
 liftRides	function	packages/scene-api/src/liftShaft.ts
 liftShafts	function	packages/scene-api/src/liftShaft.ts
 liftStopSquare	function	packages/scene-api/src/liftShaft.ts
+RailBuilder	type	packages/scene-api/src/rail-registry.ts
+RailLane	interface	packages/scene-api/src/rail-registry.ts
+discoverRailLanes	function	packages/scene-api/src/rail-registry.ts
+mountRailChunks	function	packages/scene-api/src/rail-registry.ts
 WallPropPlacement	interface	packages/scene-api/src/wallProps.ts
 buildWallProps	function	packages/scene-api/src/wallProps.ts
 wallPropDrawRanges	function	packages/scene-api/src/wallProps.ts
@@ -1266,6 +1274,9 @@ N02_RENDER_ORDER	const	stations/ikebukuro/scene/n02_overlay.ts
 createN02Material	function	stations/ikebukuro/scene/n02_overlay.ts
 dressN02Overlay	function	stations/ikebukuro/scene/n02_overlay.ts
 loadN02Overlay	function	stations/ikebukuro/scene/n02_overlay.ts
+buildRailScene	function	stations/ikebukuro/scene/rail.ts
+railBundle	function	stations/ikebukuro/scene/rail.ts
+buildJr	function	stations/ikebukuro/scene/rail/jr.ts
 assembleCollision	function	stations/ikebukuro/scene/scene.ts
 buildScene	function	stations/ikebukuro/scene/scene.ts
 generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
@@ -1434,6 +1445,7 @@ buildDepartmentStores	function	stations/shinjuku/scene/department-stores.ts
 attachDepatoPreview	function	stations/shinjuku/scene/depato.ts
 depatoPreviewBundle	function	stations/shinjuku/scene/depato.ts
 layouts	const	stations/shinjuku/scene/depato.ts
+loadExitLook	function	stations/shinjuku/scene/exit-look.ts
 ACCESS_WORDING	const	stations/shinjuku/scene/fare-fence.ts
 FareProtection	interface	stations/shinjuku/scene/fare-fence.ts
 Fence	interface	stations/shinjuku/scene/fare-fence.ts
@@ -1632,7 +1644,6 @@ installLightPreset	function	stations/shinjuku/scene/lightPreset.ts
 parseLightPreset	function	stations/shinjuku/scene/lightPreset.ts
 shaftGrade	function	stations/shinjuku/scene/lightPreset.ts
 OEDO_MAGENTA	const	stations/shinjuku/scene/palette.ts
-RailLane	interface	stations/shinjuku/scene/rail-registry.ts
 attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
 buildYamanote	function	stations/shinjuku/scene/rail/jr-yamanote.ts
@@ -1702,6 +1713,8 @@ signTexture	function	stations/shinjuku/scene/textures.ts
 tactileTexture	function	stations/shinjuku/scene/textures.ts
 tileTextures	function	stations/shinjuku/scene/textures.ts
 wallTexture	function	stations/shinjuku/scene/textures.ts
+UndergroundEmitter	interface	stations/shinjuku/scene/underground-look.ts
+undergroundLook	function	stations/shinjuku/scene/underground-look.ts
 AuditResult	interface	stations/shinjuku/test/fare-boundary-audit.ts
 BodySweep	class	stations/shinjuku/test/fare-boundary-audit.ts
 Leak	interface	stations/shinjuku/test/fare-boundary-audit.ts

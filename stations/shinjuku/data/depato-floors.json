@@ -17292,10 +17292,10 @@
         {
           "level": "B1",
           "order": -1,
-          "category": "food-hall",
+          "category": "other",
           "label": {
             "ja": "ギフト・アート・カフェ・バッグ・文具",
-            "en": "Food, sweets and shops"
+            "en": "Gifts, art, cafes, bags and stationery"
           },
           "tenants": [
             {
@@ -18482,10 +18482,10 @@
         {
           "level": "7F",
           "order": 7,
-          "category": "other",
+          "category": "restaurants",
           "label": {
             "ja": "パンケーキレストラン・レストラン・だし茶漬け・うどん・スイーツ",
-            "en": "Shops and services"
+            "en": "Restaurants and cafes"
           },
           "tenants": [
             {
@@ -18598,10 +18598,10 @@
         {
           "level": "8F",
           "order": 8,
-          "category": "other",
+          "category": "restaurants",
           "label": {
             "ja": "ラーメン・クレープ・ハワイアンダイナー・ティーカフェ",
-            "en": "Shops and services"
+            "en": "Restaurants and cafes"
           },
           "tenants": [
             {
