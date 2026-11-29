@@ -4,18 +4,26 @@ import type { Edge, Node, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
-import { depatoBundle, depatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
 import { stableHypot } from "./stable-hypot.ts";
 
-const layouts = rollout.stores.map(row => {
-  const store = floorData.stores.find(s => s.id === row.id)!;
-  const fullStore = row.id.startsWith("lumine-") || row.id === "newoman-shinjuku";
-  const elevations: Record<string, number> = { "1F": row.entrance.elevation };
-  let floors = store.floors.filter(f => f.level === "1F" || f.level === "B1");
-  if (fullStore) {
+// PLATEAU roof parapets in renderer metres. The preview decks clear the parapet caps.
+const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
+const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
+const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-est-shinjuku", "newoman-shinjuku"]);
+const floorStores = readDepatoFloors(floorData);
+export const layouts = rollout.stores.map(row => {
+  const store = floorStores.find(s => s.id === row.id)!;
+  const roof = isetanRoofs.get(row.id);
+  const fullStore = fullStores.has(row.id);
+  const [doorX, doorZ] = row.entrance.point as PlanPoint;
+  const [inwardX, inwardZ] = row.entrance.inward as PlanPoint;
+  const elevations: Record<string, number> = { "1F": row.entrance.elevation, ...(roof === undefined ? {} : { RF: roof }) };
+  let floors = fullStore || roof !== undefined ? store.floors : store.floors.filter(f => f.level === "1F" || f.level === "B1");
+  if (lumineStores.has(row.id)) {
     floors = store.floors.filter((f, i, rows) => rows.findIndex(other => other.level === f.level) === i);
     if (row.id === "newoman-shinjuku") {
       // The three station areas are directory entries on 2F, including the paid-side listing.
@@ -30,8 +38,12 @@ const layouts = rollout.stores.map(row => {
     }
     if (row.id === "lumine-1-shinjuku" || row.id === "lumine-est-shinjuku") elevations.R = elevations["1F"]! + 36;
   }
-  const [doorX, doorZ] = row.entrance.point as PlanPoint;
-  const [inwardX, inwardZ] = row.entrance.inward as PlanPoint;
+  if (row.id === "shinjuku-marui-main") {
+    // Fit the public floors below the PLATEAU roof deck.
+    Object.assign(elevations, Object.fromEntries(store.floors
+      .filter(f => f.order >= 2 && f.level !== "RF")
+      .map(f => [f.level, row.entrance.elevation + (f.order - 1) * 4.25])), { RF: 34.4 });
+  }
   const layout = depatoLayout({
     store: { ...store, floors },
     footprint: row.footprint as PlanPoint[],
@@ -39,6 +51,7 @@ const layouts = rollout.stores.map(row => {
     sourceId: row.sourceTile,
     elevations,
     circulation: row.circulation,
+    ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });
   // Clear the entry and the cross-aisle joining it to the stair bypass.
@@ -48,6 +61,13 @@ const layouts = rollout.stores.map(row => {
   const crossAisleLeft = Math.min(insideX, bypassX) - 0.9;
   const crossAisleRight = Math.max(insideX, bypassX) + 0.9;
   layout.counters = layout.counters.filter(([x, z]) => {
+    if (layout.input.lift) {
+      const [liftX, liftZ] = layout.input.lift;
+      const atDirectory = Math.abs(x - (bypassX - 2)) < 1 &&
+        [layout.stair.from - 2, layout.stair.to + 2].some(stop => Math.abs(z - stop) < 4);
+      if (Math.abs(x - bypassX) < 1.25 ||
+        atDirectory || (x > liftX - 1.8 && x < bypassX && Math.abs(z - liftZ) < 4)) return false;
+    }
     const depth = (x - doorX) * inwardX + (z - doorZ) * inwardZ;
     const across = (z - doorZ) * inwardX - (x - doorX) * inwardZ;
     const entryWidth = row.id === "shinjuku-marui-main" ? 4 : 2;
@@ -99,8 +119,7 @@ export async function attachDepatoPreview(ctx: SceneContext, scene: StationScene
   };
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
   const facadeCuts = new Map<Object3D, CutRegion[]>();
-  const storefronts = rollout.stores.map(row => scene.root.getObjectByName(`department-store:${row.buildingId}`)!);
-  const pavement = rollout.stores.map((row, index) => {
+  const pavement = rollout.stores.map(row => {
     const exit = ctx.bundle.nodes.find(n => n.id === row.streetApproach.exitNode)!;
     const start = new THREE.Vector3(exit.position.x, exit.renderZ ?? exit.position.z!, -exit.position.y);
     const points = [start, ...row.streetApproach.waypoints.map(([x, y, z]) => new THREE.Vector3(x, y, z))];
@@ -125,7 +144,7 @@ export async function attachDepatoPreview(ctx: SceneContext, scene: StationScene
     mesh.name = `depato-${row.id}-street-support`;
     mesh.userData.gteki_role = "walkable";
 
-    const building = storefronts[index]!;
+    const building = scene.root.getObjectByName(`department-store:${row.buildingId}`)!;
     const [x, z] = row.entrance.point, [nx, nz] = row.entrance.inward;
     const y = row.entrance.elevation;
     const across = (p: Vector3) => (p.x - x!) * -nz! + (p.z - z!) * nx!;
@@ -160,13 +179,14 @@ export async function attachDepatoPreview(ctx: SceneContext, scene: StationScene
     ...p.floors.flatMap(f => [f.label.ja, f.label.en, ...f.tenants.flatMap(t => [t.ja, t.en])]),
   ]).join(""));
   const interiors = layouts.map(p => buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
+  const fullStoreFacades = rollout.stores.map(row => fullStores.has(row.id) || lumineStores.has(row.id)
+    ? scene.root.getObjectByName(`department-store:${row.buildingId}`)! : null);
   scene.root.add(...pavement, ...interiors.flatMap(i => [i.root, i.connectorRoot]));
   // The NEWoMan well already has guards. A generated cross-rail closes the stacked mezzanine flights.
   scene.root.userData.modelledStairwellRailEdges = ctx.bundle.edges
     .filter(e => e.mode === "escalator" && e.id.startsWith("depato-newoman-shinjuku-"))
     .map(e => e.id);
   let avatar: { x: number; y: number; z: number } | null = null;
-  let hiddenStorefront: Object3D | undefined;
   return {
     ...scene,
     walkable: [...scene.walkable, ...pavement, ...interiors.flatMap(i => i.walkable)],
@@ -181,20 +201,20 @@ export async function attachDepatoPreview(ctx: SceneContext, scene: StationScene
       scene.update?.(dt, elapsed, camera);
       if (!camera) return;
       const p = avatar ?? camera.position;
-      const distances = layouts.map(l =>
-        l.contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 &&
-          p.y <= l.height(l.floors.at(-1)!.level) + 4 ? 0 :
-          stableHypot(p.x - l.input.entrances[0]!.point[0], p.y - l.height("1F"), p.z - l.input.entrances[0]!.point[1]));
+      const distances = layouts.map((l, n) => {
+        const facade = fullStoreFacades[n];
+        const top = facade || isetanRoofs.has(l.input.store.id) ? l.floors.at(-1)!.level : "1F";
+        const inside = l.contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 && p.y <= l.height(top) + 4;
+        // Some LOD2 roof/setback faces cross the illustrative upper-floor plates.
+        if (facade && !lumineStores.has(l.input.store.id)) facade.visible = !inside || p.y < l.height("1F") + 2;
+        return inside ? 0 : stableHypot(p.x - l.input.entrances[0]!.point[0], p.y - l.height("1F"), p.z - l.input.entrances[0]!.point[1]);
+      });
       const active = distances.indexOf(Math.min(...distances));
-      const layout = layouts[active]!;
-      // PLATEAU roof and setback faces cross some authored upper floor plates.
-      const storefront = layout.floors.length > 3 && distances[active] === 0 && p.y > layout.height("1F") + 0.5
-        ? storefronts[active] : undefined;
-      if (hiddenStorefront !== storefront) {
-        if (hiddenStorefront) hiddenStorefront.visible = true;
-        if (storefront) storefront.visible = false;
-        hiddenStorefront = storefront;
-      }
+      layouts.forEach((l, n) => {
+        if (lumineStores.has(l.input.store.id)) {
+          fullStoreFacades[n]!.visible = n !== active || distances[n] !== 0 || p.y <= l.height("1F") + 0.5;
+        }
+      });
       // Keep the detail loaded for the approach and release it after leaving the storefront.
       interiors.forEach((i, n) => { if (n !== active || distances[n]! > 24) i.update(camera, dt, elapsed, false); });
       if (distances[active]! <= 24) interiors[active]!.update(camera, dt, elapsed);

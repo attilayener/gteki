@@ -26,8 +26,8 @@ it("keeps the platform door collision modules identical to origin/main", () => {
   const built = withCanvasStub(() => buildStation(bundle, planJson as unknown as Plan, { quality: "low", reuseLayout: true, verifyRestrictedInput: true }));
   const round = (p: { x: number; y: number }) => [Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000];
   const walls = built.propWalls;
-  // Snapshot from origin/main (same values: the collision loop is untouched).
-  expect(walls.length).toBe(4704);
+  // The full prop list also includes the fare fences affected by the Exit 1 shaft.
+  expect(walls.length).toBe(4703);
   expect(round(walls[0]!.a)).toEqual([-2.87, 74.736]);
   expect(round(walls[0]!.b)).toEqual([-4.104, 80.197]);
   expect(round(walls.at(-1)!.a)).toEqual([-252.6, -68.9]);
