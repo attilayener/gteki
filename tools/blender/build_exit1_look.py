@@ -306,16 +306,22 @@ panel("Canopy roof glass", [(-half_width, -end, 3.066), (half_width, -end, 3.066
 box("Rear canopy wall", (0, -end, 1.45), (3.53, .18, 2.93), rear, .022, True)
 box("Recessed rear wall liner", (0, -end+.112, 1.48), (2.92, .06, 2.72), rear, .012, True)
 box("Formed wall skirting", (0, -end+.15, .18), (3.53, .12, .29), lip, .011)
-for x in (-1.55, 1.55):
-    box("Vertical reveal", (x, -end+.135, 1.49), (.115, .09, 2.62), frame)
-    box("Vertical LED", (x, -end+.185, 1.52), (.024, .021, 2.47), white, .003)
 for x in (-.93, .93):
     box("Enamel panel joint", (x, -end+.145, 1.51), (.010, .012, 2.60), frame, .002)
-box("Illuminated wayfinding case", (0, -end+.202, 2.35), (1.49, .125, .36), sign, .032)
+box("Illuminated wayfinding case", (0, -end+.202, 2.23), (1.89, .125, .43), sign, .032)
 box("Street fascia", (0, end, 2.89), (3.53, .092, .20), frame, .015)
 
 ceiling_lights = [area("Ceiling strip", (0, y, 2.96), (0, y, 0), 3.32, .06) for y in (-1.66, -.24, 1.18, 2.60)]
-vertical_lights = [area("Wall reveal", (x, -end+.20, 1.52), (x*.35, 0, 1.52), .055, 2.45) for x in (-1.55, 1.55)]
+wall_lights = []
+for side in (-1, 1):
+    for x0, z0, x1, z1 in ((1.58, 2.73, 1.28, 1.98), (1.15, 1.84, .68, .36)):
+        a, b = (side*x0, -end+.173, z0), (side*x1, -end+.173, z1)
+        beam("Wall light channel", a, b, (.088, .047), frame)
+        a, b = (a[0], a[1]+.026, a[2]), (b[0], b[1]+.026, b[2])
+        beam("Wall strip diffuser", a, b, (.062, .018), white, .003)
+        x, z = (a[0]+b[0])/2, (z0+z1)/2
+        wall_lights.append(area("Wall strip", (x, -end+.23, z),
+                                (x*.35, 0, z), .062, math.hypot(x1-x0, z1-z0)))
 stair_lights = []
 for side in (-1, 1):
     for t in (.17, .50, .83):
@@ -334,8 +340,10 @@ def exit_lighting(look):
     background.inputs["Color"].default_value = (.24, .38, .73, 1) if dusk else (.67, .47, .32, 1)
     background.inputs["Strength"].default_value = .34 if dusk else .67
     sun.color, sun.energy = ((.40, .59, 1), .28) if dusk else ((1, .65, .36), 1.32)
-    for light in ceiling_lights + vertical_lights:
-        light.color, light.energy = ((1, .76, .48), 40 if light in ceiling_lights else 32) if dusk else ((1, .93, .77), 27 if light in ceiling_lights else 19)
+    for light in ceiling_lights:
+        light.color, light.energy = ((1, .76, .48), 40) if dusk else ((1, .93, .77), 27)
+    for light in wall_lights:
+        light.color, light.energy = ((1, .76, .48), 16) if dusk else ((1, .93, .77), 9.5)
     for light in stair_lights:
         light.color, light.energy = ((1, .31, .44), 16) if dusk else ((.23, .71, 1), 24)
 

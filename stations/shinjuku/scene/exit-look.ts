@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
+import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
+import { stableHypot } from "./stable-hypot.ts";
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
   const [{ scene: root }, lightMap] = await Promise.all([
@@ -71,26 +73,44 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
       if (!object.geometry.hasAttribute("uv1")) continue;
       const tiled = m.name === "gteki_exit1_landing" || m.name === "gteki_exit1_tread";
       if (tiled) { m.color.set(night ? "#515965" : "#89755d"); m.roughness = .76; }
-      if (m.name === "gteki_exit1_enamel") m.color.set(night ? "#665e56" : "#78736c");
+      const enamel = m.name === "gteki_exit1_enamel";
+      if (enamel) { m.color.set(night ? "#b9bdc5" : "#d6d9db"); m.roughness = .69; }
       if (m.name === "gteki_exit1_porcelain") m.color.set(night ? "#626574" : "#597a83");
       m.lightMap = lightMap;
       m.lightMapIntensity = night ? 3.0 : 2.05;
-      m.customProgramCacheKey = () => `exit1-lightmap-${tiled}`;
+      m.customProgramCacheKey = () => `exit1-lightmap-${tiled}-${enamel}`;
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_maps>", `
           irradiance *= .20;
           #include <lights_fragment_maps>
         `);
-        shader.vertexShader = `varying vec2 exitTile; varying float exitHeight;\n${shader.vertexShader}`
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\n exitTile = uv; exitHeight = (modelMatrix * vec4(position, 1.)).y;");
-        shader.fragmentShader = `varying vec2 exitTile; varying float exitHeight;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+        shader.vertexShader = `varying vec2 exitTile; varying float exitHeight; varying vec3 exitLocal;\n${shader.vertexShader}`
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n exitTile = uv; exitHeight = (modelMatrix * vec4(position, 1.)).y; exitLocal = position;");
+        shader.fragmentShader = `
+          varying vec2 exitTile; varying float exitHeight; varying vec3 exitLocal;
+          float stripPool(vec3 p, vec3 a, vec3 b) {
+            vec3 span = (b - a) * vec3(1., .46, 1.);
+            vec3 offset = (p - a) * vec3(1., .46, 1.);
+            vec3 nearest = offset - span * clamp(dot(offset, span) / dot(span, span), 0., 1.);
+            float d2 = dot(nearest, nearest);
+            return .21 * exp(-7. * d2) + .16 * exp(-1.05 * d2);
+          }
+          ${shader.fragmentShader}
+        `.replace("#include <opaque_fragment>", `
           float stairInterior = 1. - smoothstep(-2.45, -.15, exitHeight);
           float bakedLight = dot(texture2D(lightMap, vLightMapUv).rgb, vec3(.2126,.7152,.0722));
           vec3 stairFinish = vec3(.62,.595,.55) * (.85 + min(bakedLight, 1.) * .12) ${tiled ? "* tileFinish" : ""};
           outgoingLight = mix(outgoingLight, stairFinish, stairInterior);
+          ${enamel ? "outgoingLight = max(outgoingLight, diffuseColor.rgb * .53);" : ""}
           float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
           float highlight = max(peak - .56, 0.);
           outgoingLight *= min(1., (.56 + .36 * highlight / (highlight + .36)) / max(peak, .001));
+          ${enamel ? "outgoingLight *= .40;" : ""}
+          // Local fill from each pair of wall strips, visible on the low tier without bloom.
+          vec3 stripPoint = vec3(abs(exitLocal.x), exitLocal.yz);
+          float spill = stripPool(stripPoint, vec3(1.58, 2.73, 2.775), vec3(1.28, 1.98, 2.775))
+                      + stripPool(stripPoint, vec3(1.15, 1.84, 2.775), vec3(.68, .36, 2.775));
+          outgoingLight += spill * vec3(1., .94, .85);
           #include <opaque_fragment>
         `);
         if (!tiled) return;
@@ -106,6 +126,23 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
       };
     }
   });
+
+  const stripMaterial = new THREE.MeshBasicMaterial({
+    color: night ? "#fff1df" : "#fffaf1", fog: false, toneMapped: false, side: THREE.DoubleSide,
+  });
+  stripMaterial.color.multiplyScalar(1.5);
+  resources.add(stripMaterial);
+  for (const [x0, y0, x1, y1] of [[1.58, 2.73, 1.28, 1.98], [1.15, 1.84, .68, .36]] as const) {
+    const stripGeometry = new THREE.PlaneGeometry(.064, stableHypot(x1 - x0, y1 - y0));
+    resources.add(stripGeometry);
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(stripGeometry, stripMaterial);
+      strip.name = "exit1-wall-strip";
+      strip.position.set(side * (x0 + x1) / 2, (y0 + y1) / 2, 2.775);
+      strip.rotation.z = Math.atan2(side * (x0 - x1), y1 - y0);
+      root.add(strip);
+    }
+  }
 
   shaft.root.name = "escalator-baked-look";
   shaft.root.traverse((object) => {
@@ -165,22 +202,26 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   canvas.width = 768;
   canvas.height = 160;
   const ink = canvas.getContext("2d")!;
+  ink.fillStyle = OEDO_MAGENTA;
+  ink.fillRect(24, 27, 106, 106);
   ink.fillStyle = "#f8ecce";
-  ink.font = '600 89px "GTEki Sign JP", sans-serif';
-  ink.fillText("1", 75, 117);
-  ink.font = '600 51px "GTEki Sign JP", sans-serif';
-  ink.fillText("出口 / Exit 1", 172, 102);
-  ink.fillStyle = night ? "#c57991" : "#81c7d5";
-  ink.fillRect(175, 118, 388, 5);
+  ink.font = '600 46px "GTEki Sign JP", sans-serif';
+  ink.fillText("E27", 31, 97);
+  ink.font = '600 49px "GTEki Sign JP", sans-serif';
+  ink.fillText("大江戸線 新宿駅", 152, 73);
+  ink.fillText("1 出口", 563, 73);
+  ink.font = '600 35px "GTEki Sign JP", sans-serif';
+  ink.fillText("Oedo Line Shinjuku", 152, 120);
+  ink.fillText("Exit 1", 563, 120);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: .25, fog: false });
-  const geometry = new THREE.PlaneGeometry(1.43, .298);
+  const geometry = new THREE.PlaneGeometry(1.81, .377);
   resources.add(map).add(material).add(geometry);
   const sign = new THREE.Mesh(geometry, material);
   sign.name = "exit1-illuminated-lettering";
-  sign.position.set(0, 2.35, 2.793);
+  sign.position.set(0, 2.23, 2.793);
   sign.rotation.y = Math.PI;
   root.add(sign);
   return {

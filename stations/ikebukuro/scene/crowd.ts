@@ -1361,7 +1361,7 @@ export function buildCrowd(
         focusBody.set(pos.x, floorY + 0.9 * L.sh, pos.z);
         const distanceSq = focusBody.distanceToSquared(cam);
         excluded = distanceSq < 25
-          || (distanceSq < 64 && floorY < openingZone.floorY && floorY + 1.95 * L.sh > openingZone.floorY && inView(pos));
+          || (distanceSq < 64 && floorY < openingZone.floorY && inView(pos));
         if (!excluded && cameraFocus) {
           focusSegment.copy(cameraFocus).sub(cam);
           const length = focusSegment.length();
