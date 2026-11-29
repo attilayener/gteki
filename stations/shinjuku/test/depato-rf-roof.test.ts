@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
+import { ok } from "node:assert";
 import { createHash } from "node:crypto";
 import { enuToRenderer } from "@gteki/geo";
 import { WALKER_BODY, type SceneContext, type StationScene } from "@gteki/scene-api";
@@ -50,7 +51,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["isetan-shinjuku-main", "isetan-shinjuku-mens", "keio-shinjuku"])("%s RF avatar and camera clear the old roof", id => {
+it.each(["isetan-shinjuku-main", "isetan-shinjuku-mens", "keio-shinjuku", "odakyu-shinjuku"])("%s RF avatar and camera clear the old roof", id => {
   const { buildingId } = rollout.stores.find(row => row.id === id)!;
   const facade = scene.root.getObjectByName(`department-store:${buildingId}:facade`)!;
   const roofFloor = `depato-${id}-RF-floor`;
@@ -68,6 +69,7 @@ it.each(["isetan-shinjuku-main", "isetan-shinjuku-mens", "keio-shinjuku"])("%s R
     return ray.intersectObject(facade, false).length > 0;
   };
   for (const { geometry } of flights) {
+    ok(geometry, `${id} RF escalator must have geometry`);
     const [start, end] = geometry.map(p => new THREE.Vector3(p.x, p.z!, -p.y));
     const axis = end!.clone().sub(start!).normalize();
     const yaw = Math.atan2(-axis.x, -axis.z);
