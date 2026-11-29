@@ -1,10 +1,10 @@
-import type { BuildScene, SceneContext, StationScene } from "@gteki/scene-api";
+import type { BuildScene, SceneContext } from "@gteki/scene-api";
 import type { Edge, StationBundle } from "@gteki/schema";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
-import { depatoBundle, depatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
 
@@ -12,9 +12,10 @@ import { removeLandmarkContext } from "../landmarks.ts";
 // station building, clipped at z=70/180 and x=0 (authored internal partitions).
 // Source vertices are unchanged; this is a footprint, not a copied store floor plan.
 const footprint = footprintData.footprint as PlanPoint[];
-const store = floorData.stores.find(s => s.id === "seibu-ikebukuro")!;
+const floorStores = readDepatoFloors(floorData);
+const store = floorStores.find(s => s.id === "seibu-ikebukuro")!;
 const plan = () => depatoLayout({
-  store: { ...store, floors: store.floors.filter((f,i,all) => ["B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
+  store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
@@ -24,7 +25,7 @@ const plan = () => depatoLayout({
 // west PLATEAU wall of the Metropolitan Plaza feature (bldg_fb241b42-14ae-4785-bb97-134d2714d3a3).
 // The north, east and south sides of this preview hall are authored partitions.
 // https://www.lumine.ne.jp/uploads/pdfs/lumine/000064/000064/261101.pdf
-const lumineStore = floorData.stores.find(s => s.id === "lumine-ikebukuro")!;
+const lumineStore = floorStores.find(s => s.id === "lumine-ikebukuro")!;
 const lumineExit = "x15";
 const lumineStreet = "depato-lumine-street";
 const lumineDoor: PlanPoint = [-215.242, 92];
@@ -53,7 +54,7 @@ const luminePlan = () => depatoLayout({
 
 // Instance placement only: the accepted kit materials, lights and proportions are shared.
 const rolloutPlans = () => rolloutData.stores.map(row => {
-  const store = floorData.stores.find(s => s.id === row.id)!;
+  const store = floorStores.find(s => s.id === row.id)!;
   const layout = depatoLayout({ ...row, footprint: row.footprint as PlanPoint[],
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
@@ -70,9 +71,12 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   return layout;
 });
 
+export const ikebukuroDepatoLayouts = () => [plan(), ...rolloutPlans()];
+
 /** Called before the host creates search/router; the flag-off bundle is never modified. */
 export function previewBundle(bundle: StationBundle): StationBundle {
   const street = { id: "depato-seibu-street", floorId: "street", position: { x: 56, y: -122.5, z: 32.5 }, kind: "junction" as const, inOut: "outside" as const, sourceRefs: [] };
+  const layout = plan();
   const streets = rolloutData.stores.map(row => ({ ...street, id: row.street.id,
     position: { x: row.street.point[0]!, y: -row.street.point[1]!, z: row.elevations["1F"] } }));
   const approach = lumineWaypoints.map(([x, y, z], i) => ({
@@ -92,14 +96,27 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const lumine = luminePlan();
   const preview = [...rolloutPlans(), lumine].reduce(depatoBundle, depatoBundle({
     ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach, apron], edges: [...bundle.edges, ...edges],
-  }, plan()));
-  const original = bundle.pois.find(p => p.id === lumine.input.poiId)!;
-  return { ...preview, pois: preview.pois.map(p => p.id === original.id ? { ...p, aliases: original.aliases } : p) };
+  }, layout));
+  const luminePoi = bundle.pois.find(p => p.id === lumine.input.poiId)!;
+  const original = bundle.pois.find(p => p.id === layout.input.poiId)!;
+  return { ...preview, pois: preview.pois.map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } : p.id !== layout.input.poiId ? p : {
+    ...p, floorId: original.floorId, displayPosition: original.displayPosition, connectorNodeIds: [layout.input.entrances[0]!.outsideNode],
+    evidence: {
+      sourceIds: [...original.evidence.sourceIds, layout.input.sourceId, "toshima-underground-guide-2022"],
+      method: "STATION_TIE: official South Passage and B1 South Entrance names; the connector is the verified public passage junction. The doorway coordinates and interior continuation are illustrative.",
+      checkedDate: "2026-11-24",
+    },
+    notes: [
+      { lang: "ja", text: "確認済みの案内は南通路までです。西武B1の入口の位置と店内経路は現地未確認です。" },
+      { lang: "en", text: "Verified station directions end in the South Passage. The Seibu B1 entrance position and interior path are unsurveyed." },
+    ],
+  }) };
 }
 
 /** One station hook: wrap context loading, open the station shell and attach the reusable kit. */
-export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
-  const THREE = ctx.THREE, layout = plan(), rollout = rolloutPlans(), layouts = [layout, ...rollout, luminePlan()];
+export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
+  const THREE = ctx.THREE, stationLayouts = ikebukuroDepatoLayouts();
+  const layout = stationLayouts[0]!, rollout = stationLayouts.slice(1), layouts = [...stationLayouts, luminePlan()];
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const volume = (left: number, right: number, front: number, back: number, low: number, high: number): CutRegion => ({
     key: {}, bounds: new THREE.Box3(new THREE.Vector3(left, low, front), new THREE.Vector3(right, high, back)), clip: null,
@@ -208,22 +225,10 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
   streetSupport.userData.gteki_role = "floor";
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(p=>[p.input.store.name.ja,p.input.store.name.en,...p.floors.flatMap(f=>[f.label.ja,f.label.en,...f.tenants.flatMap(t=>[t.ja,t.en])])]).join(""));
   const interiors = layouts.map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
-  let avatar: {x:number;y:number;z:number}|null=null;
-  const focus = scene.setCameraFocus;
+  detailStores.push(...interiors);
   scene.root.add(...interiors.flatMap(i=>[i.root,i.connectorRoot]));
-  const update = scene.update, dispose = scene.dispose;
   return { ...scene, walkable: [...scene.walkable, streetSupport, ...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...interiors.flatMap(i=>i.colliders)],
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...interiors.flatMap(i=>i.cameraBlockers)],
-    setCameraFocus: (...args: Parameters<NonNullable<StationScene["setCameraFocus"]>>) => { focus?.(...args); avatar=args[3] ?? null; interiors.forEach(i=>i.setAvatar(avatar)); },
-    update: (dt: number, elapsed: number, camera?: import("three").Camera) => { update?.(dt,elapsed,camera); if(camera){
-      const cp=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cp.x,y:cp.y-2,z:cp.z};
-      const distances=layouts.map(l=>l.contains([p.x,p.z]) && p.y>=l.height(l.floors[0]!.level)-1 && p.y<=l.height("1F")+4.1 ? 0 :
-        Math.min(...l.input.entrances.map(e=>Math.hypot(p.x-e.point[0],p.z-e.point[1],p.y-l.height(e.level)))));
-      const active=distances.indexOf(Math.min(...distances));
-      // Release the previous store before a neighbour allocates its detail.
-      interiors.forEach((i,n)=>{if(n!==active)i.update(camera,dt,elapsed,false);});
-      interiors[active]!.update(camera,dt,elapsed);
-    } },
-    dispose() { pavementGeometry.dispose(); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); dispose(); },
+    dispose() { pavementGeometry.dispose(); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); scene.dispose(); },
   };
 }

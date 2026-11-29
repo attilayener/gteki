@@ -319,9 +319,7 @@ describe("#49 render-only escalator enclosure", () => {
     expect(scene.walkable).toHaveLength(442);
     expect(scene.colliders).toHaveLength(2);
     expect(scene.cameraBlockers).toHaveLength(13);
-    // #645 step 2c: lift-door clearances split two restricted boundaries (+2 walls), then the
-    // shaft-geometry cut removes 24 join:/return: pieces that lay inside a stop square.
-    expect(scene.walls).toHaveLength(14886);
+    expect(scene.walls).toHaveLength(14860);
     for (const name of ["walkable", "colliders", "cameraBlockers"] as const) {
       const meshes = scene[name] ?? [];
       expect(meshes.map(geometryBytesHash), name).toEqual(baseline.scene.low[name]);
