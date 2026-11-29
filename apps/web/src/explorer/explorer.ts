@@ -1456,9 +1456,7 @@ export class Explorer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
-      const shadow = this.catAvatar ? contactShadow(0.3, this.look ? 0.56 : 0.28) : contactShadow(0.42);
-      if (this.catAvatar && this.look) shadow.scale.x = 0.7;
-      this.avatarMarker = [shadow, ring, ...this.pawShadows];
+      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.50 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
       this.avatar.add(...this.avatarMarker);
     }
   }
