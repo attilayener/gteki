@@ -51,7 +51,7 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
     const x = bounds.x + (i + .5) / width * bounds.z;
     const strips = fixtures.map(({ x: center, y, halfLength }) => {
       const d = Math.max(0, Math.abs(x - center) - halfLength * .46);
-      return { y, strength: Math.exp(-d * d * .86) };
+      return { y, strength: Math.exp(-d * d * 1.12) };
     });
     const pool = (y: number) => strips.reduce((light, strip) => {
       const d = y - strip.y;
@@ -62,12 +62,12 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
       const v = (j + .5) / height, y = v * bounds.w;
       const underFixture = pool(bounds.y + y);
       const contact = Math.exp(-Math.min(y, bounds.w - y) / .15);
-      const wash = THREE.MathUtils.smoothstep(v, .15, .93);
-      const wallBase = .67 + .19 * wash - .13 * Math.exp(-v * 24);
+      const wash = THREE.MathUtils.smoothstep(v, .12, .97);
+      const wallBase = .54 + .24 * wash - .14 * Math.exp(-v * 21);
       const index = (j * width + i) * 4;
-      pixels[index] = byte(wallBase + .18 * left * (.30 + .70 * wash));
-      pixels[index + 1] = byte(wallBase + .18 * right * (.30 + .70 * wash));
-      pixels[index + 2] = byte(.76 + .16 * underFixture - .22 * contact);
+      pixels[index] = byte(wallBase + .29 * left * (.52 + .48 * wash));
+      pixels[index + 1] = byte(wallBase + .29 * right * (.52 + .48 * wash));
+      pixels[index + 2] = byte(.71 + .23 * underFixture - .23 * contact);
       pixels[index + 3] = byte(.86 + .12 * underFixture - .05 * contact);
     }
   }
@@ -281,7 +281,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
                 float joint = jointLine(panel, .006);
                 float bevel = jointLine(panel - .013, .003);
                 float variation = fract(floor(panel) * .381);
-                vec3 enamel = vec3(.85, .79, .70) * (.977 + .044 * variation);
+                vec3 enamel = vec3(.86, .77, .65) * (.977 + .044 * variation);
                 float lowerPanel = 1. - smoothstep(1.05, 1.065, height);
                 enamel *= mix(1., .85, lowerPanel);
                 float accent = smoothstep(.11, .28, finish.r - finish.g);
@@ -290,7 +290,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
                 float board = 1. - smoothstep(.225 - aa, .225 + aa, height);
                 finish = mix(finish, vec3(.32, .30, .27), board);
                 float shadowLine = 1. - smoothstep(.012, .012 + aa, abs(height - .231));
-                finish *= light * (1. - .22 * joint - .23 * shadowLine + .044 * bevel);
+                finish *= light * (1. - .26 * joint - .23 * shadowLine + .044 * bevel);
               ` : `
                 vec4 light = texture2D(s2Lightmap, atlas);
                 ${surface === "ceiling" ? "finish *= vec3(1.06, 1.04, 1.00) * light.a * (1. - seam);" : ""}
