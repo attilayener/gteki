@@ -70,6 +70,7 @@ PUPIL, IRIS = "#141210", "#DFA545"
 PUPIL_LUMA = 0.15
 PUPIL_L, IRIS_L = (kit.srgb_to_linear(c) for c in (PUPIL, IRIS))
 ATLAS_SIZE = 512
+COAT_TEXTURE_SIZE = 128
 BODY_UV_START = 0.12
 EYE_UV = (0.984, 0.20)
 
@@ -976,6 +977,10 @@ def coat_colour(points, normals, grain):
 
 def atlas_image(name, pixels, directory, color_space):
     import bpy
+    # Bake and bleed at full resolution, then average texels for the in-game atlas.
+    step = ATLAS_SIZE // COAT_TEXTURE_SIZE
+    pixels = ((pixels.reshape(COAT_TEXTURE_SIZE, step, COAT_TEXTURE_SIZE, step, 3)
+               .sum(axis=(1, 3)) + step * step // 2) // (step * step)).astype("uint8")
     # Encode raw 8-bit texels so Blender's view transform never alters a data map.
     path = directory / f"{name}.png"
 
@@ -985,7 +990,7 @@ def atlas_image(name, pixels, directory, color_space):
     filtered = pixels.copy()
     filtered[:, 1:] -= pixels[:, :-1]
     scanlines = b"".join(b"\x01" + row.tobytes() for row in filtered[::-1])
-    header = struct.pack(">IIBBBBB", ATLAS_SIZE, ATLAS_SIZE, 8, 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", COAT_TEXTURE_SIZE, COAT_TEXTURE_SIZE, 8, 2, 0, 0, 0)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
                      + chunk(b"IDAT", zlib.compress(scanlines, 9)) + chunk(b"IEND", b""))
     image = bpy.data.images.load(str(path))
@@ -1969,12 +1974,14 @@ def exported_planted_speeds(path, durations=None):
 
 
 def pack_surface_attributes(doc, binary):
-    """Compact surface data for the cold-open transfer budget without touching the rig or textures."""
+    """Compact vertex data for the cold-open transfer budget without changing the rig or clips."""
     attributes = doc["meshes"][0]["primitives"][0]["attributes"]
     normals = doc["accessors"][attributes["NORMAL"]]
     uv = doc["accessors"][attributes["TEXCOORD_0"]]
+    weights = doc["accessors"][attributes["WEIGHTS_0"]]
     normals.update(componentType=5120, normalized=True)
     uv.update(componentType=5123, normalized=True)
+    weights.update(componentType=5123, normalized=True)
     for field in ("extensionsUsed", "extensionsRequired"):
         doc.setdefault(field, []).append("KHR_mesh_quantization")
 
@@ -1990,6 +1997,13 @@ def pack_surface_attributes(doc, binary):
         elif index == uv["bufferView"]:
             data = b"".join(struct.pack("<HH", round(u * 65535), round(v * 65535))
                             for u, v in struct.iter_unpack("<ff", data))
+        elif index == weights["bufferView"]:
+            encoded_weights = bytearray()
+            for row in struct.iter_unpack("<ffff", data):
+                packed_weights = [round(weight * 65535) for weight in row]
+                packed_weights[packed_weights.index(max(packed_weights))] += 65535 - sum(packed_weights)
+                encoded_weights.extend(struct.pack("<HHHH", *packed_weights))
+            data = encoded_weights
         view.update(byteOffset=len(packed), byteLength=len(data))
         packed.extend(data)
         packed.extend(b"\0" * (-len(packed) % 4))
@@ -2074,6 +2088,8 @@ def exported_skin_checks(checker, path, snapped, baseline):
         attrs, skin = primitive["attributes"], doc["skins"][0]
         positions = read(attrs["POSITION"])
         joints, weights = read(attrs["JOINTS_0"]).astype(int), read(attrs["WEIGHTS_0"])
+        if doc["accessors"][attrs["WEIGHTS_0"]].get("normalized"):
+            weights = weights / 65535
         ibm = read(skin["inverseBindMatrices"]).reshape(-1,4,4).transpose(0,2,1)
         parents = {child:i for i,node in enumerate(doc["nodes"]) for child in node.get("children",[])}
         animations = {}
