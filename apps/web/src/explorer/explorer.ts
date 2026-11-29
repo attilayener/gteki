@@ -1364,8 +1364,8 @@ export class Explorer {
     }
     const indoors = 1 - THREE.MathUtils.smoothstep(y, -2.2, -.25);
     const platform = 1 - THREE.MathUtils.smoothstep(y, -42.8, -34);
-    const warm = THREE.MathUtils.lerp(.039, .02, platform) * indoors;
-    const blue = THREE.MathUtils.lerp(-.065, -.03, platform) * indoors;
+    const warm = THREE.MathUtils.lerp(.039, .015, platform) * indoors;
+    const blue = THREE.MathUtils.lerp(-.065, -.024, platform) * indoors;
     // Weight the tint by green to keep the saturated magenta wayfinding stripe close to its authored colour.
     this.levelGrade.setAttribute("values", `1 ${warm} 0 0 0  0 ${1 - .2973 * warm - .101 * blue} 0 0 0  0 ${blue} 1 0 0  0 0 0 1 0`);
     canvas.style.filter = "url(#gteki-level-grade)";
