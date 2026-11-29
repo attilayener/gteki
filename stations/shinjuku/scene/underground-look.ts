@@ -92,7 +92,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
   const height = Math.ceil((Math.max(...points.map(({ y }) => y)) + .65 - y0) / cell);
   const pixels = new Uint8Array(width * height * 4);
   const stamp = (a: XY, b: XY, reach: number, channel: number, intensity: (across: number, along: number) => number) => {
-    const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+    const dx = b.x - a.x, dy = b.y - a.y, length = stableHypot(dx, dy);
     if (length < 1e-6) return;
     const ux = dx / length, uy = dy / length;
     const minX = Math.max(0, Math.floor((Math.min(a.x, b.x) - x0 - reach) / cell));
@@ -117,10 +117,10 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
   const trackEnds = new Set(walls.filter(({ kind }) => kind === "trackside").flatMap(({ a, b }) => [pointKey(a), pointKey(b)]));
   for (const { a, b, kind, zMin, zMax } of walls) {
     if (kind === "trackside" || zMin > level.z + .06 || zMax < level.z + .18) continue;
-    stamp(a, b, .32, 1, (across, along) => 1 - THREE.MathUtils.smoothstep(Math.hypot(across, along), .02, .32));
+    stamp(a, b, .32, 1, (across, along) => 1 - THREE.MathUtils.smoothstep(stableHypot(across, along), .02, .32));
     // Short track-edge returns are in front of the continuous wall stripe.
     if (kind === "room" && trackEnds.has(pointKey(a)) && trackEnds.has(pointKey(b))) {
-      stamp(a, b, .20, 2, (across, along) => 1 - THREE.MathUtils.smoothstep(Math.hypot(across, along), .09, .20));
+      stamp(a, b, .20, 2, (across, along) => 1 - THREE.MathUtils.smoothstep(stableHypot(across, along), .09, .20));
     }
   }
   const texture = new THREE.DataTexture(pixels, width, height);
