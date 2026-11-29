@@ -149,7 +149,7 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
 
 function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
   // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
-  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.0, -110.3], [-19.5, -110.1]];
+  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
   const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
   const lo = run.a.z < run.b.z ? run.a : run.b;
   const hi = lo === run.a ? run.b : run.a;

@@ -133,7 +133,7 @@ for x in (-5.55, 5.55):
     hall.box((x*1.002,12.4,2.945), (.042,15.28,.019), SHADOW, .004)
     hall.floor_strip(15.4,.22,x)
 hall.box_sign(-.42, 6.35, 2.59, 2.52, .51, 3.10, 1, 2)
-hall.box_sign(-.63, 16.85, 2.63, 2.35, .45, 3.10, 1, 2)
+hall.box_sign(-.90, 13.60, 2.73, 2.35, .45, 3.10, 1, 2)
 
 # E27 room and corridor faces, oriented to the public side.
 for a,b,slot in [
