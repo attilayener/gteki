@@ -1552,6 +1552,24 @@ const m08References: Source[] = [
 ];
 const m08ReferenceIds = new Set(m08References.map(source => source.id));
 sources.push(...m08References);
+const odakyuLane = JSON.parse(readFileSync(join(HERE, "../data/rail/odakyu.json"), "utf8")) as {
+  sources: { id: string; url: string; read_date: string; use: string }[];
+};
+const odakyuFacts = [
+  { id: "mlit-terminal", title: "Shinjuku terminal field experiment report", publisher: "国土交通省", datasetDate: "2014-02" },
+  { id: "tokyo-lifts", title: "Shinjuku terminal improvement examples", publisher: "東京都都市整備局", datasetDate: null },
+  { id: "tokyo-platforms", title: "Odakyu Shinjuku platform accessibility inventory", publisher: "東京都都市整備局", datasetDate: "2024-03" },
+].map(({ id, title, publisher, datasetDate }): Source => {
+  const { url, read_date, use } = odakyuLane.sources.find(source => source.id === id)!;
+  return {
+    id: `odakyu-${id}`, title, publisher, url, license: null, rights: "REFERENCE_ONLY",
+    usage: "facts-only",
+    decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+    attribution: `${publisher} — ${title} (facts only)`, modified: false, retrievedAt: null, datasetDate,
+    notes: `Read ${read_date}. ${use}`,
+  };
+});
+sources.push(...odakyuFacts);
 const dataFiles: DataFile[] = [
   {
     id: "jr-yamanote", path: "data/rail/jr-yamanote.json",
@@ -1564,6 +1582,12 @@ const dataFiles: DataFile[] = [
     sourceIds: [...m08ReferenceIds, S03_SOURCE_ID, "tokyometro-shinjuku-accessibility-2026-10"].sort(),
     modified: true,
     derivation: "data/rail/metro-m08.json: Tokyo Metro platform, destination and access facts, S03 candidate gate IDs and representative dimensions.",
+  },
+  {
+    id: "odakyu", path: "data/rail/odakyu.json",
+    sourceIds: [S03_SOURCE_ID, ...odakyuFacts.map(source => source.id)].sort(),
+    modified: true,
+    derivation: "data/rail/odakyu.json: S03-derived gate and platform context, government station facts, and authored representative preview geometry (2026-11-26 JST).",
   },
   {
     id: "department-stores", path: "data/department-stores.json",
@@ -1738,7 +1762,7 @@ const plan = {
   note: "Render-only geometry derived from 構内地図データ（都営地下鉄大江戸線 新宿駅）（国土交通省）, published under the Owner's #16 override; licence basis unconfirmed. Not routing truth. Heights are symbolic.",
   // S03 (#411), the merchant sources (#214), the WP4 line sources (#501) and the kit catalog (nothing in the plan)
   // supply POIs or art only, nothing in the plan, so their credit is not listed here.
-  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_CATALOG && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id) && !m08ReferenceIds.has(s.id)).map((s) => s.attribution),
+  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_CATALOG && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id) && !m08ReferenceIds.has(s.id) && !odakyuFacts.includes(s)).map((s) => s.attribution),
   levels: mapLevels.map((ml) => {
     const nwdOrd = ml.ordinal === -5 ? -4.5 : ml.ordinal;
     return {
