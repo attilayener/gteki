@@ -6,7 +6,7 @@ import { enuToRenderer } from "@gteki/geo";
 import { WALKER_BODY, type SceneContext, type StationScene } from "@gteki/scene-api";
 import * as THREE from "three";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { catShoulder, escalatorPose, FOLLOW, followLens, followPose } from "../../../apps/web/src/explorer/followCamera.ts";
+import { catShoulder, escalatorPose, FOLLOW, FOLLOW_CAT_NEXT, followLens, followPose, raisedBack } from "../../../apps/web/src/explorer/followCamera.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json";
 import planJson from "../data/plan.json";
@@ -73,6 +73,25 @@ it.each(["isetan-shinjuku-main", "isetan-shinjuku-mens", "keio-shinjuku", "odaky
     const [start, end] = geometry.map(p => new THREE.Vector3(p.x, p.z!, -p.y));
     const axis = end!.clone().sub(start!).normalize();
     const yaw = Math.atan2(-axis.x, -axis.z);
+    if (axis.y < 0) {
+      const forward = axis.clone().setY(0).normalize();
+      const flightAndRunout = [
+        start!, start!.clone().lerp(end!, 0.5), start!.clone().lerp(end!, 0.85),
+        end!.clone().addScaledVector(forward, 0.6), end!.clone().addScaledVector(forward, 3),
+      ];
+      for (const feet of flightAndRunout) {
+        const head = feet.clone().add(new THREE.Vector3(0, FOLLOW_CAT_NEXT.pivotY, 0));
+        for (const aspect of [1.6, 9 / 19.5]) {
+          const pose = followPose(head, yaw, 0, catShoulder(aspect), FOLLOW_CAT_NEXT.lift, FOLLOW_CAT_NEXT.drop);
+          // The Isetan captures used the nominal boom and observed a 10° raise on the Men's flight.
+          for (const raise of [0, Math.PI / 18]) {
+            const back = raisedBack(pose.back, raise, new THREE.Vector3());
+            const camera = pose.pivot.clone().addScaledVector(back, FOLLOW_CAT_NEXT.distance);
+            expect(hitsFacade(camera, feet), `${id} free-walk camera at ${feet.toArray()}, aspect ${aspect}, raise ${raise}`).toBe(false);
+          }
+        }
+      }
+    }
     const count = Math.ceil(start!.distanceTo(end!) / 0.1);
     let previous: [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3] | undefined;
     for (let i = 0; i <= count; i++) {
