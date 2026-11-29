@@ -1968,8 +1968,37 @@ def exported_planted_speeds(path, durations=None):
     return planted_speeds(arm, actions, durations)
 
 
+def pack_surface_attributes(doc, binary):
+    """Compact surface data for the cold-open transfer budget without touching the rig or textures."""
+    attributes = doc["meshes"][0]["primitives"][0]["attributes"]
+    normals = doc["accessors"][attributes["NORMAL"]]
+    uv = doc["accessors"][attributes["TEXCOORD_0"]]
+    normals.update(componentType=5120, normalized=True)
+    uv.update(componentType=5123, normalized=True)
+    for field in ("extensionsUsed", "extensionsRequired"):
+        doc.setdefault(field, []).append("KHR_mesh_quantization")
+
+    packed = bytearray()
+    for index, view in enumerate(doc["bufferViews"]):
+        start = view.get("byteOffset", 0)
+        data = binary[start:start + view["byteLength"]]
+        if index == normals["bufferView"]:
+            # Align each signed-byte VEC3 to four bytes as glTF requires for vertex attributes.
+            data = b"".join(struct.pack("<bbbx", *(round(n * 127) for n in row))
+                            for row in struct.iter_unpack("<fff", data))
+            view["byteStride"] = 4
+        elif index == uv["bufferView"]:
+            data = b"".join(struct.pack("<HH", round(u * 65535), round(v * 65535))
+                            for u, v in struct.iter_unpack("<ff", data))
+        view.update(byteOffset=len(packed), byteLength=len(data))
+        packed.extend(data)
+        packed.extend(b"\0" * (-len(packed) % 4))
+    doc["buffers"][0]["byteLength"] = len(packed)
+    return packed
+
+
 def write_variant_calibration(path, measured):
-    """Attach the measured exported speeds without re-exporting imported actions."""
+    """Attach measured speeds and pack surface attributes after the animation round trip."""
     import json
     import struct
     doc, binary = kit.glb_json(path), glb_binary(path)
@@ -1978,6 +2007,7 @@ def write_variant_calibration(path, measured):
     holder["variants"] = {name: {"calib_mps": measured[name], "cycle_s": gait["cycle_s"],
                                 "nominal_speed_mps": gait["nominal_speed_mps"]}
                           for name, gait in AUTHORED_GAITS.items()}
+    binary = pack_surface_attributes(doc, binary)
     encoded = json.dumps(doc, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 4)
     path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(encoded) + len(binary))
@@ -2086,8 +2116,9 @@ def exported_skin_checks(checker, path, snapped, baseline):
     new, positions, joints, weights, animations, skin = load(path)
     attrs = new["meshes"][0]["primitives"][0]["attributes"]
     texcoords, _ = glb_accessor(new, glb_binary(path), attrs["TEXCOORD_0"], {"VEC2": 2})
-    # UV cuts duplicate some vertices. Compare the original surface and exclude the collar strip.
-    original = [i for i, (_u, v) in enumerate(texcoords) if v <= 1 - BODY_UV_START + 1e-6]
+    # The packed UV boundary is rounded to the nearest 16-bit value. Exclude the collar strip.
+    body_limit = round((1 - BODY_UV_START) * 65535)
+    original = [i for i, (_u, v) in enumerate(texcoords) if v <= body_limit]
     tree = KDTree(len(rest))
     for i,p in enumerate(rest):
         tree.insert(p,i)
