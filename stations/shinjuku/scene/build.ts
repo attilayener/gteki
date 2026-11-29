@@ -1633,12 +1633,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           return leaf;
         });
 
-        // Start the V2 track on the arrival side in dwell around the end of the Exit 1 guide.
-        // Keep both the regular headway and the half-headway separation between directions.
-        const phase = v2 ? (headway + (grp.out.x > 0 ? 0 : headway / 2) - 144.5) % headway : gi * headway / 2;
         const cars = buildTrain(TRAIN_CARS);
         for (const c of cars) g.add(c);
-        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, leaves, phase, far: EXT + 60 });
+        platformTracks.push({ at, tangentAt, z, trackOff, stopS, dirSign: gi % 2 === 0 ? 1 : -1, cars, leafMeshes, leaves, phase: gi * headway / 2, far: EXT + 60 });
       });
   }
 
@@ -1660,6 +1657,12 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     body.translate(0, 0, -carLen / 2);
     const windowBand = track(new THREE.BoxGeometry(w + 0.02, 0.65, carLen - 1.2));
     windowBand.translate(0, 1.745, 0);
+    const finishes = [[body, mat.trainBody], [windowBand, mat.trainWindow]];
+    if (!v2) {
+      const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
+      stripe.translate(0, 1.18, 0);
+      finishes.push([stripe, mat.accent]);
+    }
     const doorGeo = track(merged([-DOOR_PITCH, 0, DOOR_PITCH].map((z) => new THREE.BoxGeometry(w + 0.025, 1.8, 1.3).translate(0, 1.155, z)))!);
     const skirt = track(new THREE.BoxGeometry(w - 0.1, 0.205, carLen - 0.6));
     skirt.translate(0, -0.3525, 0);
@@ -1672,12 +1675,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // Cars retain their independent curved-track transforms; repeated finishes share draws.
     const trainFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
     const carBounds = new THREE.Sphere(new THREE.Vector3(), 8.6);
-    const finishes = [[body, mat.trainBody], [windowBand, mat.trainWindow], [skirt, mat.darkSteel], [doorGeo, mat.trainDoor]];
-    if (!v2) {
-      const stripe = track(new THREE.BoxGeometry(w + 0.03, 0.12, carLen - 0.4));
-      stripe.translate(0, 1.18, 0);
-      finishes.push([stripe, mat.accent]);
-    }
+    finishes.push([skirt, mat.darkSteel], [doorGeo, mat.trainDoor]);
     const meshes = finishes.map(([geo, material]) => {
       const mesh = new THREE.InstancedMesh(geo as THREE.BufferGeometry, material as THREE.Material, n);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
