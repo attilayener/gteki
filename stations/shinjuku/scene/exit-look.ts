@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
+import { stableHypot } from "./stable-hypot.ts";
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
   const [{ scene: root }, lightMap] = await Promise.all([
@@ -132,7 +133,7 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   stripMaterial.color.multiplyScalar(1.5);
   resources.add(stripMaterial);
   for (const [x0, y0, x1, y1] of [[1.58, 2.73, 1.28, 1.98], [1.15, 1.84, .68, .36]] as const) {
-    const stripGeometry = new THREE.PlaneGeometry(.064, Math.hypot(x1 - x0, y1 - y0));
+    const stripGeometry = new THREE.PlaneGeometry(.064, stableHypot(x1 - x0, y1 - y0));
     resources.add(stripGeometry);
     for (const side of [-1, 1]) {
       const strip = new THREE.Mesh(stripGeometry, stripMaterial);
