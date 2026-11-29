@@ -149,7 +149,7 @@ function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: num
 
 function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
   // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
-  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.0, -110.3], [-19.5, -110.1]];
+  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
   const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
   const lo = run.a.z < run.b.z ? run.a : run.b;
   const hi = lo === run.a ? run.b : run.a;
@@ -667,6 +667,14 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // #1435: this stair's raised nosing support puts the boom pivot above the adjacent
   // street wall's foot. Keep only its camera pivot on the original ramp datum.
   const cameraRun = layout.runs.find((r) => r.edgeId === "e:0564105d1e914395848a2b09c12368c5");
+  if (options.exitLook) {
+    // The authored dressing shares floor visibility and lives outside the
+    // colliders, camera blockers, platform doors and walk proxies above.
+    for (const [name, floor] of [["B1-interior", "toei-nwd-m1"], ["B7-interior", "toei-nwd-m6"]] as const) {
+      const mesh = options.exitLook.architecture.getObjectByName(name)!;
+      built.levelGroups.get(floor)!.add(mesh);
+    }
+  }
   const scene: StationScene = {
     root: built.root,
     interactables,
