@@ -3370,6 +3370,10 @@ export class Explorer {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
     }
+    if (this.look && this.openingOrigin === "poi:exit:1") {
+      const ribbon = this.routeGroup.getObjectByName("route-ribbon");
+      if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
+    }
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels();
@@ -3763,7 +3767,7 @@ export class Explorer {
     const avatar = this.catAvatar ? this.catWorldBox().getCenter(new THREE.Vector3()) : null;
     const changed = (a: THREE.Vector3 | null | undefined, b: THREE.Vector3 | null) =>
       a == null || b == null ? (a ?? null) !== b : a.distanceToSquared(b) > 0.05 * 0.05;
-    const opening = this.openingState === "active";
+    const opening = this.openingState === "active" || (this.look != null && this.openingRelease !== null);
     if (!changed(this.cameraFocus, p) && !changed(this.cameraAvatar, avatar) && this.cameraSignFocus === sign && this.cameraOpeningHold === opening) return;
     this.cameraOpeningHold = opening;
     this.cameraFocus = p ? (this.cameraFocus ?? new THREE.Vector3()).copy(p) : null;
