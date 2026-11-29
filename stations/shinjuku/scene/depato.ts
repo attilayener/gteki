@@ -13,22 +13,55 @@ import { stableHypot } from "./stable-hypot.ts";
 // PLATEAU roof parapets in renderer metres. The preview decks clear the parapet caps.
 const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
 const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
+const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-est-shinjuku", "newoman-shinjuku"]);
 const floorStores = readDepatoFloors(floorData);
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
   const fullStore = fullStores.has(row.id);
+  const odakyuOrKeio = row.id === "odakyu-shinjuku" || row.id === "keio-shinjuku";
   const [doorX, doorZ] = row.entrance.point as PlanPoint;
   const [inwardX, inwardZ] = row.entrance.inward as PlanPoint;
-  const elevations = { "1F": row.entrance.elevation, ...(roof === undefined ? {} : { RF: roof }) };
-  if (row.id === "shinjuku-marui-main") {
+  const street = row.entrance.elevation;
+  const elevations: Record<string, number> = { "1F": street, ...(roof === undefined ? {} : { RF: roof }) };
+  let floors = fullStore || odakyuOrKeio || roof !== undefined ? store.floors : store.floors.filter(f => f.level === "1F" || f.level === "B1");
+  if (lumineStores.has(row.id)) {
+    floors = store.floors.filter((f, i, rows) => rows.findIndex(other => other.level === f.level) === i);
+    if (row.id === "newoman-shinjuku") {
+      // The three station areas are directory entries on 2F, including the paid-side listing.
+      floors = floors.map(f => {
+        if (f.level !== "2F") return f;
+        const labels = store.floors.filter(other => other.level === f.level).map(other => other.label);
+        return { ...f, label: { ja: labels.map(l => l.ja).join(" / "), en: labels.map(l => l.en).join(" / ") } };
+      });
+      // Both mezzanine flights need headroom above their lower runs.
+      elevations.M2 = elevations["1F"]! + 3.2;
+      for (let n = 2; n <= 7; n++) elevations[`${n}F`] = elevations.M2 + 3.2 + (n - 2) * 4.5;
+    }
+    if (row.id === "lumine-1-shinjuku" || row.id === "lumine-est-shinjuku") elevations.R = elevations["1F"]! + 36;
+  }
+  // Allow headroom beneath stacked escalators at the authored mezzanines.
+  const mezzanineRise = 3.2;
+  if (row.id === "odakyu-shinjuku") {
+    elevations.MB3 = street - 9 - mezzanineRise;
+    elevations.B3 = elevations.MB3 - mezzanineRise;
+    elevations.M2F = street + mezzanineRise;
+    for (let n = 2; n <= 8; n++) elevations[`${n}F`] = street + 2 * mezzanineRise + (n - 2) * 4.5;
+    elevations.RF = elevations["8F"]! + 4.5;
+  } else if (row.id === "keio-shinjuku") {
+    elevations.MB = street - mezzanineRise;
+    elevations.B1 = elevations.MB - mezzanineRise;
+    // Keep the 8F ceiling below the lowest PLATEAU roof surface at 32.96 m.
+    for (let n = 2; n <= 8; n++) elevations[`${n}F`] = street + (n - 1) * 4.1;
+    elevations.RF = street + 36;
+  } else if (row.id === "shinjuku-marui-main") {
     // Fit the public floors below the PLATEAU roof deck.
     Object.assign(elevations, Object.fromEntries(store.floors
       .filter(f => f.order >= 2 && f.level !== "RF")
       .map(f => [f.level, row.entrance.elevation + (f.order - 1) * 4.25])), { RF: 34.4 });
   }
   const layout = depatoLayout({
-    store: fullStore || roof !== undefined ? store : { ...store, floors: store.floors.filter(f => f.level === "1F" || f.level === "B1") },
+    store: { ...store, floors },
     footprint: row.footprint as PlanPoint[],
     poiId: row.poiId,
     sourceId: row.sourceTile,
@@ -161,6 +194,10 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
   });
   for (const [building, regions] of facadeCuts) cutRegions(building, regions, resources);
   scene.root.add(...pavement);
+  // The NEWoMan well already has guards. A generated cross-rail closes the stacked mezzanine flights.
+  scene.root.userData.modelledStairwellRailEdges = ctx.bundle.edges
+    .filter(e => e.mode === "escalator" && e.id.startsWith("depato-newoman-shinjuku-"))
+    .map(e => e.id);
 
   const interiors = new Map<number, ReturnType<typeof buildDepatoInterior>>();
   const pending = new Set(layouts.keys());
@@ -204,14 +241,19 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
       const p = avatar ?? camera.position;
       const distances = layouts.map((l, n) => {
         if (!interiors.has(n)) return Infinity;
-        const facade = fullStores.has(l.input.store.id) ? facades[n] : null;
-        const top = facade || isetanRoofs.has(l.input.store.id) ? l.floors.at(-1)!.level : "1F";
+        const facade = fullStores.has(l.input.store.id) || lumineStores.has(l.input.store.id) ? facades[n] : null;
+        const top = facade || isetanRoofs.has(l.input.store.id) || l.input.store.id === "odakyu-shinjuku" || l.input.store.id === "keio-shinjuku" ? l.floors.at(-1)!.level : "1F";
         const inside = l.contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 && p.y <= l.height(top) + 4;
         // Some LOD2 roof/setback faces cross the illustrative upper-floor plates.
-        if (facade) facade.visible = !inside || p.y < l.height("1F") + 2;
+        if (facade && !lumineStores.has(l.input.store.id)) facade.visible = !inside || p.y < l.height("1F") + 2;
         return inside ? 0 : stableHypot(p.x - l.input.entrances[0]!.point[0], p.y - l.height("1F"), p.z - l.input.entrances[0]!.point[1]);
       });
       const active = distances.indexOf(Math.min(...distances));
+      layouts.forEach((l, n) => {
+        if (lumineStores.has(l.input.store.id)) {
+          facades[n]!.visible = n !== active || distances[n] !== 0 || p.y <= l.height("1F") + 0.5;
+        }
+      });
       // Keep the detail loaded for the approach and release it after leaving the storefront.
       interiors.forEach((i, n) => { if (n !== active || distances[n]! > 24) i.update(camera, dt, elapsed, false); });
       if (distances[active]! <= 24) interiors.get(active)!.update(camera, dt, elapsed);
