@@ -1,8 +1,8 @@
 {
   "file": "apps/web/public/avatars/cat.glb",
   "issue": "#854",
-  "sha256": "474661c1b7b50509425019e43e8c8e389fd08e688649b714f758e4deb60cd6eb",
-  "bytes": 719664,
+  "sha256": "4aa2db005e8dc8b8352d3e5e144208f2c41b614af3515e543bfe0d0cbb161851",
+  "bytes": 726232,
   "license_spdx": "CC-BY-4.0",
   "attribution": "This work is based on \"3d modelling my cat: Fripouille\" (https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c) by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
   "base_mesh": "assets/library/source/cat-fripouille/ (Sketchfab download of \"3d modelling my cat: Fripouille\", CC-BY-4.0)",
@@ -14,6 +14,6 @@
   "clip_authorship": "Authored by GTEki contributors in Blender from code (no motion capture, no third-party clips): idle, run, run_a, run_b, sit, start, stop, trot, trot_a, trot_b, turn_l, turn_r, walk",
   "generator": "tools/blender/character/build_cat_fripouille.py, Blender 5.3.0 (headless, -b) with the bundled glTF 2.0 exporter",
   "triangles": 4968,
-  "texture_bytes": 22582,
+  "texture_bytes": 29151,
   "budget": "one mesh, one primitive, one material, 30 joints, <=5000 triangles, <=1.2 MB GLB, <=300 KB embedded texture data"
 }

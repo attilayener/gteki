@@ -70,7 +70,7 @@ PUPIL, IRIS = "#141210", "#DFA545"
 PUPIL_LUMA = 0.15
 PUPIL_L, IRIS_L = (kit.srgb_to_linear(c) for c in (PUPIL, IRIS))
 ATLAS_SIZE = 512
-COAT_TEXTURE_SIZE = 128
+COAT_DETAIL_SIZE = 128
 BODY_UV_START = 0.12
 EYE_UV = (0.984, 0.20)
 
@@ -975,23 +975,32 @@ def coat_colour(points, normals, grain):
     return color * (1 - ao[:, None]) + grain[:, None] * (8 - 3 * pale - 6 * nose)[:, None]
 
 
-def atlas_image(name, pixels, directory, color_space):
+def atlas_image(name, pixels, directory, color_space, size):
     import bpy
-    # Bake and bleed at full resolution, then average texels for the in-game atlas.
-    step = ATLAS_SIZE // COAT_TEXTURE_SIZE
-    pixels = ((pixels.reshape(COAT_TEXTURE_SIZE, step, COAT_TEXTURE_SIZE, step, 3)
-               .sum(axis=(1, 3)) + step * step // 2) // (step * step)).astype("uint8")
+    import numpy as np
     # Encode raw 8-bit texels so Blender's view transform never alters a data map.
     path = directory / f"{name}.png"
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    filtered = pixels.copy()
-    filtered[:, 1:] -= pixels[:, :-1]
-    scanlines = b"".join(b"\x01" + row.tobytes() for row in filtered[::-1])
-    header = struct.pack(">IIBBBBB", COAT_TEXTURE_SIZE, COAT_TEXTURE_SIZE, 8, 2, 0, 0, 0)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+    if size == ATLAS_SIZE:
+        # Keep the stripe and ring edges at their baked resolution in an indexed colour map.
+        rounded = (((pixels.astype("uint16") + 4) // 8 * 8).clip(0, 255)).astype("uint8")
+        palette, indices = np.unique(rounded.reshape(-1, 3), axis=0, return_inverse=True)
+        scanlines = b"".join(b"\x00" + row.tobytes() for row in indices.astype("uint8").reshape(size, size)[::-1])
+        color_type, palette_chunk = 3, chunk(b"PLTE", palette.tobytes())
+    else:
+        # Bake and bleed at full resolution before averaging the surface-detail maps.
+        step = ATLAS_SIZE // size
+        pixels = ((pixels.reshape(size, step, size, step, 3).sum(axis=(1, 3)) + step * step // 2)
+                  // (step * step)).astype("uint8")
+        filtered = pixels.copy()
+        filtered[:, 1:] -= pixels[:, :-1]
+        scanlines = b"".join(b"\x01" + row.tobytes() for row in filtered[::-1])
+        color_type, palette_chunk = 2, b""
+    header = struct.pack(">IIBBBBB", size, size, 8, color_type, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + palette_chunk
                      + chunk(b"IDAT", zlib.compress(scanlines, 9)) + chunk(b"IEND", b""))
     image = bpy.data.images.load(str(path))
     image.colorspace_settings.name = color_space
@@ -1059,9 +1068,9 @@ def coat_atlas(body, directory):
     x, y = (int(uv * size) for uv in EYE_UV)
     color[y-7:y+8, x-7:x+8] = 255
     orm[y-7:y+8, x-7:x+8] = (255, 96, 0)
-    return [atlas_image(name, img, directory, space) for name, img, space in (
-        ("cat-silver-tabby", color, "sRGB"), ("cat-fur-normal", normal, "Non-Color"),
-        ("cat-roughness-metallic", orm, "Non-Color"))]
+    return [atlas_image(name, img, directory, space, resolution) for name, img, space, resolution in (
+        ("cat-silver-tabby", color, "sRGB", ATLAS_SIZE), ("cat-fur-normal", normal, "Non-Color", COAT_DETAIL_SIZE),
+        ("cat-roughness-metallic", orm, "Non-Color", COAT_DETAIL_SIZE))]
 
 
 def add_collar(body, arm):
