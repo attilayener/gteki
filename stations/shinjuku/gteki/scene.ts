@@ -5,6 +5,7 @@
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
 import type * as THREE from "three";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuiltStation } from "../scene/build.ts";
@@ -17,6 +18,7 @@ import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import plan from "../data/plan.json" with { type: "json" };
+import type { loadExitLook } from "../scene/exit-look.ts";
 import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../ikebukuro/scene/kit_shops.ts";
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
@@ -226,8 +228,10 @@ export function releaseShinjukuCaches() {
 export const releaseCaches = releaseShinjukuCaches;
 
 /** Baked stairwell cut recipe for a tier (#650), as a data URL. Dynamic imports keep the bundled recipe text out of headless loads and load one tier only. */
-export const stairwellRecipeUrl = async (tier: "high" | "low"): Promise<string | null> =>
-  (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+export const stairwellRecipeUrl = async (tier: "high" | "low", look?: Parameters<BuildScene>[0]["look"]): Promise<string> => {
+  if (look) return (tier === "high" ? await import("../scene/stairwell-recipe-v2-high.ts") : await import("../scene/stairwell-recipe-v2-low.ts")).default;
+  return (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
+};
 
 export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"]) {
   const [{ depatoPreviewBundle }, { mergeRailBundle }] = await Promise.all([
@@ -255,9 +259,11 @@ export const buildScene: BuildScene = (ctx) => {
     .finally(() => markScene("shops"));
   const markedSwap = swap.finally(() => markScene("kit"));
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
-  return Promise.all([markedSwap, shops, layoutBake, rail]).then(async ([kit, shopKit, layoutBakeText, registry]) => {
+  const look = ctx.previewNext ? undefined : ctx.look;
+  const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
+  return Promise.all([markedSwap, shops, layoutBake, rail, exit]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook]) => {
     markScene("assemble-start");
-    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText });
+    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}) });
     if (!registry) return scene;
     const { attachDepatoPreview } = await import("../scene/depato.ts");
     return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
@@ -280,7 +286,7 @@ export function planBundle(bundle: Parameters<BuildScene>[0]["bundle"]): Paramet
 }
 
 /** The scene build itself, with an optional, already prepared kit swap. Exported for tests. */
-export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null } = {}): StationScene => {
+export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>> } = {}): StationScene => {
   const T = ctx.THREE;
   const low = ctx.quality === "low";
   const sceneBundle = planBundle(ctx.baseBundle ?? ctx.bundle);
@@ -303,9 +309,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}) });
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}), ...(options.exitLook ? { exitLook: options.exitLook } : {}) });
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
-  installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
+  if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
 
   // Invisible walk proxies: the explorer raycasts these from above (non-recursive), so each is a Mesh.
@@ -548,7 +554,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       for (const m of [(o as THREE.Mesh).material].flat()) {
         if (m instanceof T.MeshStandardMaterial && !m.envMap) {
           m.envMap = tex;
-          m.envMapIntensity = 0.55;
+          m.envMapIntensity = m.userData.exitLook ? .25 : 0.55;
           m.needsUpdate = true;
         }
       }
@@ -560,9 +566,20 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
-    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes, timeBand)
+    ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
+      timeBand, [], built.interior && contactShadow(.43, .48))
     : null;
-  if (crowd) built.root.add(crowd.group);
+  const interior = built.interior;
+  if (crowd) {
+    if (interior) {
+      const materials = new Set<THREE.MeshStandardMaterial>();
+      crowd.group.traverse((o) => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) materials.add(o.material);
+      });
+      for (const material of materials) interior.shade(material, "pedestrian");
+    }
+    built.root.add(crowd.group);
+  }
   markScene("crowd");
   if (shopKit && !shopKit.placements.length) {
     shopKit.dispose();
@@ -617,6 +634,16 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     spawnPoints,
     environment: { background: 0x0d0e10, exposure: 0.92, lighting: "scene" },
     ...(ctx.previewNext && envTarget ? { generatedMeshEnvMap: envTarget.texture } : {}),
+    ...(interior ? {
+      styleGeneratedShell(root: THREE.Object3D) {
+        const materials = new Set<THREE.MeshLambertMaterial>();
+        root.traverse((o) => {
+          if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
+            materials.add(o.material);
+        });
+        for (const material of materials) interior.shade(material, "fitting", "shell");
+      },
+    } : {}),
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,

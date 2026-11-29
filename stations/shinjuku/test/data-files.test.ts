@@ -160,6 +160,8 @@ const EXPECTED: Record<string, { script: string; sources: () => string[] }> = {
   "data/rail/odakyu.json": { script: "data/rail/odakyu.json", sources: () => ["tokyo-s03-zip", "odakyu-mlit-terminal", "odakyu-tokyo-lifts", "odakyu-tokyo-platforms"] },
   "scene/stairwell-cut.high.b64.txt": { script: "packages/godot/src/stairwell-bake.ts", sources: stairwellSources },
   "scene/stairwell-cut.low.b64.txt": { script: "packages/godot/src/stairwell-bake.ts", sources: stairwellSources },
+  "scene/stairwell-cut.v2.high.b64.txt": { script: "packages/godot/src/stairwell-bake.ts", sources: () => [...stairwellSources(), "gteki-shinjuku-exit1-look"] },
+  "scene/stairwell-cut.v2.low.b64.txt": { script: "packages/godot/src/stairwell-bake.ts", sources: () => [...stairwellSources(), "gteki-shinjuku-exit1-look"] },
   "scene/shop_bays.json": { script: "tools/shop-bays.ts", sources: () => [NWD, MAP] },
   "scene/shop_placements.json": { script: "scene/shop_placements.json", sources: () => ["gteki-kit-0-1-0"] },
   "scene/shop_kit.json": { script: "scene/shop_kit.json", sources: () => ["gteki-kit-0-1-0"] },

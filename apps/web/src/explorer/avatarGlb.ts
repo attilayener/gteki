@@ -4,7 +4,7 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { CatGaitChoice } from "./avatarSelection.ts";
 import type { AvatarRig } from "./avatar.ts";
-import { ditherFade, sanitizeAvatarFade } from "./avatarDither.ts";
+import { ditherFade, patchAvatarDither, sanitizeAvatarFade } from "./avatarDither.ts";
 import { MEOW_SECONDS, meowPose } from "./catMeow.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 
@@ -33,6 +33,7 @@ export interface GlbAvatarOptions {
   /** Four-legged protagonist: gait clip policy and floor-hugging draw order (see `catClips`). */
   cat?: boolean;
   catGait?: CatGaitChoice;
+  catRim?: { value: THREE.Color };
 }
 
 export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promise<AvatarRig> {
@@ -121,7 +122,20 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           }
           clones.set(source, material);
           materials.add(material);
-          ditherFade(material, fade);
+          const rim = opts.catRim;
+          if (rim) {
+            material.customProgramCacheKey = () => "avatar-dither-rim";
+            material.onBeforeCompile = (shader) => {
+              patchAvatarDither(shader, fade);
+              shader.uniforms.catRim = rim;
+              shader.fragmentShader = `uniform vec3 catRim;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+                float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.8);
+                float backlight = smoothstep(-.65, .78, dot(normal, vec3(-.68, .59, -.4)));
+                outgoingLight += catRim * grazing * backlight;
+                #include <opaque_fragment>
+              `);
+            };
+          } else ditherFade(material, fade);
         }
         return material;
       };
