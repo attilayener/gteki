@@ -3495,9 +3495,9 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
+    if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
-    if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // Overview looks down on the underground model: Shinjuku's street surface layer (shown from any camera at
     // or above street level) would cover it with buildings and haze. The layer re-checks its own visibility on
     // every render pass, so veto it through its suppressed flag rather than setting visible once.
@@ -3572,6 +3572,19 @@ export class Explorer {
   get interaction(): InteractionState { return this.interactionController.state; }
 
   interact(): void {
+    const near = this.interactionController.state.nearId;
+    const lift = this.stationScene?.interactables?.find(spec => spec.id === near)?.lift;
+    if (lift) {
+      const { x, y, z } = lift.arrival;
+      this.pos.set(x, y, z);
+      this.lastAvatarPos.copy(this.pos);
+      this.yaw = this.bodyYaw = 0;
+      this.pitch = 0;
+      this.camDistance = Math.min(this.camDistance, FOLLOW_CAT_NEXT.distance);
+      this.teleported = true;
+      this.publishInteraction(this.interactionController.update(0, { position: this.pos, moving: false, mode: this.mode }));
+      return;
+    }
     const state = this.interactionController.start();
     this.publishInteraction(state);
     // Near a usable interactable the interaction wins; anywhere else E meows.
