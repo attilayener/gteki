@@ -3354,6 +3354,10 @@ export class Explorer {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
     }
+    if (this.look && this.openingOrigin === "poi:exit:1") {
+      const ribbon = this.routeGroup.getObjectByName("route-ribbon");
+      if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
+    }
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels();

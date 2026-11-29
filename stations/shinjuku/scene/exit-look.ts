@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
+import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
@@ -165,22 +166,26 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
   canvas.width = 768;
   canvas.height = 160;
   const ink = canvas.getContext("2d")!;
+  ink.fillStyle = OEDO_MAGENTA;
+  ink.fillRect(24, 27, 106, 106);
   ink.fillStyle = "#f8ecce";
-  ink.font = '600 89px "GTEki Sign JP", sans-serif';
-  ink.fillText("1", 75, 117);
-  ink.font = '600 51px "GTEki Sign JP", sans-serif';
-  ink.fillText("出口 / Exit 1", 172, 102);
-  ink.fillStyle = night ? "#c57991" : "#81c7d5";
-  ink.fillRect(175, 118, 388, 5);
+  ink.font = '600 46px "GTEki Sign JP", sans-serif';
+  ink.fillText("E27", 31, 97);
+  ink.font = '600 49px "GTEki Sign JP", sans-serif';
+  ink.fillText("大江戸線 新宿駅", 152, 73);
+  ink.fillText("1 出口", 563, 73);
+  ink.font = '600 35px "GTEki Sign JP", sans-serif';
+  ink.fillText("Oedo Line Shinjuku", 152, 120);
+  ink.fillText("Exit 1", 563, 120);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: .25, fog: false });
-  const geometry = new THREE.PlaneGeometry(1.43, .298);
+  const geometry = new THREE.PlaneGeometry(1.81, .377);
   resources.add(map).add(material).add(geometry);
   const sign = new THREE.Mesh(geometry, material);
   sign.name = "exit1-illuminated-lettering";
-  sign.position.set(0, 2.35, 2.793);
+  sign.position.set(0, 2.23, 2.793);
   sign.rotation.y = Math.PI;
   root.add(sign);
   return {
