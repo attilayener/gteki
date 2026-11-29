@@ -120,7 +120,7 @@ const RUN = WALKER_SPEED.runMps;
 const ZONE_RECHECK_M2 = 0.25;
 const ZONE_DAMP = 1 / 1.2;
 const ZONE_EPS = 1e-3;
-const CAT_INDOOR_RIM = new THREE.Color("#fff0da").multiplyScalar(.25);
+const CAT_INDOOR_RIM = new THREE.Color("#fff0da").multiplyScalar(.22);
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
 
@@ -347,7 +347,7 @@ export class Explorer {
   /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
   readonly previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
-  private readonly catRim = { value: new THREE.Color(0) };
+  private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private get look(): StationLook | undefined {
     return this.station?.key === "shinjuku" ? this.requestedLook : undefined;
   }
@@ -1300,7 +1300,9 @@ export class Explorer {
     if (!fog) return;
     if (this.look) {
       const indoors = 1 - THREE.MathUtils.smoothstep(this.pos.y, -2.2, -.25);
-      this.catRim.value.set(this.look === "day" ? "#ffd695" : "#afc9ef").multiplyScalar(.32).lerp(CAT_INDOOR_RIM, indoors);
+      const day = this.look === "day";
+      this.catLight.rim.value.set(day ? "#ffd695" : "#afc9ef").multiplyScalar(day ? 0.29 : 0.42).lerp(CAT_INDOOR_RIM, indoors);
+      this.catLight.fur.value = THREE.MathUtils.lerp(day ? 0.94 : 1.12, 0.72, indoors);
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
@@ -1430,7 +1432,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catLight: this.requestedLook && this.catAvatar ? this.catLight : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -1454,7 +1456,9 @@ export class Explorer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
-      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.34 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
+      const shadow = this.catAvatar ? contactShadow(0.3, this.look ? 0.56 : 0.28) : contactShadow(0.42);
+      if (this.catAvatar && this.look) shadow.scale.x = 0.7;
+      this.avatarMarker = [shadow, ring, ...this.pawShadows];
       this.avatar.add(...this.avatarMarker);
     }
   }
@@ -1510,7 +1514,8 @@ export class Explorer {
     void this.avatarRig?.loadGlb();
     this.station = station;
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
-    this.catRim.value.set(0);
+    this.catLight.rim.value.set(0);
+    this.catLight.fur.value = 1;
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
