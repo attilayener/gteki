@@ -133,8 +133,8 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
     }).observe(document, { subtree: true, childList: true, attributes: true });
   });
   await ready(page, url, info);
-  expect(await page.locator("html").getAttribute("data-cold-open")).toBe("1");
   await settleFrames(page, "cold open");
+  expect(await page.locator("html").getAttribute("data-cold-open")).toBe("1");
   await expect(page.locator(".cold-open")).toBeVisible();
   expect(await page.evaluate(() => (window as any).__panelSeen)).toBe(false);
   expect(await page.locator(".station-select").inputValue()).toBe("shinjuku");
