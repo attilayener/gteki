@@ -116,8 +116,9 @@ function interiorGraphics() {
 }
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
+  const model = ctx.previewNext && kit === "exit1" ? "exit1_preview" : kit;
   const [{ scene: root }, lightMap] = await Promise.all([
-    ctx.loadGlb(`assets/look/gteki_shinjuku_${kit}.glb`),
+    ctx.loadGlb(`assets/look/gteki_shinjuku_${model}.glb`),
     ctx.loadTexture(`assets/look/${kit}-${bake}.webp`, { flipY: false }),
   ]);
   lightMap.channel = 1;
@@ -167,7 +168,6 @@ export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
       m.userData.exitLook = true;
       if (["gteki_exit1_landing", "gteki_exit1_tread", "gteki_exit1_nosing"].includes(m.name)) {
         object.userData.goldenRole = "stairs_ramps"; // Authored walking finishes already follow the opening.
-        if (ctx.previewNext && m.name !== "gteki_exit1_landing") object.visible = false; // Next retains the procedural flight and its baked cuts.
       }
       if (m.name === "gteki_exit1_glass") {
         m.color.set(night ? "#597fa4" : "#79c9ce");
