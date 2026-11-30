@@ -1,7 +1,7 @@
 import type * as T from "three";
 import type { SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
+import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
 import type { DepatoLayout } from "./layout.ts";
@@ -10,6 +10,7 @@ import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmar
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture) {
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
+  const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
   const luminePreview = plan.input.store.id.startsWith("lumine-") || plan.input.store.id === "newoman-shinjuku";
   const isetanMain = plan.input.store.id === "isetan-shinjuku-main";
@@ -30,8 +31,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (support) mesh.userData.gtekiStairWalkSupport = true;
     physicalGeometry.push(g); target.push(mesh);
   };
-  const shape = (y: number, hole: boolean, ceiling = false) => {
-    const s = new THREE.Shape(plan.input.footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
+  const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint) => {
+    const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
     if (hole) {
       const { x, from, to, width } = plan.stair;
       s.holes.push(new THREE.Path([[x-width/2,-from],[x+width/2,-from],[x+width/2,-to],[x-width/2,-to]].map(([x,z]) => new THREE.Vector2(x!,z!))));
@@ -47,8 +48,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const cube = (x:number,y:number,z:number,w:number,h:number,d:number,yaw=0) => {
     const g = new THREE.BoxGeometry(w,h,d).toNonIndexed(); g.rotateY(yaw); g.translate(x,y,z); return g;
   };
-  const walls = (level:string, y:number, clear:number) => {
+  const roof = plan.input.roof;
+  const footprint = plan.input.footprint;
+  const covered = roof ? footprint.flatMap((a, i) => {
+    const b = footprint[(i + 1) % footprint.length]!;
+    const points = a[0] < roof.edgeX ? [a] : [];
+    if ((a[0] < roof.edgeX) !== (b[0] < roof.edgeX)) {
+      points.push([roof.edgeX, a[1] + (b[1] - a[1]) * (roof.edgeX - a[0]) / (b[0] - a[0])]);
+    }
+    return points;
+  }) : footprint;
+  const walls = (level:string, y:number, clear:number, deck:typeof roof) => {
     const pieces:T.BufferGeometry[]=[];
+    const rails:T.BufferGeometry[]=[];
     for (let i=0;i<plan.input.footprint.length;i++) {
       const a=plan.input.footprint[i]!, b=plan.input.footprint[(i+1)%plan.input.footprint.length]!;
       const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -56,15 +68,45 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const t=((e.point[0]-a[0])*(b[0]-a[0])+(e.point[1]-a[1])*(b[1]-a[1]))/length**2;
         return t>=0 && t<=1 && Math.hypot(e.point[0]-a[0]-t*(b[0]-a[0]),e.point[1]-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
       }).sort((a,b)=>a-b);
-      const part=(from:number,to:number,bottom=y,height=clear)=>{
+      const section=(from:number,to:number,bottom:number,height:number,depth=0.16)=>{
         const t=(from+to)/2/length;
-        pieces.push(cube(a[0]+(b[0]-a[0])*t,bottom+height/2,a[1]+(b[1]-a[1])*t,to-from,height,0.16,-Math.atan2(b[1]-a[1],b[0]-a[0])));
+        return cube(a[0]+(b[0]-a[0])*t,bottom+height/2,a[1]+(b[1]-a[1])*t,to-from,height,depth,-Math.atan2(b[1]-a[1],b[0]-a[0]));
       };
+      const part=(from:number,to:number,bottom=y,height=clear)=>{
+        pieces.push(section(from,to,bottom,height));
+      };
+      if(deck){
+        const cut = (deck.edgeX - a[0]) / (b[0] - a[0]) * length;
+        const points = cut > 0 && cut < length ? [0, cut, length] : [0, length];
+        for (const [j, to] of points.slice(1).entries()) {
+          const from = points[j]!;
+          if (a[0] + (b[0] - a[0]) * (from + to) / (2 * length) < deck.edgeX) {
+            part(from, to);
+          } else {
+            part(from, to, y, 0.2);
+            rails.push(section(from,to,y+1.02,0.07,0.08),section(from,to,y+0.56,0.05,0.05));
+            const posts = Math.ceil((to - from) / 4);
+            for(let k=0;k<posts;k++){
+              const d=from+(to-from)*(k+0.5)/posts;
+              rails.push(section(d-0.045,d+0.045,y+0.2,0.84,0.08));
+            }
+            physical(section(from,to,y,1.1),colliders);
+          }
+        }
+        continue;
+      }
       let start=0;
       for(const door of cuts){part(start,door-2);part(door-2,door+2,y+2.8,clear-2.8);start=door+2;}
       part(start,length);
     }
-    const merged=mergeGeometries(pieces); pieces.forEach(g=>g.dispose()); return merged;
+    if(deck){
+      const [front,back]=covered.filter(([x])=>x===deck.edgeX).map(([,z])=>z).sort((a,b)=>a-b);
+      const passage = plan.stair.to + 2;
+      for(const [a,b] of [[front!,passage-2],[passage+2,back!]]) {
+        pieces.push(cube(deck.edgeX,y+clear/2,(a!+b!)/2,0.16,clear,b!-a!));
+      }
+    }
+    const merged=mergeGeometries(pieces); pieces.forEach(g=>g.dispose()); return {wallG:merged,rails};
   };
   const levels=plan.floors.map((floor,index)=>{
     const y=plan.height(floor.level), food=floor.category==="food-hall" || floor.category==="sweets";
@@ -72,11 +114,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const rise=plan.floors[index+1] ? plan.height(plan.floors[index+1]!.level)-y : Infinity;
     const clear=Math.min(food?3.1:isetanMain&&floor.level==="7F"?3.4:3.8,odakyuOrKeio?rise-0.12:luminePreview?rise-0.2:Infinity);
     const rooftop=(fullIsetan || fullStore || luminePreview) && floor.category==="rooftop";
-    const defaultCounters=odakyuOrKeio&&rooftop?[]:isetanMain&&food&&phone
+    const deck = floor.level === roof?.level ? roof : undefined;
+    const defaultCounters=deck?plan.counters.filter(([x])=>x+0.6<deck.edgeX):odakyuOrKeio&&rooftop?[]:isetanMain&&food&&phone
       ? plan.counters.filter(([x],i)=>Math.abs(x-plan.aisleX)<11 || i%3===0)
       : plan.counters;
-    const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):index+1<plan.floors.length?plan.height(plan.floors[index+1]!.level)-y:clear;
-    const floorG=shape(y,index>0), ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,index+1<plan.floors.length,true)), wallG=walls(floor.level,y,wallHeight);
+    const next=plan.floors[index+1], up=next && plan.flight(next.level), down=index>0 && plan.flight(floor.level);
+    const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):up?plan.height(next.level)-y:clear;
+    const floorG=shape(y,Boolean(down)), ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,Boolean(up),true,deck?covered:footprint));
+    const {wallG,rails}=walls(floor.level,y,wallHeight,deck);
     if(plan.input.store.id==="tobu-ikebukuro" && floor.level==="B1"){
       // The x18 station stairs cross Tobu's illustrative B1 ceiling.
       const left=-111, right=-90, front=-159.5, back=-148;
@@ -87,28 +132,33 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     const ceilingG=ceilingMesh?.geometry;
     physical(floorG.clone(),walkable); if(ceilingG)physical(ceilingG.clone(),colliders); physical(wallG.clone(),colliders);
-    if(index>0){
+    if(down){
       // The follow boom must clear the upper floor even while its endpoint is over the well.
       physical(cube(plan.stair.x,y+0.08,(plan.stair.from+plan.stair.to)/2,plan.stair.width,0.16,plan.stair.to-plan.stair.from),cameraBlockers);
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
     }
-    if(index>0)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
+    if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
     const floorBays=plan.floorBays?.[floor.level];
     const counterWidth=floorBays?.width??4;
     const counters=floorBays?.positions??defaultCounters.map(([x,z])=>({x,z,facing:x<plan.aisleX?1:-1}));
     for(const {x,z} of counters) physical(cube(x,y+0.48,z,1.1,0.96,counterWidth),colliders);
+    for(const lift of plan.input.lifts??[]){
+      if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
+    }
     if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,rooftop,floorG,ceilingG,wallG,counters,counterWidth,floorBays};
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,floorBays,rails};
   });
   function directoryStand(y:number,z:number) {
     return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
   }
   const flights=levels.slice(1).flatMap((upper,i)=>{
+    if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
     return [-1,1].map(side=>{
       const a=new THREE.Vector3(x+side*0.95,side<0?lower.y:upper.y,from);
       const b=new THREE.Vector3(x+side*0.95,side<0?upper.y:lower.y,to);
-      const parts=buildEscalator(a,b,ctx.quality);
+      const mode=upper.down;
+      const parts=mode==="stairs"?buildStairs(a,b,1,ctx.quality):buildEscalator(a,b,ctx.quality);
       if(fullIsetan && upper.rooftop && side>0){
         // The walk support is excluded from camera casts. Stop the uphill boom on the rendered treads.
         const treads=parts.filter(p=>p.material==="escStep"&&!p.walkableOnly);
@@ -120,11 +170,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(part.position,3)); g.computeVertexNormals();
         physical(g,part.role==="walkable"?walkable:colliders,part.walkableOnly===true);
         if(part.role==="walkable"){
-          const mesh=walkable.at(-1)!; mesh.userData.gteki_role="escalator"; connectorRoot.add(mesh);
+          const mesh=walkable.at(-1)!; mesh.userData.gteki_role=mode; connectorRoot.add(mesh);
         }
       }
       // The shared family supplies steps, skirts, glass and rubber. Yellow nosings are store-neutral.
-      return {lower:i,upper:i+1,a,b,parts};
+      return {lower:i,upper:i+1,a,b,parts,mode};
     });
   });
   const bridges:T.BufferGeometry[]=[];
@@ -158,7 +208,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
     const counterMat=basic("#e6ddcd"), glassMat=glass(), bronze=standard(LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     glassMat.forceSinglePass=phone;
-    counterMat.color.multiplyScalar((fullStore||fullIsetan||luminePreview)?0.65:0.9);
+    counterMat.color.multiplyScalar((fullStore||fullIsetan||sunshine||luminePreview)?0.65:0.9);
     const atlasPx=1024, signFont=(px:number)=>`600 ${px}px "GTEki Sign JP"`;
     const measure=typeof document==="undefined"?null:document.createElement("canvas").getContext("2d")!;
     const newPage=()=>{
@@ -282,7 +332,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for(const l of levels){
       const group=new THREE.Group(), landing=new THREE.Group();groups.push(group);landingGroups.push(landing);root.add(group,landing);
       const fm=basic("#d6cfc2");
-      if(fullStore||fullIsetan||luminePreview){
+      if(fullStore||fullIsetan||sunshine||luminePreview){
         fm.lightMap=pool;fm.lightMapIntensity=3.3;
       }else{
         fm.map=pool;
@@ -300,7 +350,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });
       // Finish the slab's well reveals between the lower ceiling and upper floor.
-      if(l.index+1<levels.length){
+      if(l.up){
         const top=levels[l.index+1]!.y,bottom=l.y+l.clear,h=top-bottom,{x,from,to,width}=plan.stair;
         const reveals=[...[-1,1].map(side=>cube(x+side*(width/2+0.04),(top+bottom)/2,(from+to)/2,0.08,h,to-from)),
           ...[from-0.04,to+0.04].map(z=>cube(x,(top+bottom)/2,z,width+0.16,h,0.08))];
@@ -315,7 +365,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const pad=cube(plan.aisleX,l.y-0.035,plan.stair.to+1,5,0.07,2);retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
       const discs:{x:number;y:number;z:number}[]=[];
       if(!l.rooftop)for(let z=Math.ceil(plan.bounds.front/4.4)*4.4;z<plan.bounds.back;z+=4.4)for(let x=Math.ceil(plan.bounds.left/4.4)*4.4;x<plan.bounds.right;x+=4.4){
-        if(plan.contains([x,z]) && !(Math.abs(x-plan.stair.x)<2.3 && z>plan.stair.from && z<plan.stair.to))discs.push({x,y:l.y+l.clear-0.025,z});
+        if((!l.deck || x<l.deck.edgeX) && (!sunshine || (Math.abs(x-plan.aisleX)<16 && z>plan.stair.from-12 && z<plan.stair.to+16)) && plan.contains([x,z]) && !(Math.abs(x-plan.stair.x)<2.3 && z>plan.stair.from && z<plan.stair.to))discs.push({x,y:l.y+l.clear-0.025,z});
       }
       if(!l.rooftop){
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
@@ -334,6 +384,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       const frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
+      frames.push(...l.rails.map(g=>g.clone()));
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
       if(!plan.input.entrances.some(e=>e.inward)) {
       for(const axis of [0,1] as const){
@@ -492,6 +543,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         // Glazed leaves stand open against the jambs, never across the walk line.
         for(const side of [-1,1])glassPieces.push(cube(e.point[0]+(front?side*1.8:-0.65),l.y+1.3,e.point[1]+(front?0.65:side*1.8),front?0.025:1.3,2.6,front?1.3:0.025));
       }
+      for(const lift of plan.input.lifts??[]){
+        if(l.floor.level!==lift.from && l.floor.level!==lift.to)continue;
+        const destination=l.floor.level===lift.from?lift.to:lift.from;
+        const level=roof && destination===roof.level && lift.x>roof.edgeX?"RF":destination;
+        for(const side of [-1,1])frames.push(cube(lift.x+side*0.46,l.y+1.1,lift.z+0.85,0.88,2.2,0.1));
+        board(lift.x,l.y+2.55,lift.z+0.79,wayfinding({ja:`${lift.label.ja} ${level}`,en:`${lift.label.en} ${level}`},false),Math.PI,2.3,0.56);
+        // The floor marker faces arriving riders at eye level, below the phone HUD.
+        const roofStop = l.deck && lift.x > l.deck.edgeX;
+        const markerZ = lift.z - 7.5;
+        board(lift.x,l.y+1.68,markerZ,roofStop?wayfinding(l.deck!.label,false):headerSlot,0,2.3,0.56);
+        for(const side of [-1,1])frames.push(cube(lift.x+side*1.05,l.y+0.7,markerZ,0.04,1.4,0.04));
+      }
       // Non-emissive floor directory; underline marks this floor without a colour code.
       for(const [i,z] of directoryStops.entries()){
         if(odakyuOrKeio){
@@ -503,6 +566,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }else if(fullStore){
           board(directoryX,l.y+1.05,z,directorySlot!,Math.PI/2,3.9,1.55);
           frames.push(directoryStand(l.y,z));
+        }else if(sunshine){
+          const yaw=i===0?0:Math.PI;
+          directorySlots.forEach((s,row)=>board(plan.aisleX-3-Math.floor(row/8)*2.4,l.y+2.6-(row%8)*0.23,z,s,yaw,2.35,0.21));
         }else{
           const yaw=i===0?0:Math.PI, x=plan.aisleX-3,rowHeight=Math.min(1,2/plan.floors.length);
           plan.floors.forEach((_,row)=>board(x,l.y+2.3-row*rowHeight,z,directorySlots[row]!,yaw,3.8,0.95*rowHeight));
@@ -521,7 +587,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         board(plan.aisleX,signY,plan.stair.to+(seibuB2?6:5),headerSlot,0,3.4,0.45);
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
-      if(l.index>0)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
+      if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic("#e5d9c4")));}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
@@ -550,6 +616,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for(const lower of levels.slice(0,-1)){
       const pair=flights.filter(f=>f.lower===lower.index);
       const group=new THREE.Group();flightGroups.push(group);root.add(group);
+      if(!pair.length)continue;
       const solids:T.BufferGeometry[]=[], glasses:T.BufferGeometry[]=[];
       for(const flight of pair)for(const p of flight.parts.filter(p=>!p.walkableOnly&&!p.soffit)){
         const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p.position,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(p.normal,3));
@@ -558,7 +625,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));(p.material==="glass"?glasses:solids).push(g);
       }
       // Closely spaced steel panel joints finish the underside, rather than isolated light rectangles.
-      for(const flight of pair){
+      for(const flight of pair.filter(f=>f.mode==="escalator")){
         const dz=flight.b.z-flight.a.z,dy=flight.b.y-flight.a.y,angle=Math.atan2(dy,dz),length=Math.hypot(dz,dy);
         for(let d=0.6;d<length;d+=0.9){
           const g=new THREE.BoxGeometry(1.5,0.018,0.025).toNonIndexed();g.rotateX(-angle);
@@ -566,17 +633,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           g.deleteAttribute("uv");const c=new THREE.Color("#72878b");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[c.r,c.g,c.b]).flat(),3));solids.push(g);
         }
       }
-      for(const flight of pair)for(let i=0;i<=30;i++){
+      for(const flight of pair.filter(f=>f.mode==="escalator"))for(let i=0;i<=30;i++){
         const t=i/30,g=cube(flight.a.x,THREE.MathUtils.lerp(flight.a.y,flight.b.y,t)+0.012,THREE.MathUtils.lerp(flight.a.z,flight.b.z,t),0.98,0.015,0.025);
         g.deleteAttribute("uv");const color=new THREE.Color("#f2c94c");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[color.r,color.g,color.b]).flat(),3));solids.push(g);
       }
-      const solid=mergeGeometries(solids),glassG=mergeGeometries(glasses);retain(solid);retain(glassG);solids.forEach(g=>g.dispose());glasses.forEach(g=>g.dispose());
+      const solid=mergeGeometries(solids);retain(solid);solids.forEach(g=>g.dispose());
       const steel=basic("#ffffff");steel.vertexColors=true;const finishMesh=new THREE.Mesh(solid,steel);finishMesh.name=`retail-escalators-${lower.floor.level}`;
-      group.add(finishMesh,new THREE.Mesh(glassG,glassMat));
+      group.add(finishMesh);
+      if(glasses.length){const glassG=retain(mergeGeometries(glasses));glasses.forEach(g=>g.dispose());group.add(new THREE.Mesh(glassG,glassMat));}
     }
     bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
-    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15,
-      capacity:levels.map(({floor})=>({level:floor.level,listings:floor.tenants.length,bays:plan.counters.length,gap:Math.max(0,floor.tenants.length-plan.counters.length)}))};
+    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
+      capacity:levels.map(({floor,counters})=>({level:floor.level,listings:floor.tenants.length,bays:counters.length,gap:Math.max(0,floor.tenants.length-counters.length)}))};
   };
   const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
@@ -592,11 +660,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(!loaded){loaded=true;load();}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
-      if(fullStore||fullIsetan||luminePreview)shellGroups.forEach((g,i)=>{g.visible=Math.abs(i-floor)<=1;});
-      const riding=p.y>levels[floor]!.y+0.25 && floor+1<levels.length;
+      if(sunshine){
+        const current=levels[floor]!;
+        shellGroups.forEach((g,i)=>{g.visible=i===floor || (i===floor-1 && Boolean(current.down)) || (i===floor+1 && Boolean(current.up));});
+      }else if(fullStore||fullIsetan||luminePreview)shellGroups.forEach((g,i)=>{g.visible=Math.abs(i-floor)<=1;});
+      const riding=p.y>levels[floor]!.y+0.25 && levels[floor]!.up;
       if(riding)landingGroups[floor+1]!.visible=true;
       flightGroups.forEach((g,i)=>g.visible=i===floor || i+1===floor);
     },
-    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
+    dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG?.dispose();l.wallG.dispose();l.rails.forEach(g=>g.dispose());}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
   };
 }
