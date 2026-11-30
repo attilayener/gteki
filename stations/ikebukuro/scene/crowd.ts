@@ -1461,7 +1461,7 @@ export function buildCrowd(
   return {
     group,
     update,
-    reactToCat: catTargets ? (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
+    ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
       let best = verb === "rub" ? 0.8 ** 2 : 2 ** 2;
       let index = -1;
       for (let i = 0; i < ambientCount; i++) {
@@ -1476,7 +1476,7 @@ export function buildCrowd(
       const rub = verb === "rub";
       reaction = { index, cat: cat.clone(), rub, until: clock + (rub ? 1.45 : 1.15) };
       return catTargets[index]!.clone();
-    } : undefined,
+    } } : {}),
     setCameraFocus(x: number | null, y = 0, z = 0, sign: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null = null, opening: { camera: THREE_NS.Camera; floorY: number } | null = null, avatar?: { x: number; y: number; z: number } | null) {
       const released = openingZone !== null && opening === null;
       if (released) {
