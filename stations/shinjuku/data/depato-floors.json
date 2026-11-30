@@ -25781,6 +25781,11 @@
               "en": "マッキントッシュ ロンドン",
               "category": "婦人靴",
               "zone_text": "婦人靴"
+            },
+            {
+              "ja": "ハンズ新宿店",
+              "en": "ハンズ新宿店",
+              "category": "総合雑貨"
             }
           ],
           "source": "https://www.takashimaya.co.jp/shinjuku/floor/building_01/floor_02.html",
@@ -30596,6 +30601,375 @@
           ],
           "source": "https://www.takashimaya.co.jp/shinjuku/floor/building_01/floor_14.html",
           "read": "2026-11-22",
+          "tenant_coverage": "complete"
+        }
+      ]
+    },
+    {
+      "id": "shinjuku-marui-men",
+      "name": {
+        "ja": "新宿マルイ メン",
+        "en": "Shinjuku Marui Men"
+      },
+      "building": null,
+      "floors": [
+        {
+          "level": "1F",
+          "order": 1,
+          "category": "other",
+          "label": {
+            "ja": "1F",
+            "en": "1F"
+          },
+          "tenants": [
+            {
+              "ja": "ハーレーダビッドソンＳＴＹＬＥ新宿",
+              "en": "ハーレーダビッドソンＳＴＹＬＥ新宿"
+            },
+            {
+              "ja": "ファブリス　イケテイ",
+              "en": "ファブリス　イケテイ",
+              "category": "バッグ・革小物"
+            },
+            {
+              "ja": "LION HEART",
+              "en": "LION HEART"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=1F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "2F",
+          "order": 2,
+          "category": "other",
+          "label": {
+            "ja": "2F",
+            "en": "2F"
+          },
+          "tenants": [
+            {
+              "ja": "池田屋",
+              "en": "池田屋",
+              "category": "ランドセル　バッグ　革小物　財布"
+            },
+            {
+              "ja": "エポスカードセンター",
+              "en": "エポスカードセンター",
+              "category": "カード発行/更新・運転免許・ETCカード"
+            },
+            {
+              "ja": "おたからや",
+              "en": "おたからや",
+              "category": "買取専門店"
+            },
+            {
+              "ja": "リーン・ロゼ",
+              "en": "リーン・ロゼ",
+              "category": "インテリア・インテリア雑貨"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=2F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "3F",
+          "order": 3,
+          "category": "other",
+          "label": {
+            "ja": "3F",
+            "en": "3F"
+          },
+          "tenants": [
+            {
+              "ja": "エクステッドラボ",
+              "en": "エクステッドラボ",
+              "category": "アパレル・雑貨"
+            },
+            {
+              "ja": "クインクラシコ",
+              "en": "クインクラシコ"
+            },
+            {
+              "ja": "タケオキクチ",
+              "en": "タケオキクチ",
+              "category": "メンズファッション"
+            },
+            {
+              "ja": "トルネードマート",
+              "en": "トルネードマート",
+              "category": "メンズファッション"
+            },
+            {
+              "ja": "netkeiba STORE",
+              "en": "netkeiba STORE",
+              "category": "アパレル、帽子、生活雑貨、競馬グッズ"
+            },
+            {
+              "ja": "フープディドゥ",
+              "en": "フープディドゥ",
+              "category": "メンズシューズ"
+            },
+            {
+              "ja": "リエラボ　ニコルクラブフォーメン",
+              "en": "リエラボ　ニコルクラブフォーメン",
+              "category": "メンズファッション"
+            },
+            {
+              "ja": "RENNEN by HALB",
+              "en": "RENNEN by HALB",
+              "category": "アパレル・雑貨"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=3F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "4F",
+          "order": 4,
+          "category": "other",
+          "label": {
+            "ja": "4F",
+            "en": "4F"
+          },
+          "tenants": [
+            {
+              "ja": "AND BLINQ",
+              "en": "AND BLINQ",
+              "category": "アイリブートサロン"
+            },
+            {
+              "ja": "ウインズハウス",
+              "en": "ウインズハウス",
+              "category": "革小物・ベルト・バッグ・アクセサリー"
+            },
+            {
+              "ja": "グラスオニオン",
+              "en": "グラスオニオン",
+              "category": "ファッション雑貨"
+            },
+            {
+              "ja": "コレクティブ　ユニオンステーション",
+              "en": "コレクティブ　ユニオンステーション"
+            },
+            {
+              "ja": "Deep see",
+              "en": "Deep see",
+              "category": "バッグ・雑貨"
+            },
+            {
+              "ja": "ディールデザイン",
+              "en": "ディールデザイン",
+              "category": "アクセサリー"
+            },
+            {
+              "ja": "晴れ着の丸昌",
+              "en": "晴れ着の丸昌",
+              "category": "レンタル袴"
+            },
+            {
+              "ja": "ユーエスボーダー",
+              "en": "ユーエスボーダー"
+            },
+            {
+              "ja": "ロワード",
+              "en": "ロワード",
+              "category": "メンズバッグ・革小物"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=4F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "5F",
+          "order": 5,
+          "category": "other",
+          "label": {
+            "ja": "5F",
+            "en": "5F"
+          },
+          "tenants": [
+            {
+              "ja": "ガルニエ",
+              "en": "ガルニエ"
+            },
+            {
+              "ja": "ハイストリート　トーキョー",
+              "en": "ハイストリート　トーキョー",
+              "category": "メンズファッション"
+            },
+            {
+              "ja": "ハードオフ新宿",
+              "en": "ハードオフ新宿",
+              "category": "中古品販売・買取・リユース"
+            },
+            {
+              "ja": "ムッシュニコル キャナルドゥ　コンセプトストア",
+              "en": "ムッシュニコル キャナルドゥ　コンセプトストア",
+              "category": "メンズファッション"
+            },
+            {
+              "ja": "メンズ　メルローズ",
+              "en": "メンズ　メルローズ",
+              "category": "メンズファッション"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=5F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "6F",
+          "order": 6,
+          "category": "other",
+          "label": {
+            "ja": "6F",
+            "en": "6F"
+          },
+          "tenants": [
+            {
+              "ja": "ドローンスクール新宿",
+              "en": "ドローンスクール新宿",
+              "category": "スクール/体験イベント"
+            },
+            {
+              "ja": "日本カジノスクール / JCS Hold’em",
+              "en": "日本カジノスクール / JCS Hold’em",
+              "category": "スクール"
+            },
+            {
+              "ja": "BABY CUE",
+              "en": "BABY CUE",
+              "category": "ガチャ・ゲーム"
+            },
+            {
+              "ja": "マニネイル",
+              "en": "マニネイル",
+              "category": "ネイルサロン"
+            },
+            {
+              "ja": "らしんばん",
+              "en": "らしんばん",
+              "category": "アニメ・コンテンツ"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=6F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "7F",
+          "order": 7,
+          "category": "other",
+          "label": {
+            "ja": "7F",
+            "en": "7F"
+          },
+          "tenants": [
+            {
+              "ja": "アニメイト新宿",
+              "en": "アニメイト新宿"
+            },
+            {
+              "ja": "お直し工房　フィット",
+              "en": "お直し工房　フィット"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=7F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "8F",
+          "order": 8,
+          "category": "other",
+          "label": {
+            "ja": "8F",
+            "en": "8F"
+          },
+          "tenants": [
+            {
+              "ja": "エンタメ",
+              "en": "エンタメ"
+            },
+            {
+              "ja": "シューティングレンジTARGET-１",
+              "en": "シューティングレンジTARGET-１",
+              "category": "エアガン"
+            }
+          ],
+          "source": "https://www.0101.co.jp/074/info/?floor=8F",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        }
+      ]
+    },
+    {
+      "id": "takashimaya-shinjuku-south",
+      "name": {
+        "ja": "タカシマヤ タイムズスクエア 南館",
+        "en": "Takashimaya Times Square South Building"
+      },
+      "building": null,
+      "floors": [
+        {
+          "level": "1F",
+          "order": 1,
+          "category": "other",
+          "label": {
+            "ja": "南館 1F",
+            "en": "South Building 1F"
+          },
+          "tenants": [
+            {
+              "ja": "ニトリ",
+              "en": "ニトリ",
+              "category": "家具・インテリア"
+            }
+          ],
+          "source": "https://www.takashimaya.co.jp/shinjuku/timessquare/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "6F",
+          "order": 6,
+          "category": "other",
+          "label": {
+            "ja": "南館 6F",
+            "en": "South Building 6F"
+          },
+          "tenants": [
+            {
+              "ja": "Books Kinokuniya Tokyo",
+              "en": "Books Kinokuniya Tokyo",
+              "category": "洋書専門店"
+            }
+          ],
+          "source": "https://www.takashimaya.co.jp/shinjuku/timessquare/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "7F",
+          "order": 7,
+          "category": "other",
+          "label": {
+            "ja": "南館 7F",
+            "en": "South Building 7F"
+          },
+          "tenants": [
+            {
+              "ja": "紀伊國屋サザンシアターTAKASHIMAYA",
+              "en": "紀伊國屋サザンシアターTAKASHIMAYA"
+            }
+          ],
+          "source": "https://www.takashimaya.co.jp/shinjuku/timessquare/",
+          "read": "2026-11-27",
           "tenant_coverage": "complete"
         }
       ]
