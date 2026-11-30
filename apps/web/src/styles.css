@@ -288,9 +288,9 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .cat-verbs-left { right: auto; left: 16px; }
 .cat-verbs-covered { visibility: hidden; }
 .app:has(.cat-verbs-shot) .hint { visibility: hidden; }
-.cat-verbs button { min-height: 44px; padding: 4px 10px; background: var(--glass-strong); touch-action: manipulation; }
+.cat-verbs button { min-height: 44px; padding: 4px 5px; font-size: 14px; background: var(--glass-strong); touch-action: manipulation; }
 @media (pointer: fine) {
-  .cat-verbs button::after { content: attr(title); margin-left: 8px; color: var(--muted); }
+  .cat-verbs button::after { content: attr(title); margin-left: 4px; color: var(--muted); }
 }
 @media (max-width: 720px) {
   .cat-verbs { grid-auto-flow: column; gap: 2px; translate: 0 var(--cat-verbs-y, 0px); }
