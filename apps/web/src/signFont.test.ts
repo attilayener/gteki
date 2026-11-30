@@ -37,6 +37,11 @@ describe("shared sign font loader", () => {
     await first;
     expect(api.constructor).toHaveBeenCalledWith("GTEki Sign JP", expect.stringContaining(".woff2"), expect.objectContaining({ weight: "500 800" }));
     expect(api.fonts.add).toHaveBeenCalledOnce();
+    const preview = api.loadSignFont(true);
+    expect(api.loadSignFont(true)).toBe(preview);
+    await preview;
+    expect(api.constructor).toHaveBeenCalledTimes(2);
+    expect(api.constructor.mock.calls[1]?.[1]).not.toBe(api.constructor.mock.calls[0]?.[1]);
     expect(api.warn).not.toHaveBeenCalled();
   });
 

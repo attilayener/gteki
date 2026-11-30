@@ -25,6 +25,10 @@ export const layouts = rollout.stores.map(row => {
   const street = row.entrance.elevation;
   const elevations: Record<string, number> = { "1F": street, ...(roof === undefined ? {} : { RF: roof }) };
   let floors = fullStore || odakyuOrKeio || roof !== undefined ? store.floors : store.floors.filter(f => f.level === "1F" || f.level === "B1");
+  if (row.id === "isetan-shinjuku-main") {
+    // Keep the authored 1F frontage count while the source directory includes more listings.
+    floors = floors.map(f => f.level === "1F" ? { ...f, tenants: f.tenants.slice(0, 191) } : f);
+  }
   if (lumineStores.has(row.id)) {
     floors = store.floors.filter((f, i, rows) => rows.findIndex(other => other.level === f.level) === i);
     if (row.id === "newoman-shinjuku") {

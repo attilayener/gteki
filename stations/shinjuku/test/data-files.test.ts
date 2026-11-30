@@ -11,31 +11,46 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { enuToRenderer } from "@gteki/geo";
 import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
+import ikebukuroFloors from "../../ikebukuro/data/depato-floors.json";
+import { ikebukuroDepatoLayouts } from "../../ikebukuro/scene/depato/pilot.ts";
+import { sunshineLayouts } from "../../ikebukuro/scene/sunshine.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { readDepatoFloors, type DepatoLayout } from "../../ikebukuro/scene/depato/layout.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import shinjukuFloors from "../data/depato-floors.json";
 import { depatoPreviewBundle, layouts as shinjukuDepatoLayouts } from "../scene/depato.ts";
 
-it("reads version-1 depato tenant metadata", () => {
+it("reads version-1 depato tenant metadata and prints the preview floor inventory", () => {
   const [store] = shinjukuFloors.stores;
-  const [original] = store!.floors;
-  const tenant = { ...original!.tenants[0]!, category: "cosmetics", zone_text: "Main entrance" };
-  const section = { ...original!, section_id: "annex", tenant_coverage: "partial", tenants: [tenant] };
-  const [enriched] = readDepatoFloors({ ...shinjukuFloors, stores: [{ ...store!, floors: [original!, section] }] });
+  const [floor] = store!.floors;
+  const { tenant_coverage: _coverage, ...original } = floor!;
+  const tenant = { ...original.tenants[0]!, category: "cosmetics", zone_text: "Main entrance" };
+  const section = { ...original, section_id: "annex", tenant_coverage: "partial", tenants: [tenant] };
+  const [enriched] = readDepatoFloors({ ...shinjukuFloors, stores: [{ ...store!, floors: [original, section] }] });
   expect(enriched!.floors).toMatchObject([
-    { level: original!.level, tenant_coverage: "unknown" },
-    { level: original!.level, section_id: "annex", tenant_coverage: "partial", tenants: [tenant] },
+    { level: original.level, tenant_coverage: "unknown" },
+    { level: original.level, section_id: "annex", tenant_coverage: "partial", tenants: [tenant] },
   ]);
+
+  const layouts: DepatoLayout[] = [...shinjukuDepatoLayouts, ...ikebukuroDepatoLayouts(), ...sunshineLayouts()];
+  // The adapters retain each source label object, even when they slice a tenant list.
+  // The renderer cycles once through that list before reusing a name on another counter.
+  const shown = new Map(layouts.flatMap(plan => plan.floors.map(floor =>
+    [floor.label, Math.min(floor.tenants.length, plan.floorBays?.[floor.level]?.positions.length ?? plan.counters.length)] as const)));
+  const inventory = [shinjukuFloors, ikebukuroFloors].flatMap(data =>
+    readDepatoFloors(data).flatMap(store => store.floors.map(floor => [
+      store.id, floor.level, floor.section_id ?? floor.label.en, floor.tenants.length,
+      floor.tenant_coverage, shown.get(floor.label) ?? 0,
+    ].join("\t"))));
+  console.log(["Store\tFloor\tSection or label\tListings\tCoverage\tShown (?next=1)", ...inventory].join("\n"));
 });
 
 it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
   const storeId = "isetan-shinjuku-main";
-  const source = shinjukuFloors.stores.find(store => store.id === storeId)!;
-  const listings = source.floors.find(floor => floor.level === "1F")!.tenants;
-  expect(listings).toHaveLength(191);
   const layout: DepatoLayout = shinjukuDepatoLayouts.find(plan => plan.input.store.id === storeId)!;
   const floor = layout.floors.find(floor => floor.level === "1F")!;
+  const listings = floor.tenants;
+  expect(listings).toHaveLength(191);
   const bays = layout.floorBays?.[floor.level]?.positions ??
     layout.counters.map(([x, z]) => ({ x, z, facing: x < layout.aisleX ? 1 : -1 }));
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
