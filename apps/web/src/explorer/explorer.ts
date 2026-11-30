@@ -411,7 +411,7 @@ export class Explorer {
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number }; cameraSide?: number } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3 }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
@@ -3623,6 +3623,13 @@ export class Explorer {
     this.avatar.rotation.y = this.bodyYaw;
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
+    const bar = this.catVerbBar;
+    if (bar && !bar.hidden) {
+      const cat = this.catScreenBox();
+      const controls = bar.getBoundingClientRect();
+      bar.classList.toggle("cat-verbs-covered", !!cat && cat.left < controls.right && cat.right > controls.left &&
+        cat.top < controls.bottom && cat.bottom > controls.top);
+    }
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
@@ -3710,10 +3717,9 @@ export class Explorer {
     this.catPose = pose;
     if (kind === "rub" && toward) {
       const dx = toward.x - this.pos.x, dz = toward.z - this.pos.z;
-      const tangent = Math.atan2(-dx, -dz) + Math.PI / 2;
-      const yaw = angleDelta(this.bodyYaw, tangent);
-      const facing = this.bodyYaw + (Math.abs(yaw) <= Math.PI / 2 ? yaw : angleDelta(this.bodyYaw, tangent + Math.PI));
-      pose.rub = { yaw: facing, side: Math.sign(Math.cos(facing) * dx - Math.sin(facing) * dz) || 1 };
+      const yaw = Math.atan2(-dz, dx) + Math.PI;
+      const shin = toward.clone().addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.095);
+      pose.rub = { yaw, side: -1, shin };
     }
     if (kind === "meow") {
       if (this.catMeowSound && this.ensureAudio()) this.catMeowSound(this.audio!.context, this.audio!.master);
@@ -3741,16 +3747,17 @@ export class Explorer {
     const pose = this.catPose;
     if (pose) pose.seconds += dt;
     this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side);
-    if (pose?.rub && pose.toward) {
-      const { seconds, toward, rub: { yaw, side } } = pose;
+    if (pose?.rub) {
+      const { seconds, rub: { yaw, side, shin } } = pose;
       const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.42) * (1 - THREE.MathUtils.smoothstep(seconds, 2.24, 2.65));
       const arc = THREE.MathUtils.smoothstep(seconds, 0.82, 1.98);
-      // The nose passes the near shin first, followed by the shoulder and flank.
-      const along = THREE.MathUtils.lerp(-0.18, 0.23, arc);
-      const clearance = side * (0.105 + 0.045 * (1 - arc) ** 2);
-      this.avatar.position.x = THREE.MathUtils.lerp(this.pos.x, toward.x - Math.sin(yaw) * along - Math.cos(yaw) * clearance, blend);
-      this.avatar.position.z = THREE.MathUtils.lerp(this.pos.z, toward.z - Math.cos(yaw) * along + Math.sin(yaw) * clearance, blend);
-      this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, yaw) * blend;
+      // Hold the cheek against one shin, then slide the flank around that same leg.
+      const heading = yaw - side * arc * 0.90;
+      const along = THREE.MathUtils.lerp(-0.23, 0.08, arc);
+      const clearance = side * THREE.MathUtils.lerp(0.20, 0.16, THREE.MathUtils.smoothstep(seconds, 0.42, 0.76));
+      this.avatar.position.x = THREE.MathUtils.lerp(this.pos.x, shin.x - Math.sin(heading) * along - Math.cos(heading) * clearance, blend);
+      this.avatar.position.z = THREE.MathUtils.lerp(this.pos.z, shin.z - Math.cos(heading) * along + Math.sin(heading) * clearance, blend);
+      this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, heading) * blend;
     }
     this.catScreen.copy(this.avatar.position);
     this.catScreen.y += 0.2;
@@ -4070,27 +4077,26 @@ export class Explorer {
     if (verb && verbWeight > 0) {
       const cat = verb.rub ? this.avatar.position : this.pos;
       const person = verb.toward;
-      verbTarget = cat.clone();
-      if (person) verbTarget.lerp(person, 0.37);
-      verbTarget.y += person ? (portrait ? 0.52 : 0.60) : 0.18;
-      const range = person ? (portrait ? 1.8 : 1.95) + 0.35 * cat.distanceTo(person) : portrait ? 1.43 : 1.08;
-      const facing = verb.rub?.yaw ?? this.bodyYaw;
-      const sidePosition = (side: number) => {
-        const angle = facing + side * (verb.rub ? Math.PI / 2 : verb.kind === "meow" ? 2.22 : 2.05);
-        return cat.clone().add(new THREE.Vector3(Math.sin(angle) * range, 0.30, Math.cos(angle) * range));
-      };
-      if (verb.cameraSide === undefined) {
-        const clearance = (side: number) => {
-          const end = sidePosition(side);
-          const span = this.sweepCatCamera(end);
-          return span - (person ? 0.5 * Math.max(0, end.distanceTo(cat) - end.distanceTo(person)) : 0);
+      if (person) {
+        const between = person.clone().sub(this.pos).setY(0);
+        const gap = between.length();
+        const bearing = Math.atan2(-between.z, between.x);
+        const angle = bearing - (verb.rub ? 0.55 : 0.18);
+        const range = verb.rub ? 2.05 : (portrait ? 2.65 + 0.70 * gap : 2.15 + 0.45 * gap);
+        // Look across the pair, with room for the responder's shoulders as they move.
+        verbTarget = verb.rub ? cat.clone().lerp(person, 0.48) : this.pos.clone().addScaledVector(between.normalize(), Math.max(0.43 * gap, 0.10 * range));
+        verbTarget.y += verb.rub ? 0.69 : 0.86;
+        desired.lerp(verbTarget.clone().setY(cat.y + 0.36).add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
+      } else {
+        verbTarget = cat.clone().add(new THREE.Vector3(0, 0.18, 0));
+        const range = portrait ? 1.43 : 1.08;
+        const sidePosition = (side: number) => {
+          const angle = this.bodyYaw + side * (verb.kind === "meow" ? 2.22 : 2.05);
+          return cat.clone().add(new THREE.Vector3(Math.sin(angle) * range, 0.30, Math.cos(angle) * range));
         };
-        if (verb.rub) {
-          const nearCat = -verb.rub.side;
-          verb.cameraSide = this.sweepCatCamera(sidePosition(nearCat)) + 0.35 >= this.sweepCatCamera(sidePosition(-nearCat)) ? nearCat : -nearCat;
-        } else verb.cameraSide = clearance(-1) >= clearance(1) ? -1 : 1;
+        verb.cameraSide ??= this.sweepCatCamera(sidePosition(-1)) >= this.sweepCatCamera(sidePosition(1)) ? -1 : 1;
+        desired.lerp(sidePosition(verb.cameraSide), verbWeight);
       }
-      desired.lerp(sidePosition(verb.cameraSide), verbWeight);
     }
     position.lerp(desired, snap || this.reducedMotion ? 1 : 1 - Math.exp(-dt * 14));
     position.y = desired.y;
