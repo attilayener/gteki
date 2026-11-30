@@ -1,11 +1,12 @@
 import type { BuildScene, SceneContext } from "@gteki/scene-api";
-import type { Edge, StationBundle } from "@gteki/schema";
+import type { Edge, Poi, StationBundle } from "@gteki/schema";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
+import { buildTobuInterior } from "./tobu-interior.ts";
 
 // PLATEAU context low GLB, ctx_bldg_t01_00: southern store wing of the connected
 // station building, clipped at z=70/180 and x=0 (authored internal partitions).
@@ -15,6 +16,18 @@ const floorStores = readDepatoFloors(floorData);
 const store = floorStores.find(s => s.id === "seibu-ikebukuro")!;
 const esola = rolloutData.stores.find(row => row.id === "esola-ikebukuro")!;
 const esolaApproach = esola.streetApproach!;
+const tobuId = "tobu-ikebukuro";
+const upperBank = { transfer: "8F", x: -70, from: -142, to: -130 };
+const towerPlate: PlanPoint[] = [[-78, -145], [-51, -145], [-52, -118], [-78, -118]];
+const lift = {
+  x: -75.5, z: -120.5, entrance: "1F", destinations: ["11F", "12F", "13F", "14F", "15F"],
+  source: "https://www.tobu-dept.jp/ikebukuro/event/detail/8830",
+};
+// Street waypoints from the Exit 18 stair top around the northwest corner to the existing retail apron.
+const tobuApproach = [
+  [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
+  [-126, -81, 32.8], [-125, -49, 32.68],
+];
 const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
@@ -25,15 +38,27 @@ const plan = () => depatoLayout({
 // Instance placement only: the accepted kit materials, lights and proportions are shared.
 const rolloutPlans = () => rolloutData.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
-  const layout = depatoLayout({ ...row, footprint: row.footprint as PlanPoint[],
+  const footprint = row.footprint as PlanPoint[];
+  const tobu = row.id === tobuId;
+  const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
+    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
-      ["B2","B1","1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i)
+      (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i)
       // Tobu's illustrative counter labels must fit the shared 1024px atlas.
-      .map(f => row.id === "tobu-ikebukuro" ? { ...f, tenants: f.tenants.slice(0,40) } : f) } });
+      .map(f => tobu ? { ...f, tenants: f.tenants.slice(0,40) } : f) } });
   // Keep accepted counter positions when a station entrance tie is skipped.
-  if (row.skippedEntrances) layout.counters = layout.counters.filter(([,z]) =>
+  if (row.skippedEntrances && !tobu) layout.counters = layout.counters.filter(([,z]) =>
     !row.skippedEntrances.some(e => Math.abs(e.point[1]! - z) < 4));
+  if (row.skippedEntrances && tobu) for (const {level} of layout.floors) {
+    const plate = layout.plate(level);
+    plate.counters = plate.counters.filter(([,z]) =>
+      !row.skippedEntrances.some(e => Math.abs(e.point[1]! - z) < 4));
+  }
+  if (tobu) {
+    const terrace = layout.plate("8F");
+    terrace.counters = terrace.counters.filter(([x,z])=>x>-106 || z<-105 || z>-79);
+  }
   // n_h__n_c spans (66,-113)–(71.5,-116.5). Reserve its bounds plus
   // 0.5m walker clearance and the shared counter's 0.55m/2m half extents.
   if (row.id === "ikebukuro-parco") layout.counters = layout.counters.filter(([x,z]) =>
@@ -52,6 +77,19 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const layout = plan();
   const streets = rolloutData.stores.map(row => ({ ...street, id: row.street.id,
     position: { x: row.street.point[0]!, y: -row.street.point[1]!, z: row.elevations["1F"] } }));
+  const tobuNodes = tobuApproach.map(([x,z,y],i) => ({
+    ...street, id: `depato-tobu-approach-${i}`, position: {x:x!, y:-z!, z:y!},
+  }));
+  const tobuRoute = [bundle.nodes.find(n=>n.id==="x18")!, ...tobuNodes, streets.find(n=>n.id==="depato-tobu-street")!];
+  const approachEdges: Edge[] = tobuRoute.slice(1).map((b,i) => {
+    const a = tobuRoute[i]!;
+    return { id: `${a.id}__${b.id}`, from:a.id, to:b.id, direction:"both", mode:"walk",
+      lengthM:Math.hypot(b.position.x-a.position.x,b.position.y-a.position.y,b.position.z!-a.position.z!),
+      geometry:[a.position,b.position], paid:false, crossesFareBoundary:false, wheelchair:true, steps:false,
+      hours:null, closed:false, verification:"geometry_only", accessEvidence:null,
+      geometryEvidence:{sourceIds:[],method:"Authored street approach from the modeled Exit 18 landing to the Tobu preview entrance",checkedDate:"2026-11-28"},
+    };
+  });
   const exit = bundle.nodes.find(n => n.id === esolaApproach.exitNode)!;
   const approach = esolaApproach.waypoints!.map(([x,y,z], i) => ({
     ...street, id: `depato-esola-approach-${i}`, position: { x: x!, y: -z!, z: y! },
@@ -68,8 +106,18 @@ export function previewBundle(bundle: StationBundle): StationBundle {
       geometryEvidence: evidence, accessEvidence: evidence };
   });
   const preview = rolloutPlans().reduce(depatoBundle, depatoBundle({
-    ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach], edges: [...bundle.edges, ...edges],
+    ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach, ...tobuNodes], edges: [...bundle.edges, ...edges, ...approachEdges],
   }, layout));
+  const tobu = floorStores.find(s=>s.id===tobuId)!;
+  const tobuFloors: Poi[] = tobu.floors.map(floor=>{
+    const goal = preview.nodes.find(n=>n.id===`depato-${tobuId}-${floor.level}-aisle`)!;
+    return {
+      id:`${tobuId}-${floor.level}`,category:"shop",floorId:goal.floorId,displayPosition:goal.position,connectorNodeIds:[goal.id],
+      names:[{lang:"ja",text:`${tobu.name.ja} ${floor.level}`},{lang:"en",text:`${tobu.name.en} ${floor.level}`}],
+      aliases:[{lang:"ja",text:floor.label.ja},{lang:"en",text:floor.label.en}],paid:false,
+      evidence:{sourceIds:[],method:`Public Tobu floor directory; preview circulation is illustrative. ${floor.source}`,checkedDate:floor.read},
+    };
+  });
   const pparcoRoute = [...landing!, ...accessBay!, ...sidewalk!].map(([x, y, z]) => ({ x: x!, y: -z!, z: y! }));
   const geometryEvidence = {
     sourceIds: ["plateau-13116-bldg-53394576", "plateau-13116-tran-53394576"],
@@ -94,7 +142,7 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const main = preview.pois.find(p => p.id === "shop-ikb-parco")!;
   main.aliases.push({ lang: "ja", text: "池袋パルコ 本館" }, { lang: "ja", text: "PARCO 本館" });
   const original = bundle.pois.find(p => p.id === layout.input.poiId)!;
-  return { ...preview, pois: preview.pois.map(p => p.id !== layout.input.poiId ? p : {
+  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id !== layout.input.poiId ? p : {
     ...p, floorId: original.floorId, displayPosition: original.displayPosition, connectorNodeIds: [layout.input.entrances[0]!.outsideNode],
     evidence: {
       sourceIds: [...original.evidence.sourceIds, layout.input.sourceId, "toshima-underground-guide-2022"],
@@ -190,7 +238,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     mesh.visible = false;
     return mesh;
   });
-  const tobu = layouts.find(p => p.input.store.id === "tobu-ikebukuro")!;
+  const tobu = layouts.find(p => p.input.store.id === tobuId)!;
   const { x, to, width } = tobu.stair;
   const b1 = tobu.height("B1");
   // The original station partitions cross the escalator landing and its turn into the west aisle.
@@ -270,12 +318,31 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   esolaPavement.visible = false;
   esolaPavement.userData.gteki_role = "floor";
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(p=>[p.input.store.name.ja,p.input.store.name.en,...p.floors.flatMap(f=>[f.label.ja,f.label.en,...f.tenants.flatMap(t=>[t.ja,t.en])])]).join(""));
-  const interiors = layouts.map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
-  detailStores.push(...interiors);
-  scene.root.add(...interiors.flatMap(i=>[i.root,i.connectorRoot]));
-  return { ...scene, walkable: [...scene.walkable, esolaPavement, ...approach, ...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...interiors.flatMap(i=>i.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...interiors.flatMap(i=>i.cameraBlockers)],
+  const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
+  const road = new THREE.BufferGeometry();
+  const roadNodes = ["x18", ...tobuApproach.map((_,i)=>`depato-tobu-approach-${i}`), "depato-tobu-street"]
+    .map(id=>ctx.bundle.nodes.find(n=>n.id===id)!.position)
+    .map(p=>new THREE.Vector3(...ctx.enuToRenderer({...p,z:p.z!})));
+  const sides = roadNodes.map((p,i)=>{
+    const a=roadNodes[Math.max(0,i-1)]!, b=roadNodes[Math.min(roadNodes.length-1,i+1)]!;
+    const offset=new THREE.Vector3(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(1.6);
+    return [p.clone().add(offset),p.clone().sub(offset)] as const;
+  });
+  road.setAttribute("position",new THREE.Float32BufferAttribute(sides.slice(1).flatMap(([c,d],i)=>{
+    const [a,b]=sides[i]!;
+    return [a,b,d,a,d,c].flatMap(p=>p.toArray());
+  }),3));
+  road.computeVertexNormals();
+  const tobuPavement = new THREE.Mesh(road,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  tobuPavement.visible=false;
+  tobuPavement.userData.gteki_role="floor";
+  const tobuInterior = buildTobuInterior(ctx, tobu, scene.generatedMeshEnvMap);
+  detailStores.push(...interiors, tobuInterior);
+  scene.root.add(...interiors.flatMap(i=>[i.root,i.connectorRoot]), tobuInterior.root, tobuInterior.connectorRoot);
+  return { ...scene, walkable: [...scene.walkable, esolaPavement, ...approach, tobuPavement, ...tobuInterior.walkable, ...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...tobuInterior.colliders, ...interiors.flatMap(i=>i.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...tobuInterior.cameraBlockers, ...interiors.flatMap(i=>i.cameraBlockers)],
+    interactables: [...(scene.interactables ?? []), ...tobuInterior.interactables],
     walls: [...(scene.walls ?? []), ...esolaJambs],
-    dispose() { pavementGeometry.dispose(); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); approach.forEach(mesh => mesh.geometry.dispose()); approachMaterial.dispose(); scene.dispose(); },
+    dispose() { road.dispose(); tobuPavement.material.dispose(); tobuInterior.dispose(); pavementGeometry.dispose(); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); approach.forEach(mesh => mesh.geometry.dispose()); approachMaterial.dispose(); scene.dispose(); },
   };
 }
