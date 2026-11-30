@@ -4,6 +4,8 @@
  */
 export const MEOW_SECONDS = 1.1;
 
+export type CatPose = "sit" | "rub" | "sniff" | "idle";
+
 export interface MeowPose {
   /** Head lift, radians; positive lifts the nose. */
   head: number;

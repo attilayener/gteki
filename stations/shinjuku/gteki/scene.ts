@@ -611,7 +611,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], built.interior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators))
+      timeBand, [], built.interior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext)
     : null;
   const interior = built.interior;
   if (crowd) {
@@ -702,6 +702,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(built.beforeRender ? { beforeRender: built.beforeRender } : {}),
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),
     ...(crowd ? {
+      reactToCat: crowd.reactToCat,
       setCameraNearFade: crowd.setCameraNearFade.bind(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),

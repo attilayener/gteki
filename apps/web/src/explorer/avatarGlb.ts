@@ -5,7 +5,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import type { CatGaitChoice } from "./avatarSelection.ts";
 import type { AvatarRig } from "./avatar.ts";
 import { ditherFade, patchAvatarDither, sanitizeAvatarFade } from "./avatarDither.ts";
-import { MEOW_SECONDS, meowPose } from "./catMeow.ts";
+import { MEOW_SECONDS, meowPose, type CatPose } from "./catMeow.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 
 type AvatarAsset = Pick<GLTF, "scene" | "animations"> & Partial<Pick<GLTF, "scenes">>;
@@ -162,9 +162,12 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     });
     mixer = new THREE.AnimationMixer(gltf.scene);
     let hold: "sit" | null = null;
+    let catPose: CatPose | null = null;
+    let poseSeconds = 0;
+    let sitting = false;
     let turnLead = 0;
     const animate = opts.cat
-      ? catClips(mixer, gltf.animations, catCalibration(gltf.scene), () => hold, () => turnLead, opts.catGait !== undefined ? catVariants(gltf.scene) : undefined, opts.catGait)
+      ? catClips(mixer, gltf.animations, catCalibration(gltf.scene), () => sitting ? "sit" : hold, () => turnLead, opts.catGait !== undefined ? catVariants(gltf.scene) : undefined, opts.catGait)
       : clipCrossfade(mixer, gltf.animations);
     // One overlay bone list for both the camera-pitch lift and the meow; any bone may be missing.
     const bones = opts.cat ? ["neck", "head", "ear_L", "ear_R", "tail_01", "tail_02", "tail_03", "tail_04"].map((name) => ({
@@ -172,6 +175,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     })) : [];
     const lateral = new THREE.Vector3(1, 0, 0);
     const up = new THREE.Vector3(0, 1, 0);
+    const forward = new THREE.Vector3(0, 0, -1);
     const axis = new THREE.Vector3();
     const world = new THREE.Quaternion();
     let targetLift = 0;
@@ -200,6 +204,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           meowClock = 0;
           return true;
         },
+        setCatPose(pose: CatPose | null, seconds: number) { catPose = pose; poseSeconds = seconds; },
         setTurnLead(radians: number) {
           turnLead = Number.isFinite(radians) ? radians : 0;
           targetTurn = Math.max(-0.7, Math.min(0.7, turnLead));
@@ -213,6 +218,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           for (const { bone, saved } of bones) bone?.quaternion.copy(saved);
           overlaid = false;
         }
+        sitting = catPose === "sit" && speedMps < 0.05;
         animate(speedMps, step);
         mixer!.update(step);
         lift += (targetLift - lift) * (1 - Math.exp(-step / 0.2));
@@ -224,22 +230,30 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           if (meowClock >= MEOW_SECONDS) meowClock = -1;
         }
         const pose = meowClock >= 0 ? meowPose(meowClock) : null;
+        const t = poseSeconds;
+        const idle = catPose === "idle";
+        const strength = idle ? Math.min(1, t / 0.25) : Math.max(0, Math.min(1, t / 0.2, (1.6 - t) / 0.3));
+        const dip = (catPose === "sniff" ? -0.72 + 0.08 * Math.sin(t * 28)
+          : catPose === "sit" ? -0.33 + 0.2 * Math.cos(t * 13) : 0) * strength;
+        const glance = (idle ? 0.65 * Math.sin(t * 2.6) : catPose === "sit" ? 0.38 : 0) * strength;
+        const rub = catPose === "rub" ? strength : 0;
         // Nothing to overlay: leave the bones untouched, so an idle cat costs nothing per frame.
-        if (lift < 0.001 && !pose && turn === 0) return;
+        if (lift < 0.001 && !pose && turn === 0 && !catPose) return;
         for (const { bone, saved } of bones) if (bone) saved.copy(bone.quaternion);
         overlaid = true;
         for (const { name, bone } of bones) {
           if (!bone) continue;
           if (name === "head") {
-            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0));
-            rotateAbout(bone, up, turn * 0.65);
+            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0) + dip * 0.6);
+            rotateAbout(bone, up, turn * 0.65 + glance);
+            rotateAbout(bone, forward, 0.4 * rub);
           } else if (name === "neck") {
-            rotateAbout(bone, lateral, lift * 0.3);
-            rotateAbout(bone, up, turn * 0.35);
+            rotateAbout(bone, lateral, lift * 0.3 + dip * 0.4);
+            rotateAbout(bone, up, turn * 0.35 + glance * 0.35);
           } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, pose?.ears ?? 0);
           else {
-            rotateAbout(bone, lateral, -(pose?.tailLift ?? 0) * TAIL_WEIGHTS[name]!);
-            if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25);
+            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + rub * 1.8) * TAIL_WEIGHTS[name]!);
+            if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25 + (idle ? 0.35 * strength * Math.sin(t * 7) : 0));
             else if (name === "tail_02") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.15);
           }
         }
