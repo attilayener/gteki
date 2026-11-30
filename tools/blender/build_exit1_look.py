@@ -10,6 +10,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_glb import CONTRACT, encode_glb, parse_glb
+from bundle_kit import Builder
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "stations/shinjuku/gteki/assets/look"
@@ -138,6 +139,31 @@ def denoise(rgb):
     return rgb
 
 
+def write_exit_preview(doc, binary, path):
+    # The preview uses the procedural stair flight, so ship only the visible part of the kit.
+    omitted = {"gteki_exit1_tread", "gteki_exit1_nosing"}
+    root_index = doc["scenes"][0]["nodes"][0]
+    root = doc["nodes"][root_index]
+    children, primitives = [], []
+    for index in root["children"]:
+        mesh = doc["meshes"][doc["nodes"][index]["mesh"]]
+        mesh["primitives"] = [p for p in mesh["primitives"] if doc["materials"][p["material"]]["name"] not in omitted]
+        if mesh["primitives"]:
+            children.append(index)
+            primitives.extend(mesh["primitives"])
+    root["children"] = children
+    root["name"] = path.stem
+    meta = root["extras"]["gteki"]
+    meta["id"] = path.stem
+    meta["variant"] = "exit1-preview"
+    meta["triangles"] = sum(doc["accessors"][p["indices"]]["count"] // 3 for p in primitives)
+    positions = [doc["accessors"][p["attributes"]["POSITION"]] for p in primitives]
+    meta["bounds_m"] = {key: [fn(a[key][i] for a in positions) for i in range(3)] for key, fn in (("min", min), ("max", max))}
+    builder = Builder()
+    builder.doc["scenes"][0]["nodes"] = [builder.copy_asset(doc, binary, root_index)]
+    path.write_bytes(builder.encode())
+
+
 def output(label, family, asset_id, prefix, apply_lighting):
     body = join("VIS_illuminated_surfaces", receivers)
     # Keep a planar UV0 in metres for the landing joints. UV1 belongs to the bake.
@@ -220,6 +246,8 @@ def output(label, family, asset_id, prefix, apply_lighting):
         "navigation": "render-only", "provenance": "Original procedural Blender art", "license": "CC-BY-4.0",
     }}
     path.write_bytes(encode_glb(doc, binary))
+    if label == "exit1":
+        write_exit_preview(doc, binary, OUT / f"{asset_id}_preview.glb")
 
 
 stone = material("gteki_exit1_landing", (.30, .32, .34), .38, .12)

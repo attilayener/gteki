@@ -116,8 +116,9 @@ function interiorGraphics() {
 }
 
 async function loadKit(ctx: SceneContext, kit: "exit1" | "escalator" | "platform", bake: "anime" | "dusk") {
+  const model = ctx.previewNext && kit === "exit1" ? "exit1_preview" : kit;
   const [{ scene: root }, lightMap] = await Promise.all([
-    ctx.loadGlb(`assets/look/gteki_shinjuku_${kit}.glb`),
+    ctx.loadGlb(`assets/look/gteki_shinjuku_${model}.glb`),
     ctx.loadTexture(`assets/look/${kit}-${bake}.webp`, { flipY: false }),
   ]);
   lightMap.channel = 1;
@@ -152,26 +153,12 @@ function indoorBake(m: THREE.MeshStandardMaterial, lightMap: THREE.Texture, inte
   };
 }
 
-export async function loadExitLook(ctx: SceneContext, look: StationLook) {
+export async function loadExitOpening(ctx: SceneContext, look: StationLook) {
   const night = look === "night";
-  const [{ root, lightMap }, shaft, platformKit, { scene: architecture }] = await Promise.all([
-    loadKit(ctx, "exit1", night ? "dusk" : "anime"),
-    loadKit(ctx, "escalator", "dusk"),
-    loadKit(ctx, "platform", "dusk"),
-    ctx.loadGlb("assets/look/gteki_shinjuku_interior.glb"),
-  ]);
-  const resources = new Set<{ dispose(): void }>([lightMap, shaft.lightMap, platformKit.lightMap]);
-  const graphics = interiorGraphics();
-  const dressing = new THREE.MeshBasicMaterial({ map: graphics, vertexColors: true, toneMapped: false });
-  resources.add(graphics).add(dressing);
-  architecture.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    resources.add(object.geometry);
-    for (const m of [object.material].flat()) resources.add(m);
-    object.material = dressing;
-    object.userData.gteki_role = "decoration";
-  });
+  const { root, lightMap } = await loadKit(ctx, "exit1", night ? "dusk" : "anime");
+  const resources = new Set<{ dispose(): void }>([lightMap]);
   root.name = "exit1-baked-look";
+  root.userData.gteki_street_surface = true;
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     resources.add(object.geometry);
@@ -179,8 +166,9 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
       resources.add(m);
       m.fog = false;
       m.userData.exitLook = true;
-      if (["gteki_exit1_landing", "gteki_exit1_tread", "gteki_exit1_nosing"].includes(m.name))
+      if (["gteki_exit1_landing", "gteki_exit1_tread", "gteki_exit1_nosing"].includes(m.name)) {
         object.userData.goldenRole = "stairs_ramps"; // Authored walking finishes already follow the opening.
+      }
       if (m.name === "gteki_exit1_glass") {
         m.color.set(night ? "#597fa4" : "#79c9ce");
         m.opacity = night ? .075 : .12;
@@ -266,6 +254,84 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
     }
   }
 
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 160;
+  const ink = canvas.getContext("2d")!;
+  ink.fillStyle = OEDO_MAGENTA;
+  ink.fillRect(24, 27, 106, 106);
+  ink.fillStyle = "#f8ecce";
+  ink.font = '600 46px "GTEki Sign JP", sans-serif';
+  ink.fillText("E27", 31, 97);
+  ink.font = '600 49px "GTEki Sign JP", sans-serif';
+  ink.fillText("大江戸線 新宿駅", 152, 73);
+  ink.fillText("1 出口", 563, 73);
+  ink.font = '600 35px "GTEki Sign JP", sans-serif';
+  ink.fillText("Oedo Line Shinjuku", 152, 120);
+  ink.fillText("Exit 1", 563, 120);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const material = new THREE.MeshBasicMaterial({ map, alphaTest: .25, fog: false });
+  const geometry = new THREE.PlaneGeometry(1.81, .377);
+  resources.add(map).add(material).add(geometry);
+  const sign = new THREE.Mesh(geometry, material);
+  sign.name = "exit1-illuminated-lettering";
+  sign.position.set(0, 2.23, 2.793);
+  sign.rotation.y = Math.PI;
+  root.add(sign);
+  return { look, root, dispose() { for (const resource of resources) resource.dispose(); } };
+}
+
+export async function loadArrivalDoors(ctx: SceneContext) {
+  const platformKit = await loadKit(ctx, "platform", "dusk");
+  const resources = new Set<{ dispose(): void }>([platformKit.lightMap]);
+  const platform = { fixed: [] as THREE.Mesh[], leaves: [] as THREE.Mesh[], plinth: [] as THREE.Mesh[] };
+  platformKit.root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const m = object.material as THREE.MeshStandardMaterial;
+    resources.add(object.geometry).add(m);
+    m.userData.exitLook = true;
+    m.envMapIntensity = .35;
+    if (m.name.endsWith("_glass")) {
+      m.side = THREE.DoubleSide;
+      m.depthWrite = false;
+      m.forceSinglePass = true;
+    }
+    if (m.name.endsWith("_enamel")) m.color.set("#d4d8d5");
+    if (object.geometry.hasAttribute("uv1")) indoorBake(m, platformKit.lightMap, 1.55);
+    if (m.name === "gteki_platform_plinth") {
+      object.geometry.translate(-6, 0, 0);
+      platform.plinth.push(object);
+    } else if (m.name.startsWith("gteki_platform_leaf_")) {
+      object.geometry.translate(-3, 0, 0);
+      platform.leaves.push(object);
+    } else {
+      platform.fixed.push(object);
+    }
+  });
+
+  return { ...platform, dispose() { for (const resource of resources) resource.dispose(); } };
+}
+
+export async function loadExitLook(ctx: SceneContext, look: StationLook) {
+  const [opening, shaft, platform, { scene: architecture }] = await Promise.all([
+    loadExitOpening(ctx, look),
+    loadKit(ctx, "escalator", "dusk"),
+    loadArrivalDoors(ctx),
+    ctx.loadGlb("assets/look/gteki_shinjuku_interior.glb"),
+  ]);
+  const resources = new Set<{ dispose(): void }>([opening, shaft.lightMap, platform]);
+  const graphics = interiorGraphics();
+  const dressing = new THREE.MeshBasicMaterial({ map: graphics, vertexColors: true, toneMapped: false });
+  resources.add(graphics).add(dressing);
+  architecture.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    resources.add(object.geometry);
+    for (const m of [object.material].flat()) resources.add(m);
+    object.material = dressing;
+    object.userData.gteki_role = "decoration";
+  });
   shaft.root.name = "escalator-baked-look";
   shaft.root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -295,59 +361,8 @@ export async function loadExitLook(ctx: SceneContext, look: StationLook) {
     }
   });
 
-  const platform = { fixed: [] as THREE.Mesh[], leaves: [] as THREE.Mesh[], plinth: [] as THREE.Mesh[] };
-  platformKit.root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const m = object.material as THREE.MeshStandardMaterial;
-    resources.add(object.geometry).add(m);
-    m.userData.exitLook = true;
-    m.envMapIntensity = .35;
-    if (m.name.endsWith("_glass")) {
-      m.side = THREE.DoubleSide;
-      m.depthWrite = false;
-      m.forceSinglePass = true;
-    }
-    if (m.name.endsWith("_enamel")) m.color.set("#d4d8d5");
-    if (object.geometry.hasAttribute("uv1")) indoorBake(m, platformKit.lightMap, 1.55);
-    if (m.name === "gteki_platform_plinth") {
-      object.geometry.translate(-6, 0, 0);
-      platform.plinth.push(object);
-    } else if (m.name.startsWith("gteki_platform_leaf_")) {
-      object.geometry.translate(-3, 0, 0);
-      platform.leaves.push(object);
-    } else {
-      platform.fixed.push(object);
-    }
-  });
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 768;
-  canvas.height = 160;
-  const ink = canvas.getContext("2d")!;
-  ink.fillStyle = OEDO_MAGENTA;
-  ink.fillRect(24, 27, 106, 106);
-  ink.fillStyle = "#f8ecce";
-  ink.font = '600 46px "GTEki Sign JP", sans-serif';
-  ink.fillText("E27", 31, 97);
-  ink.font = '600 49px "GTEki Sign JP", sans-serif';
-  ink.fillText("大江戸線 新宿駅", 152, 73);
-  ink.fillText("1 出口", 563, 73);
-  ink.font = '600 35px "GTEki Sign JP", sans-serif';
-  ink.fillText("Oedo Line Shinjuku", 152, 120);
-  ink.fillText("Exit 1", 563, 120);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  const material = new THREE.MeshBasicMaterial({ map, alphaTest: .25, fog: false });
-  const geometry = new THREE.PlaneGeometry(1.81, .377);
-  resources.add(map).add(material).add(geometry);
-  const sign = new THREE.Mesh(geometry, material);
-  sign.name = "exit1-illuminated-lettering";
-  sign.position.set(0, 2.23, 2.793);
-  sign.rotation.y = Math.PI;
-  root.add(sign);
   return {
-    look, root, escalator: shaft.root, platform, architecture,
+    look, root: opening.root, escalator: shaft.root, platform, architecture,
     underground: undergroundLook,
     dispose() { for (const resource of resources) resource.dispose(); },
   };
