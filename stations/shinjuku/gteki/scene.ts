@@ -8,7 +8,7 @@ import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuiltStation } from "../scene/build.ts";
+import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuildOptions, type BuiltStation } from "../scene/build.ts";
 import { installLightPreset, parseLightPreset } from "../scene/lightPreset.ts";
 import { kitSwapRequested, prepareKitSwap, type KitSwap } from "../scene/kit/index.ts";
 import { currentTimeBand } from "../../ikebukuro/scene/time-band.ts";
@@ -294,7 +294,8 @@ export async function previewBundle(bundle: Parameters<BuildScene>[0]["bundle"])
 export const buildScene: BuildScene = (ctx) => {
   markScene("start");
   const layoutBake = fetchLayoutBake();
-  const request = kitSwapRequested(typeof location === "undefined" ? undefined : location.search);
+  const search = typeof location === "undefined" ? undefined : location.search;
+  const request = kitSwapRequested(search);
   const swap = request.enabled ? prepareKitSwap(ctx, { lineColour: OEDO_MAGENTA, ...(request.tier ? { tier: request.tier } : {}), ...(request.roles ? { roles: request.roles } : {}) }) : Promise.resolve(null);
   const shops = loadShopKit(ctx.THREE, ctx, shopKitManifest as KitManifest,
     [...shopPlacements.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
@@ -305,9 +306,16 @@ export const buildScene: BuildScene = (ctx) => {
   const rail = ctx.previewNext ? import("../scene/rail-registry.ts") : null;
   const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
-  return Promise.all([markedSwap, shops, layoutBake, rail, exit]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook]) => {
+  const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ loadExitOpening, loadArrivalDoors }) => {
+    const [opening, doors] = await Promise.all([
+      loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day"),
+      loadArrivalDoors(ctx),
+    ]);
+    return { opening, doors };
+  }) : null;
+  return Promise.all([markedSwap, shops, layoutBake, rail, exit, hero]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook, previewLook]) => {
     markScene("assemble-start");
-    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}) });
+    const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}), ...(previewLook ? { previewLook } : {}) });
     if (!registry) return scene;
     const { attachDepatoPreview } = await import("../scene/depato.ts");
     return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
@@ -330,7 +338,7 @@ export function planBundle(bundle: Parameters<BuildScene>[0]["bundle"]): Paramet
 }
 
 /** The scene build itself, with an optional, already prepared kit swap. Exported for tests. */
-export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>> } = {}): StationScene => {
+export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, shopKit?: LoadedShopKit, options: { pitchedCeilings?: boolean; layoutBakeText?: string | null; exitLook?: Awaited<ReturnType<typeof loadExitLook>>; previewLook?: BuildOptions["previewLook"] } = {}): StationScene => {
   const T = ctx.THREE;
   const low = ctx.quality === "low";
   const sceneBundle = planBundle(ctx.baseBundle ?? ctx.bundle);
@@ -353,7 +361,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { quality: ctx.quality, previewNext: ctx.previewNext, pitchedCeilings: options.pitchedCeilings, reuseLayout: true, layoutBakeText: options.layoutBakeText, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}), ...(options.exitLook ? { exitLook: options.exitLook } : {}) });
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}) });
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
   if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;

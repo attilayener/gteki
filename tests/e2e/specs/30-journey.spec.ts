@@ -140,7 +140,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   if (reelMode === "next") {
     expect(opening.camera.height).toBeGreaterThanOrEqual(0.3);
     expect(opening.camera.height).toBeLessThanOrEqual(0.6);
-    expect(opening.camera.pitch).toBeGreaterThan(0);
+    expect(opening.camera.pitch).toBeLessThan(0);
     if (phone) expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
   } else {
     expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);

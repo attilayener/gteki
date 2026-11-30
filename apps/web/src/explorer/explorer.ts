@@ -3915,15 +3915,17 @@ export class Explorer {
     return clear;
   }
 
-  private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number): void {
+  private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number, longEscalator: boolean): void {
     const portrait = this.camera.aspect < 1;
+    const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
+    const shaftLook = longEscalator ? ride : 0;
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
-    const height = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill);
-    const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride);
-    const shoulder = (portrait ? 0.07 : 0.11) * (1 - arrival);
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * shaftLook, arrivalPose.height, arrival);
+    const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * shaftLook;
+    const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
       Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
@@ -3956,17 +3958,23 @@ export class Explorer {
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
-    this.setFov(lens + downhill * 8 + stairWeight * (portrait ? 18 : 8), snap, dt);
+    const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    // The rising treads limit the pullback on the long flight, so most of it comes from the lens.
+    this.setFov(THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, shaftLook), snap, dt);
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
     const side = Math.atan(tanHalfFov * this.camera.aspect * 0.16);
-    const heading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
+    const followHeading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
+    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5);
+    const heading = followHeading + angleDelta(followHeading, shaftHeading) * shaftLook + angleDelta(followHeading, yaw) * arrival;
     // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
     const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
-    const elevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
+    const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
+    const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(-19), shaftLook);
+    const elevation = THREE.MathUtils.lerp(shaftElevation, pitch, arrival);
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
     ), FOLLOW.aim);
@@ -4054,11 +4062,11 @@ export class Explorer {
     }
     const t = shot ? this.arrivalElapsed / 1.2 : 0;
     const weight = t * t * (3 - 2 * t);
-    const catScaleArrival = catScale && shot && this.camera.aspect >= 1 ? CAT_SCALE.arrival : undefined;
-    const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(catScaleArrival?.desktopHeading ?? shot.heading)) * weight : this.yaw;
-    const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, catScale ? CAT_SCALE.pitch : THREE.MathUtils.degToRad(shot.pitch), weight) : this.pitch;
+    const catScaleArrival = catScale && shot ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
+    const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(catScaleArrival?.heading ?? shot.heading)) * weight : this.yaw;
+    const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, THREE.MathUtils.degToRad(catScaleArrival?.pitch ?? shot.pitch), weight) : this.pitch;
     const stairPose = this.camera.aspect < 1 ? STAIR_POSE.phone : STAIR_POSE.desktop;
-    const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, catScale ? CAT_SCALE.arrival.distance : shot.distance, weight) : this.camDistance)
+    const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, catScaleArrival?.distance ?? shot.distance, weight) : this.camDistance)
       * THREE.MathUtils.lerp(1, stairPose.distance / FOLLOW_CAT.distance, stairsWeight);
     const lens = () => {
       const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed, this.previewNext, this.camera.aspect);
@@ -4083,7 +4091,7 @@ export class Explorer {
     }
     if (catScale) {
       const fov = lens();
-      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.desktopFov ?? fov, weight));
+      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight), !!span && span.toS - span.fromS >= 40);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.

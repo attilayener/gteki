@@ -98,8 +98,9 @@ export async function listStations(): Promise<StationEntry[]> {
         const exitBake = activeLook === "day" ? "assets/look/exit1-anime.webp" : "assets/look/exit1-dusk.webp";
         await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
           if (s.dir === "shinjuku" && uri.startsWith("assets/look/")) {
-            if (!activeLook) return;
-            if (uri.endsWith(".webp") && uri !== exitBake &&
+            if (previewNext && !/^assets\/look\/(?:gteki_shinjuku_(?:exit1|platform)\.glb|exit1-(?:anime|dusk)\.webp|platform-dusk\.webp)$/.test(uri)) return;
+            if (!previewNext && !activeLook) return;
+            if (!previewNext && uri.endsWith(".webp") && uri !== exitBake &&
                 (uri.startsWith("assets/look/exit1-") || !uri.endsWith("-dusk.webp"))) return;
           }
           assetUrls.set(uri, await url());
