@@ -167,7 +167,7 @@ export class App {
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
-  private startExitWarmup: (() => void) | null = null;
+  private warmExitDescentOnBoot = false;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -378,11 +378,14 @@ export class App {
       this.root.append(boot);
       this.setBootStage("start");
       let previous = 0;
-      const frame = (now: number) => {
+      const frame = async (now: number) => {
         if (boot.hidden || boot.classList.contains("lifting")) return;
         const phase = this.explorer?.phase;
         if (phase === "graph" || phase === "scene" || phase === "composer" || phase === "ready") this.setBootStage(phase);
         if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt)) {
+          // Shader setup can block input on software WebGL. Keep the poster up until it finishes.
+          if (this.warmExitDescentOnBoot) await this.explorer.warmExitDescent();
+          if (boot.hidden) return;
           performance.mark("boot-lift");
           this.setBootStage("settled");
           boot.classList.add("lifting");
@@ -413,8 +416,6 @@ export class App {
   private removeBootCard(): void {
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
-    this.startExitWarmup?.();
-    this.startExitWarmup = null;
   }
 
   private layoutText(): void {
@@ -594,10 +595,7 @@ export class App {
         const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
         if (walking) this.explorer.setOpeningShot(pair.from.id);
         performance.mark("boot-walk");
-        if (walking && pair.from.id === "poi:exit:1") {
-          const bootLifted = new Promise<void>((resolve) => { this.startExitWarmup = resolve; });
-          void this.explorer.warmExitDescent(bootLifted);
-        }
+        this.warmExitDescentOnBoot = walking && pair.from.id === "poi:exit:1";
         this.bootWalkAt = performance.now();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
       if (first) this.panelFold.fold();

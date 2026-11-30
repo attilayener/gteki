@@ -511,10 +511,6 @@
   ],
   "skipped": [
     {
-      "id": "lumine-ikebukuro",
-      "reason": "The existing g_jr_s tie is a station tie, explicitly not a store entrance. Phase-1 south wing has no usable doorway within current walkable coverage; connecting it would require a new unmodelled underground corridor."
-    },
-    {
       "id": "sunshine-city-alpa",
       "reason": "Outside the committed station/context building and walkable street coverage. Phase-1 PR #1512 is open and has only a combined Sunshine skyline, without a building-to-store entrance mapping."
     },
