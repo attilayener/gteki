@@ -2618,14 +2618,27 @@ export class Explorer {
     const ribbonPoints = profile(pts);
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
+    const nextGuideColor = 0xcfc5b2;
+    const nextGuideWidth = 0.075;
     // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
-    const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.routeTexture, opacity: 0.45, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), CHEVRON);
-    routeNearFade(walkMat);
+    const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
+      ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
+      opacity: 0.45, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
-    for (const run of routeRunsOutsideSpans(pts, escalators)) {
-      const mesh = new THREE.Mesh(ribbonGeometry(profile(run), ROUTE_RIBBON_WIDTH_WALK, 0.07, ROUTE_CHEVRON_PITCH_OVERVIEW / ROUTE_CHEVRON_PITCH_WALK), walkMat);
-      mesh.renderOrder = 5;
-      ribbon.add(mesh);
+    if (this.previewNext) {
+      // Follow the guide's path through moving stairs without baking the current tread positions into the line.
+      routeNearFade(walkMat, 0.25, 1.1);
+      const line = new THREE.Mesh(ribbonGeometry(pts, nextGuideWidth, 0.15), walkMat);
+      line.renderOrder = 5;
+      ribbon.add(line);
+    } else {
+      routeNearFade(walkMat);
+      for (const run of routeRunsOutsideSpans(pts, escalators)) {
+        const mesh = new THREE.Mesh(ribbonGeometry(profile(run), ROUTE_RIBBON_WIDTH_WALK, 0.07, ROUTE_CHEVRON_PITCH_OVERVIEW / ROUTE_CHEVRON_PITCH_WALK), walkMat);
+        mesh.renderOrder = 5;
+        ribbon.add(mesh);
+      }
     }
     ribbon.renderOrder = 5;
     ribbon.name = "route-ribbon";
@@ -2660,9 +2673,10 @@ export class Explorer {
       this.noModelTexture ??= dashTexture();
       this.noModelTexture.repeat.set(1 / 1.6, 1);
       // Preview store floors are modelled: their slabs must occlude approximate guide segments above.
-      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: 0xffb547, transparent: true, opacity: 0.95, depthTest: polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, transparent: true, opacity: this.previewNext ? 0.5 : 0.95, depthTest: polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      if (this.previewNext) routeNearFade(gapMat, 0.25, 1.1);
       for (const run of gaps) {
-        const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), 0.5, 0.15), gapMat);
+        const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), this.previewNext ? nextGuideWidth : 0.5, 0.15), gapMat);
         band.renderOrder = 21;
         band.name = "route-no-model";
         this.routeGroup.add(band);
