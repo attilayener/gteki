@@ -3743,7 +3743,7 @@ export class Explorer {
     this.catScreen.copy(this.avatar.position);
     this.catScreen.y += 0.2;
     this.catScreen.project(this.camera);
-    bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0.1);
+    bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
   }
 
   /**
