@@ -167,6 +167,7 @@ export class App {
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
+  private startExitWarmup: (() => void) | null = null;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -384,10 +385,13 @@ export class App {
         if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt)) {
           performance.mark("boot-lift");
           this.setBootStage("settled");
-          this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
           boot.classList.add("lifting");
-          if (matchMedia("(prefers-reduced-motion: reduce)").matches) boot.hidden = true;
-          else setTimeout(() => { boot.hidden = true; }, poster ? 400 : 250);
+          const finishLift = () => {
+            this.removeBootCard();
+            if (this.coldOpen) cold.hidden = false;
+          };
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishLift();
+          else setTimeout(finishLift, poster ? 400 : 250);
           return;
         }
         previous = now;
@@ -409,6 +413,8 @@ export class App {
   private removeBootCard(): void {
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
+    this.startExitWarmup?.();
+    this.startExitWarmup = null;
   }
 
   private layoutText(): void {
@@ -585,9 +591,14 @@ export class App {
       this.setDestination(pair.to, null, true);
       const first = this.s.polyline[0];
       if (first) {
-        if (this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline))) this.explorer.setOpeningShot(pair.from.id);
-        this.bootWalkAt = performance.now();
+        const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
+        if (walking) this.explorer.setOpeningShot(pair.from.id);
         performance.mark("boot-walk");
+        if (walking && pair.from.id === "poi:exit:1") {
+          const bootLifted = new Promise<void>((resolve) => { this.startExitWarmup = resolve; });
+          void this.explorer.warmExitDescent(bootLifted);
+        }
+        this.bootWalkAt = performance.now();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
       if (first) this.panelFold.fold();
     } else {
