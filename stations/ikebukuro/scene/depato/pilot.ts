@@ -6,6 +6,7 @@ import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
 import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
+import { removeLandmarkContext } from "../landmarks.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
 
 // PLATEAU context low GLB, ctx_bldg_t01_00: southern store wing of the connected
@@ -33,6 +34,37 @@ const plan = () => depatoLayout({
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
+});
+
+// 2026-11-25 JST. The official 1F guide shows street access. Fit the door to the
+// west PLATEAU wall of the Metropolitan Plaza feature (bldg_fb241b42-14ae-4785-bb97-134d2714d3a3).
+// The north, east and south sides of this preview hall are authored partitions.
+// https://www.lumine.ne.jp/uploads/pdfs/lumine/000064/000064/261101.pdf
+const lumineStore = floorStores.find(s => s.id === "lumine-ikebukuro")!;
+const lumineExit = "x15";
+const lumineStreet = "depato-lumine-street";
+const lumineDoor: PlanPoint = [-215.242, 92];
+const lumineInward: PlanPoint = [0.923, 0.385];
+const lumineY = 31.85;
+const lumineApron: PlanPoint = [lumineDoor[0] - 7 * lumineInward[0], lumineDoor[1] - 7 * lumineInward[1]];
+const lumineWaypoints = [
+  [-120, 32.98, -131], [-140, 32.92, -121], [-167, 32.82, -121], [-183, 32.75, -118],
+  [-185, 32.70, -106], [-185, 32.66, -81], [-183, 32.68, -53], [-184, 32.68, -29],
+  [-186, 32.60, -5], [-192, 32.59, 15], [-199, 32.46, 30], [-205, 32.23, 43],
+  [-211, 32.02, 55], [-216, 31.74, 69], [-222, 31.61, 82],
+] as const;
+const lumineApproachIds = lumineWaypoints.map((_, i) => `depato-lumine-approach-${i}`);
+const luminePlan = () => depatoLayout({
+  store: { ...lumineStore, floors: lumineStore.floors.filter(f => f.level === "B1" || f.level === "1F") },
+  footprint: [
+    [-211.49, 83], [-216.401, 94.78], [-213.309, 96.026], [-214.716, 98.638],
+    [-211.754, 99.785], [-213.071, 102.627], [-209.799, 103.983], [-212.71, 111.477],
+    [-209.828, 112.754], [-210.35, 114], [-170, 114], [-170, 83],
+  ],
+  poiId: "shop-ikb-lumine", sourceId: "lumine-ikebukuro-floorguide-2026-10",
+  elevations: { "1F": lumineY },
+  circulation: { aisleX: -190, from: 96, to: 108 },
+  entrances: [{ level: "1F", point: lumineDoor, outsideNode: lumineStreet, inward: lumineInward }],
 });
 
 // Instance placement only: the accepted kit materials, lights and proportions are shared.
@@ -77,6 +109,13 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const layout = plan();
   const streets = rolloutData.stores.map(row => ({ ...street, id: row.street.id,
     position: { x: row.street.point[0]!, y: -row.street.point[1]!, z: row.elevations["1F"] } }));
+  const lumineApproach = lumineWaypoints.map(([x, y, z], i) => ({
+    ...street, id: lumineApproachIds[i]!, position: { x, y: -z, z: y },
+  }));
+  const apron = { ...street, id: lumineStreet, position: { x: lumineApron[0], y: -lumineApron[1], z: lumineY } };
+  const route = [bundle.nodes.find(n => n.id === lumineExit)!, ...lumineApproach, apron];
+  const evidence = { sourceIds: ["plateau-13116-tran-53394576", "lumine-ikebukuro-access-2026-10"], checkedDate: "2026-11-25",
+    method: "Authored preview street approach from modeled Exit 15, fitted to PLATEAU pavement and the Metropolitan Plaza storefront." };
   const tobuNodes = tobuApproach.map(([x,z,y],i) => ({
     ...street, id: `depato-tobu-approach-${i}`, position: {x:x!, y:-z!, z:y!},
   }));
@@ -91,22 +130,25 @@ export function previewBundle(bundle: StationBundle): StationBundle {
     };
   });
   const exit = bundle.nodes.find(n => n.id === esolaApproach.exitNode)!;
-  const approach = esolaApproach.waypoints!.map(([x,y,z], i) => ({
+  const esolaNodes = esolaApproach.waypoints!.map(([x,y,z], i) => ({
     ...street, id: `depato-esola-approach-${i}`, position: { x: x!, y: -z!, z: y! },
   }));
-  const route = [exit, ...approach, streets.find(n => n.id === esola.street.id)!];
-  const evidence = { sourceIds: [esolaApproach.sourceId!], checkedDate: "2026-11-25",
+  const esolaRoute = [exit, ...esolaNodes, streets.find(n => n.id === esola.street.id)!];
+  const esolaEvidence = { sourceIds: [esolaApproach.sourceId!], checkedDate: "2026-11-25",
     method: "Preview street walk aligned to PLATEAU roads and the operator's above-ground approach map" };
-  const edges: Edge[] = route.slice(1).map((to, i) => {
-    const from = route[i]!;
-    const a = from.position, b = to.position;
+  const edges: Edge[] = [
+    { route, evidence },
+    { route: esolaRoute, evidence: esolaEvidence },
+  ].flatMap(({ route, evidence }) => route.slice(1).map((to, i) => {
+    const from = route[i]!, a = from.position, b = to.position;
     return { id: `${from.id}__${to.id}`, from: from.id, to: to.id, direction: "both", mode: "walk",
-      lengthM: Math.hypot(b.x-a.x,b.y-a.y,b.z!-a.z!), geometry: [a,b], paid: false, crossesFareBoundary: false,
+      lengthM: Math.hypot(b.x-a.x, b.y-a.y, b.z!-a.z!), geometry: [a, b], paid: false, crossesFareBoundary: false,
       wheelchair: null, steps: false, hours: null, closed: false, verification: "verified",
       geometryEvidence: evidence, accessEvidence: evidence };
-  });
-  const preview = rolloutPlans().reduce(depatoBundle, depatoBundle({
-    ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach, ...tobuNodes], edges: [...bundle.edges, ...edges, ...approachEdges],
+  }));
+  const lumine = luminePlan();
+  const preview = [...rolloutPlans(), lumine].reduce(depatoBundle, depatoBundle({
+    ...bundle, nodes: [...bundle.nodes, street, ...streets, ...lumineApproach, apron, ...esolaNodes, ...tobuNodes], edges: [...bundle.edges, ...edges, ...approachEdges],
   }, layout));
   const tobu = floorStores.find(s=>s.id===tobuId)!;
   const tobuFloors: Poi[] = tobu.floors.map(floor=>{
@@ -141,8 +183,9 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   });
   const main = preview.pois.find(p => p.id === "shop-ikb-parco")!;
   main.aliases.push({ lang: "ja", text: "池袋パルコ 本館" }, { lang: "ja", text: "PARCO 本館" });
+  const luminePoi = bundle.pois.find(p => p.id === lumine.input.poiId)!;
   const original = bundle.pois.find(p => p.id === layout.input.poiId)!;
-  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id !== layout.input.poiId ? p : {
+  return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } : p.id !== layout.input.poiId ? p : {
     ...p, floorId: original.floorId, displayPosition: original.displayPosition, connectorNodeIds: [layout.input.entrances[0]!.outsideNode],
     evidence: {
       sourceIds: [...original.evidence.sourceIds, layout.input.sourceId, "toshima-underground-guide-2022"],
@@ -158,7 +201,8 @@ export function previewBundle(bundle: StationBundle): StationBundle {
 
 /** One station hook: wrap context loading, open the station shell and attach the reusable kit. */
 export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
-  const THREE = ctx.THREE, layouts = ikebukuroDepatoLayouts(), layout = layouts[0]!;
+  const THREE = ctx.THREE, stationLayouts = ikebukuroDepatoLayouts();
+  const layout = stationLayouts[0]!, layouts = [...stationLayouts, luminePlan()];
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const volume = (left: number, right: number, front: number, back: number, low: number, high: number): CutRegion => ({
     key: {}, bounds: new THREE.Box3(new THREE.Vector3(left, low, front), new THREE.Vector3(right, high, back)), clip: null,
@@ -178,7 +222,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
-  const stationRollout = layouts.slice(1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
+  const stationRollout = stationLayouts.slice(1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
   const rolloutRooms = stationRollout.flatMap(p => {
     const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
     // A street-only tie opens the street shell and leaves the station concourses intact.
@@ -244,9 +288,17 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // The original station partitions cross the escalator landing and its turn into the west aisle.
   const tobuLanding = volume(x - 4.5, x + width / 2, to - 0.5, to + 2.5, b1 - 0.1, b1 + 3.1);
   tobuLanding.rejectsMesh = mesh => !["wall", "windows", "windows_solid", "doors", "doors_solid"].includes(mesh.userData.gteki_role);
-  const [doorX, doorZ] = esola.entrances[0]!.point as PlanPoint;
+  const [doorX, doorZ] = lumineDoor, [lumineNx, lumineNz] = lumineInward;
+  const doorway = volume(doorX - 3, doorX + 3, doorZ - 3, doorZ + 3, lumineY - 0.1, lumineY + 2.8);
+  doorway.planes = [...doorway.planes.slice(-2),
+    ...[-1, 1].flatMap(side => [
+      (p: import("three").Vector3) => 1 + side * ((p.x - doorX) * lumineNx + (p.z - doorZ) * lumineNz),
+      (p: import("three").Vector3) => 2.05 + side * ((p.x - doorX) * lumineNz - (p.z - doorZ) * lumineNx),
+    ]),
+  ];
+  const [esolaDoorX, esolaDoorZ] = esola.entrances[0]!.point as PlanPoint;
   const doorY = esola.elevations["1F"];
-  const esolaDoor = volume(doorX - 0.4, doorX + 0.4, doorZ - 2, doorZ + 2, doorY - 0.1, doorY + 2.8);
+  const esolaDoor = volume(esolaDoorX - 0.4, esolaDoorX + 0.4, esolaDoorZ - 2, esolaDoorZ + 2, doorY - 0.1, doorY + 2.8);
   // Both tiers retain a context panel about 6.5 m west of the kit door, plus a duplicate face at the door.
   // Open the street panel before the context builds its camera blockers from that same geometry.
   const entryMinZ = -7.55, entryMaxZ = -3.15;
@@ -264,10 +316,14 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     const loaded = await ctx.loadGlb(uri);
     if (uri.includes("ikebukuro_landmarks_next.glb")) {
       loaded.scene.updateMatrixWorld(true);
+      // The landmark bake partitions this shared wall by triangle, so the opening spans both meshes.
+      cutRegions([loaded.scene.getObjectByName("lumine")!, loaded.scene.getObjectByName("tobu")!], [doorway], resources);
       cutRegions(loaded.scene.getObjectByName("esola")!, [esolaDoor], resources);
       cutRegions(loaded.scene.getObjectByName("pparco")!, [pparcoDoor], resources);
     }
     if (uri.includes("ikebukuro_context_")) {
+      // The landmark ranges address the untouched GLB triangle order.
+      removeLandmarkContext(THREE, loaded.scene, ctx.quality);
       loaded.scene.updateMatrixWorld(true);
       cutRegions(loaded.scene.getObjectByName("ctx_bldg_t00_00")!, [esolaVestibule, esolaDoor], resources);
       cutRegions(loaded.scene, [room, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
@@ -292,31 +348,38 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   await scene.settled?.();
   scene.root.updateMatrixWorld(true);
   cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding], resources);
-  // PLATEAU roads stay visual. A narrow continuous support strip follows the authored street route.
-  const route = [esolaApproach.exitNode, ...esolaApproach.waypoints!.map((_, i) => `depato-esola-approach-${i}`), esola.street.id].map(id => {
-    const { position } = ctx.bundle.nodes.find(n => n.id === id)!;
-    return new THREE.Vector3(...ctx.enuToRenderer({ ...position, z: position.z! }));
-  });
-  const start = route[0]!, end = route.at(-1)!;
-  start.addScaledVector(start.clone().sub(route[1]!).setY(0).normalize(), 0.35);
-  const [inwardX, inwardZ] = esola.entrances[0]!.inward as PlanPoint;
-  end.addScaledVector(new THREE.Vector3(inwardX, 0, inwardZ), 0.35);
-  const strip = route.map((point, i) => {
-    const tangent = route[Math.min(i + 1, route.length - 1)]!.clone().sub(route[Math.max(i - 1, 0)]!).setY(0).normalize();
-    const side = new THREE.Vector3(tangent.z, 0, -tangent.x).multiplyScalar(1.8);
-    return [point.clone().add(side), point.clone().sub(side)] as const;
-  });
-  const pavementGeometry = new THREE.BufferGeometry();
-  pavementGeometry.setAttribute("position", new THREE.Float32BufferAttribute(strip.slice(1).flatMap(([c,d], i) => {
-    const [a,b] = strip[i]!;
-    return [a,b,c,b,d,c].flatMap(p => p.toArray());
-  }), 3));
-  pavementGeometry.computeVertexNormals();
+  // The PLATEAU streets are visual. Give the Lumine and Esola approaches continuous walking support.
+  const [esolaInwardX, esolaInwardZ] = esola.entrances[0]!.inward as PlanPoint;
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const esolaPavement = new THREE.Mesh(pavementGeometry, pavementMaterial);
-  esolaPavement.name = "depato-esola-street-support";
-  esolaPavement.visible = false;
-  esolaPavement.userData.gteki_role = "floor";
+  const streetSupports = [
+    { ids: [lumineExit, ...lumineApproachIds, lumineStreet], inwardX: lumineNx, inwardZ: lumineNz, name: "" },
+    { ids: [esolaApproach.exitNode, ...esolaApproach.waypoints!.map((_, i) => `depato-esola-approach-${i}`), esola.street.id],
+      inwardX: esolaInwardX, inwardZ: esolaInwardZ, name: "depato-esola-street-support" },
+  ].map(({ ids, inwardX, inwardZ, name }) => {
+    const route = ids.map(id => {
+      const { position } = ctx.bundle.nodes.find(n => n.id === id)!;
+      return new THREE.Vector3(...ctx.enuToRenderer({ ...position, z: position.z! }));
+    });
+    const start = route[0]!;
+    start.addScaledVector(start.clone().sub(route[1]!).setY(0).normalize(), 0.35);
+    route.at(-1)!.addScaledVector(new THREE.Vector3(inwardX, 0, inwardZ), 0.35);
+    const strip = route.map((point, i) => {
+      const tangent = route[Math.min(i + 1, route.length - 1)]!.clone().sub(route[Math.max(i - 1, 0)]!).setY(0).normalize();
+      const side = new THREE.Vector3(tangent.z, 0, -tangent.x).multiplyScalar(1.8);
+      return [point.clone().add(side), point.clone().sub(side)] as const;
+    });
+    const pavementGeometry = new THREE.BufferGeometry();
+    pavementGeometry.setAttribute("position", new THREE.Float32BufferAttribute(strip.slice(1).flatMap(([c,d], i) => {
+      const [a,b] = strip[i]!;
+      return [a,b,c,b,d,c].flatMap(p => p.toArray());
+    }), 3));
+    pavementGeometry.computeVertexNormals();
+    const support = new THREE.Mesh(pavementGeometry, pavementMaterial);
+    support.name = name;
+    support.visible = false;
+    support.userData.gteki_role = "floor";
+    return support;
+  });
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(p=>[p.input.store.name.ja,p.input.store.name.en,...p.floors.flatMap(f=>[f.label.ja,f.label.en,...f.tenants.flatMap(t=>[t.ja,t.en])])]).join(""));
   const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
   const road = new THREE.BufferGeometry();
@@ -339,10 +402,10 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   const tobuInterior = buildTobuInterior(ctx, tobu, scene.generatedMeshEnvMap);
   detailStores.push(...interiors, tobuInterior);
   scene.root.add(...interiors.flatMap(i=>[i.root,i.connectorRoot]), tobuInterior.root, tobuInterior.connectorRoot);
-  return { ...scene, walkable: [...scene.walkable, esolaPavement, ...approach, tobuPavement, ...tobuInterior.walkable, ...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...tobuInterior.colliders, ...interiors.flatMap(i=>i.colliders)],
+  return { ...scene, walkable: [...scene.walkable, ...streetSupports, ...approach, tobuPavement, ...tobuInterior.walkable, ...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...tobuInterior.colliders, ...interiors.flatMap(i=>i.colliders)],
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...tobuInterior.cameraBlockers, ...interiors.flatMap(i=>i.cameraBlockers)],
     interactables: [...(scene.interactables ?? []), ...tobuInterior.interactables],
     walls: [...(scene.walls ?? []), ...esolaJambs],
-    dispose() { road.dispose(); tobuPavement.material.dispose(); tobuInterior.dispose(); pavementGeometry.dispose(); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); approach.forEach(mesh => mesh.geometry.dispose()); approachMaterial.dispose(); scene.dispose(); },
+    dispose() { road.dispose(); tobuPavement.material.dispose(); tobuInterior.dispose(); streetSupports.forEach(support => support.geometry.dispose()); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); approach.forEach(mesh => mesh.geometry.dispose()); approachMaterial.dispose(); scene.dispose(); },
   };
 }
