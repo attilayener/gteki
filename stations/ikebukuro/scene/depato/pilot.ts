@@ -1,17 +1,21 @@
-import type { BuildScene, SceneContext, StationScene } from "@gteki/scene-api";
+import type { BuildScene, SceneContext } from "@gteki/scene-api";
 import type { Edge, Poi, StationBundle } from "@gteki/schema";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
-import { depatoBundle, depatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
+import { buildTobuInterior } from "./tobu-interior.ts";
 
 // PLATEAU context low GLB, ctx_bldg_t01_00: southern store wing of the connected
 // station building, clipped at z=70/180 and x=0 (authored internal partitions).
 // Source vertices are unchanged; this is a footprint, not a copied store floor plan.
 const footprint = footprintData.footprint as PlanPoint[];
-const store = floorData.stores.find(s => s.id === "seibu-ikebukuro")!;
+const floorStores = readDepatoFloors(floorData);
+const store = floorStores.find(s => s.id === "seibu-ikebukuro")!;
+const esola = rolloutData.stores.find(row => row.id === "esola-ikebukuro")!;
+const esolaApproach = esola.streetApproach!;
 const tobuId = "tobu-ikebukuro";
 const upperBank = { transfer: "8F", x: -70, from: -142, to: -130 };
 const towerPlate: PlanPoint[] = [[-78, -145], [-51, -145], [-52, -118], [-78, -118]];
@@ -33,18 +37,20 @@ const plan = () => depatoLayout({
 
 // Instance placement only: the accepted kit materials, lights and proportions are shared.
 const rolloutPlans = () => rolloutData.stores.map(row => {
-  const store = floorData.stores.find(s => s.id === row.id)!;
+  const store = floorStores.find(s => s.id === row.id)!;
   const footprint = row.footprint as PlanPoint[];
   const tobu = row.id === tobuId;
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
-    ...(tobu ? { upperBank, lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
       (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i)
       // Tobu's illustrative counter labels must fit the shared 1024px atlas.
       .map(f => tobu ? { ...f, tenants: f.tenants.slice(0,40) } : f) } });
   // Keep accepted counter positions when a station entrance tie is skipped.
-  if (row.skippedEntrances) for (const {level} of layout.floors) {
+  if (row.skippedEntrances && !tobu) layout.counters = layout.counters.filter(([,z]) =>
+    !row.skippedEntrances.some(e => Math.abs(e.point[1]! - z) < 4));
+  if (row.skippedEntrances && tobu) for (const {level} of layout.floors) {
     const plate = layout.plate(level);
     plate.counters = plate.counters.filter(([,z]) =>
       !row.skippedEntrances.some(e => Math.abs(e.point[1]! - z) < 4));
@@ -55,10 +61,12 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   }
   // n_h__n_c spans (66,-113)–(71.5,-116.5). Reserve its bounds plus
   // 0.5m walker clearance and the shared counter's 0.55m/2m half extents.
-  if (row.id === "ikebukuro-parco") layout.plate("B1").counters = layout.counters.filter(([x,z]) =>
+  if (row.id === "ikebukuro-parco") layout.counters = layout.counters.filter(([x,z]) =>
     x < 64.95 || x > 72.55 || z < -119 || z > -110.5);
   return layout;
 });
+
+export const ikebukuroDepatoLayouts = () => [plan(), ...rolloutPlans()];
 
 /** Called before the host creates search/router; the flag-off bundle is never modified. */
 export function previewBundle(bundle: StationBundle): StationBundle {
@@ -66,12 +74,12 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   const layout = plan();
   const streets = rolloutData.stores.map(row => ({ ...street, id: row.street.id,
     position: { x: row.street.point[0]!, y: -row.street.point[1]!, z: row.elevations["1F"] } }));
-  const approach = tobuApproach.map(([x,z,y],i) => ({
+  const tobuNodes = tobuApproach.map(([x,z,y],i) => ({
     ...street, id: `depato-tobu-approach-${i}`, position: {x:x!, y:-z!, z:y!},
   }));
-  const route = [bundle.nodes.find(n=>n.id==="x18")!, ...approach, streets.find(n=>n.id==="depato-tobu-street")!];
-  const approachEdges: Edge[] = route.slice(1).map((b,i) => {
-    const a = route[i]!;
+  const tobuRoute = [bundle.nodes.find(n=>n.id==="x18")!, ...tobuNodes, streets.find(n=>n.id==="depato-tobu-street")!];
+  const approachEdges: Edge[] = tobuRoute.slice(1).map((b,i) => {
+    const a = tobuRoute[i]!;
     return { id: `${a.id}__${b.id}`, from:a.id, to:b.id, direction:"both", mode:"walk",
       lengthM:Math.hypot(b.position.x-a.position.x,b.position.y-a.position.y,b.position.z!-a.position.z!),
       geometry:[a.position,b.position], paid:false, crossesFareBoundary:false, wheelchair:true, steps:false,
@@ -79,10 +87,25 @@ export function previewBundle(bundle: StationBundle): StationBundle {
       geometryEvidence:{sourceIds:[],method:"Authored street approach from the modeled Exit 18 landing to the Tobu preview entrance",checkedDate:"2026-11-28"},
     };
   });
+  const exit = bundle.nodes.find(n => n.id === esolaApproach.exitNode)!;
+  const approach = esolaApproach.waypoints.map(([x,y,z], i) => ({
+    ...street, id: `depato-esola-approach-${i}`, position: { x: x!, y: -z!, z: y! },
+  }));
+  const route = [exit, ...approach, streets.find(n => n.id === esola.street.id)!];
+  const evidence = { sourceIds: [esolaApproach.sourceId], checkedDate: "2026-11-25",
+    method: "Preview street walk aligned to PLATEAU roads and the operator's above-ground approach map" };
+  const edges: Edge[] = route.slice(1).map((to, i) => {
+    const from = route[i]!;
+    const a = from.position, b = to.position;
+    return { id: `${from.id}__${to.id}`, from: from.id, to: to.id, direction: "both", mode: "walk",
+      lengthM: Math.hypot(b.x-a.x,b.y-a.y,b.z!-a.z!), geometry: [a,b], paid: false, crossesFareBoundary: false,
+      wheelchair: null, steps: false, hours: null, closed: false, verification: "verified",
+      geometryEvidence: evidence, accessEvidence: evidence };
+  });
   const preview = rolloutPlans().reduce(depatoBundle, depatoBundle({
-    ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach], edges:[...bundle.edges,...approachEdges],
+    ...bundle, nodes: [...bundle.nodes, street, ...streets, ...approach, ...tobuNodes], edges: [...bundle.edges, ...edges, ...approachEdges],
   }, layout));
-  const tobu = floorData.stores.find(s=>s.id===tobuId)!;
+  const tobu = floorStores.find(s=>s.id===tobuId)!;
   const tobuFloors: Poi[] = tobu.floors.map(floor=>{
     const goal = preview.nodes.find(n=>n.id===`depato-${tobuId}-${floor.level}-aisle`)!;
     return {
@@ -108,8 +131,8 @@ export function previewBundle(bundle: StationBundle): StationBundle {
 }
 
 /** One station hook: wrap context loading, open the station shell and attach the reusable kit. */
-export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
-  const THREE = ctx.THREE, layout = plan(), layouts = [layout, ...rolloutPlans()];
+export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
+  const THREE = ctx.THREE, layouts = ikebukuroDepatoLayouts(), layout = layouts[0]!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const volume = (left: number, right: number, front: number, back: number, low: number, high: number): CutRegion => ({
     key: {}, bounds: new THREE.Box3(new THREE.Vector3(left, low, front), new THREE.Vector3(right, high, back)), clip: null,
@@ -128,7 +151,9 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
     return volume(Math.min(e.point[0],p[0])- (front?2.1:0.2),Math.max(e.point[0],p[0])+(front?2.1:3),
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
-  const rolloutRooms = layouts.slice(1).flatMap(p => {
+  // Esola sits outside the station shell; its entrance cuts are in the context assets below.
+  const stationRollout = layouts.slice(1).filter(p => p.input.store.id !== esola.id);
+  const rolloutRooms = stationRollout.flatMap(p => {
     const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
     // A street-only tie opens the street shell and leaves the station concourses intact.
     const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
@@ -145,7 +170,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
       return cut;
     });
   });
-  const rolloutDoors=layouts.slice(1).flatMap(p=>p.input.entrances.map(e=>{
+  const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
     const cut=volume(Math.min(a[0],e.point[0])-2.1,Math.max(a[0],e.point[0])+2.1,
       Math.min(a[2],e.point[1])-2.1,Math.max(a[2],e.point[1])+2.1,y-0.1,y+4.1);
@@ -158,10 +183,31 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
   // The original station partitions cross the escalator landing and its turn into the west aisle.
   const tobuLanding = volume(x - 4.5, x + width / 2, to - 0.5, to + 2.5, b1 - 0.1, b1 + 3.1);
   tobuLanding.rejectsMesh = mesh => !["wall", "windows", "windows_solid", "doors", "doors_solid"].includes(mesh.userData.gteki_role);
+  const [doorX, doorZ] = esola.entrances[0]!.point as PlanPoint;
+  const doorY = esola.elevations["1F"];
+  const esolaDoor = volume(doorX - 0.4, doorX + 0.4, doorZ - 2, doorZ + 2, doorY - 0.1, doorY + 2.8);
+  // Both tiers retain a context panel about 6.5 m west of the kit door, plus a duplicate face at the door.
+  // Open the street panel before the context builds its camera blockers from that same geometry.
+  const entryMinZ = -7.55, entryMaxZ = -3.15;
+  const esolaVestibule = volume(-180, -178.9, entryMinZ, entryMaxZ, doorY - 0.1, doorY + 3.1);
+  esolaVestibule.accepts = normal => Math.abs(normal.y) < 0.5;
+  const facadeNorth = { x: -179.74, z: -7.8737 }, facadeSouth = { x: -179.2285, z: -2.7569 };
+  const facadePoint = (z: number) => ({
+    x: facadeNorth.x + (z - facadeNorth.z) * (facadeSouth.x - facadeNorth.x) / (facadeSouth.z - facadeNorth.z),
+    y: -z,
+  });
+  const esolaJambs = [[facadeNorth.z, entryMinZ], [entryMaxZ, facadeSouth.z]].map(([a, b]) => ({
+    source: "esola-street-facade", a: facadePoint(a!), b: facadePoint(b!), zMin: doorY - 0.1, zMax: doorY + 3.1,
+  }));
   const scene = await base({ ...ctx, loadGlb: async uri => {
     const loaded = await ctx.loadGlb(uri);
+    if (uri.includes("ikebukuro_landmarks_next.glb")) {
+      loaded.scene.updateMatrixWorld(true);
+      cutRegions(loaded.scene.getObjectByName("esola")!, [esolaDoor], resources);
+    }
     if (uri.includes("ikebukuro_context_")) {
       loaded.scene.updateMatrixWorld(true);
+      cutRegions(loaded.scene.getObjectByName("ctx_bldg_t00_00")!, [esolaVestibule, esolaDoor], resources);
       cutRegions(loaded.scene, [room, ...streetDoors, ...rolloutRooms, ...rolloutDoors], resources);
       // Fill the missing visual pavement between Tobu's 32.41 m apron and the PLATEAU road.
       const pavement = new THREE.BufferGeometry();
@@ -181,8 +227,33 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
   await scene.settled?.();
   scene.root.updateMatrixWorld(true);
   cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], [room, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding], resources);
+  // PLATEAU roads stay visual. A narrow continuous support strip follows the authored street route.
+  const route = [esolaApproach.exitNode, ...esolaApproach.waypoints.map((_, i) => `depato-esola-approach-${i}`), esola.street.id].map(id => {
+    const { position } = ctx.bundle.nodes.find(n => n.id === id)!;
+    return new THREE.Vector3(...ctx.enuToRenderer({ ...position, z: position.z! }));
+  });
+  const start = route[0]!, end = route.at(-1)!;
+  start.addScaledVector(start.clone().sub(route[1]!).setY(0).normalize(), 0.35);
+  const [inwardX, inwardZ] = esola.entrances[0]!.inward as PlanPoint;
+  end.addScaledVector(new THREE.Vector3(inwardX, 0, inwardZ), 0.35);
+  const strip = route.map((point, i) => {
+    const tangent = route[Math.min(i + 1, route.length - 1)]!.clone().sub(route[Math.max(i - 1, 0)]!).setY(0).normalize();
+    const side = new THREE.Vector3(tangent.z, 0, -tangent.x).multiplyScalar(1.8);
+    return [point.clone().add(side), point.clone().sub(side)] as const;
+  });
+  const pavementGeometry = new THREE.BufferGeometry();
+  pavementGeometry.setAttribute("position", new THREE.Float32BufferAttribute(strip.slice(1).flatMap(([c,d], i) => {
+    const [a,b] = strip[i]!;
+    return [a,b,c,b,d,c].flatMap(p => p.toArray());
+  }), 3));
+  pavementGeometry.computeVertexNormals();
+  const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const esolaPavement = new THREE.Mesh(pavementGeometry, pavementMaterial);
+  esolaPavement.name = "depato-esola-street-support";
+  esolaPavement.visible = false;
+  esolaPavement.userData.gteki_role = "floor";
   await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(p=>[p.input.store.name.ja,p.input.store.name.en,...p.floors.flatMap(f=>[f.label.ja,f.label.en,...f.tenants.flatMap(t=>[t.ja,t.en])])]).join(""));
-  const interiors = layouts.map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
+  const interiors = layouts.filter(p => p !== tobu).map(p=>buildDepatoInterior(ctx, p, scene.generatedMeshEnvMap));
   const road = new THREE.BufferGeometry();
   const roadNodes = ["x18", ...tobuApproach.map((_,i)=>`depato-tobu-approach-${i}`), "depato-tobu-street"]
     .map(id=>ctx.bundle.nodes.find(n=>n.id===id)!.position)
@@ -200,23 +271,13 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene) {
   const pavement = new THREE.Mesh(road,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
   pavement.visible=false;
   pavement.userData.gteki_role="floor";
-  let avatar: {x:number;y:number;z:number}|null=null;
-  const focus = scene.setCameraFocus;
-  scene.root.add(...interiors.flatMap(i=>[i.root,i.connectorRoot]));
-  const update = scene.update, dispose = scene.dispose;
-  return { ...scene, walkable: [...scene.walkable,pavement,...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...interiors.flatMap(i=>i.colliders)],
-    interactables: [...(scene.interactables ?? []),...interiors.flatMap(i=>i.interactables)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...interiors.flatMap(i=>i.cameraBlockers)],
-    setCameraFocus: (...args: Parameters<NonNullable<StationScene["setCameraFocus"]>>) => { focus?.(...args); avatar=args[3] ?? null; interiors.forEach(i=>i.setAvatar(avatar)); },
-    update: (dt: number, elapsed: number, camera?: import("three").Camera) => { update?.(dt,elapsed,camera); if(camera){
-      const cp=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cp.x,y:cp.y-2,z:cp.z};
-      const distances=layouts.map(l=>l.contains([p.x,p.z]) && p.y>=l.height(l.floors[0]!.level)-1 && p.y<=l.height(l.floors.at(-1)!.level)+4.1 ? 0 :
-        Math.min(...l.input.entrances.map(e=>Math.hypot(p.x-e.point[0],p.z-e.point[1],p.y-l.height(e.level)))));
-      const active=distances.indexOf(Math.min(...distances));
-      // Release the previous store before a neighbour allocates its detail.
-      interiors.forEach((i,n)=>{if(n!==active)i.update(camera,dt,elapsed,false);});
-      interiors[active]!.update(camera,dt,elapsed);
-    } },
-    dispose() { road.dispose(); pavement.material.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); dispose(); },
+  const tobuInterior = buildTobuInterior(ctx, tobu, scene.generatedMeshEnvMap);
+  detailStores.push(...interiors, tobuInterior);
+  scene.root.add(...interiors.flatMap(i=>[i.root,i.connectorRoot]), tobuInterior.root, tobuInterior.connectorRoot);
+  return { ...scene, walkable: [...scene.walkable, esolaPavement, pavement, ...tobuInterior.walkable, ...interiors.flatMap(i=>i.walkable)], colliders: [...(scene.colliders ?? []), ...tobuInterior.colliders, ...interiors.flatMap(i=>i.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...tobuInterior.cameraBlockers, ...interiors.flatMap(i=>i.cameraBlockers)],
+    interactables: [...(scene.interactables ?? []), ...tobuInterior.interactables],
+    walls: [...(scene.walls ?? []), ...esolaJambs],
+    dispose() { road.dispose(); pavement.material.dispose(); tobuInterior.dispose(); pavementGeometry.dispose(); pavementMaterial.dispose(); disposePortalCuts(resources); interiors.forEach(i=>i.dispose()); scene.dispose(); },
   };
 }

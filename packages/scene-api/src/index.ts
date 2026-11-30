@@ -106,6 +106,8 @@ export interface StationScene {
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
+  /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
+  carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
@@ -131,6 +133,8 @@ export interface StationScene {
    * take, so they would render near-black. Absent: they are lit by the scene's own lights (#1008).
    */
   generatedMeshEnvMap?: THREE.Texture;
+  /** Optional finish for visual fallback shell meshes assembled by the explorer. */
+  styleGeneratedShell?(root: THREE.Object3D): void;
   /** Host calls this when the walker's zone changes. */
   setAcousticZone?(zone: AcousticZone): void;
   /** Current station audio controls; renderer-space positions, phase in cycle seconds. */
@@ -161,11 +165,16 @@ export interface StationScene {
   dispose(): void;
 }
 
+export type StationLook = "day" | "night";
+
 export interface SceneContext {
   THREE: typeof THREE;
   bundle: StationBundle;
+  /** Bundle before preview routes were composed, for scenes with a separately baked base layout. */
+  baseBundle?: StationBundle;
   /** Host's ?next=1 preview; absent keeps the shipping scene. */
   previewNext?: boolean;
+  look?: StationLook;
   /** Register the collision targets of a chunk attached after the station has loaded. */
   mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */
@@ -209,10 +218,10 @@ export interface StationSceneModule {
    */
   releaseCaches?: () => void;
   /**
-   * URL of the baked stairwell cut recipe for a quality tier (#650), or null when the station has none. The
+   * URL of the baked stairwell cut recipe for a quality tier and look (#650), or null when the station has none. The
    * explorer falls back to the live cut for a missing or failed fetch.
    */
-  stairwellRecipeUrl?: (tier: "high" | "low") => Promise<string | null>;
+  stairwellRecipeUrl?: (tier: "high" | "low", look?: StationLook) => Promise<string | null>;
   /**
    * Navmesh walk paths baked offline for this station's walk edges (`stations/<id>/navmesh-paths.json`), or null.
    * The guide walks these instead of the graph polylines; an edge without one is drawn as a fallback (dashed).
