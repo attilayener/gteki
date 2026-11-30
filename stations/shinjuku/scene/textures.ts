@@ -176,7 +176,7 @@ export function escalatorStepTexture() {
 }
 
 /** Wall cladding: enamel panels with vertical joints and an accent stripe band. */
-export function wallTexture(accent: string) {
+export function wallTexture(accent: string, bright = false) {
   const W = 512;
   const H = 512;
   const [c, g] = canvas(W, H);
@@ -190,7 +190,7 @@ export function wallTexture(accent: string) {
   g.fillStyle = "#e8e3d9";
   g.fillRect(0, 0, W, H);
   const lowerTop = H * (1 - 1.05 / 3.2);
-  g.fillStyle = "#63645e";
+  g.fillStyle = bright ? "#d4d1c9" : "#63645e";
   g.fillRect(0, lowerTop, W, H - lowerTop);
   // accent stripe ~2.35 m
   const stripeY = H * (1 - 2.35 / 3.2);
