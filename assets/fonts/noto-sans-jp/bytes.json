@@ -7,6 +7,12 @@
     "brotliBytes": 813929,
     "sha256": "fdb4c332334f1d93f3b34e1b5090386bb78bc99633afba976b52d0f84dc5410e"
   },
+  "default": {
+    "bytes": 768468,
+    "gzipBytes": 767933,
+    "brotliBytes": 768473,
+    "sha256": "d919e5535e3d3052d371ece602d20009b3fd0a37a026531da41986cac00f0470"
+  },
   "mobileStatic700": {
     "bytes": 467872,
     "gzipBytes": 468035,
@@ -30,5 +36,8 @@
     "U+0450",
     "U+55B1"
   ],
-  "loadedByBothTiers": "GTEkiSignJP-subset.woff2"
+  "loadedByBothTiers": {
+    "default": "GTEkiSignJP-subset.woff2",
+    "preview": "GTEkiSignJP-preview.woff2"
+  }
 }

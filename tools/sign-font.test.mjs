@@ -11,6 +11,7 @@ const dir = path.join(repoRoot, "assets/fonts/noto-sans-jp");
 const glyphs = fs.readFileSync(path.join(dir, "glyphs.txt"), "utf8").trimEnd();
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, "source.json"), "utf8"));
 const fontFile = path.join(repoRoot, "apps/web/src/fonts/GTEkiSignJP-subset.woff2");
+const previewFontFile = path.join(repoRoot, "apps/web/src/fonts/GTEkiSignJP-preview.woff2");
 
 describe("pinned sign font", () => {
   it("covers current station text; new characters require pnpm fonts:subset", () => {
@@ -55,8 +56,9 @@ describe("pinned sign font", () => {
     expect(fs.readFileSync(path.join(repoRoot, "LICENSES/OFL-1.1.txt"), "utf8")).toContain("SIL OPEN FONT LICENSE Version 1.1");
   });
 
-  it("ships the alias, legal notices, variable weights, and all upstream-supported requested glyphs", () => {
-    const bytes = fs.readFileSync(fontFile);
+  it.each([["default", fontFile, requiredGlyphs(repoRoot, false)], ["full", previewFontFile, glyphs]])(
+    "ships the alias, legal notices, variable weights, and supported glyphs for %s", (tier, file, requestedGlyphs) => {
+    const bytes = fs.readFileSync(file);
     const report = JSON.parse(fs.readFileSync(path.join(dir, "bytes.json"), "utf8"));
     const font = readFont(bytes);
     expect(font.familyName).toBe(manifest.family);
@@ -66,13 +68,13 @@ describe("pinned sign font", () => {
     expect(font.name.records.license.en).toContain(fs.readFileSync(path.join(dir, "OFL.txt"), "utf8"));
     expect(font.variationAxes.wght).toMatchObject({ min: 500, max: 800 });
     const unsupported = new Set(report.unsupportedCodePoints);
-    for (const c of glyphs) {
+    for (const c of requestedGlyphs) {
       const cp = c.codePointAt(0);
       const key = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
       expect(font.hasGlyphForCodePoint(cp), key).toBe(!unsupported.has(key));
     }
-    expect(bytes.length).toBe(report.full.bytes);
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(report.full.sha256);
+    expect(bytes.length).toBe(report[tier].bytes);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(report[tier].sha256);
     expect([...glyphs].length).toBe(report.glyphCount);
   });
 
@@ -82,6 +84,7 @@ describe("pinned sign font", () => {
     const output = (file) => ({ font: { type: "asset", fileName: "assets/font.woff2", originalFileNames: [file] } });
     const context = { error(message) { throw new Error(message); } };
     expect(() => plugin.generateBundle.call(context, {}, output(fontFile))).not.toThrow();
+    expect(() => plugin.generateBundle.call(context, {}, output(previewFontFile))).not.toThrow();
     // Shared repo assets remain fenced: no broad font/file exemption was added.
     expect(() => plugin.generateBundle.call(context, {}, output(path.join(dir, "undeclared.woff2")))).toThrow(/refusing to publish undeclared files/);
   });
