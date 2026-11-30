@@ -88,4 +88,22 @@ describe("pinned sign font", () => {
     // Shared repo assets remain fenced: no broad font/file exemption was added.
     expect(() => plugin.generateBundle.call(context, {}, output(path.join(dir, "undeclared.woff2")))).toThrow(/refusing to publish undeclared files/);
   });
+
+  it("preloads only the sign font selected by the page mode", () => {
+    const bundle = Object.fromEntries([fontFile, previewFontFile].map((file) => {
+      const fileName = `assets/${path.basename(file)}`;
+      return [fileName, { type: "asset", fileName, originalFileNames: [file] }];
+    }));
+    const script = gtekiStations([]).transformIndexHtml.handler('document.documentElement.dataset.coldOpen = "1";', {
+      filename: "index.html", bundle,
+    });
+    const run = new Function("params", "document", "matchMedia", "screen", script);
+    for (const [query, file] of [["", fontFile], ["next=1", previewFontFile]]) {
+      const preloads = [];
+      run(new URLSearchParams(query), {
+        documentElement: { dataset: {} }, createElement: () => ({}), head: { append: (link) => preloads.push(link) },
+      }, () => ({ matches: false }), { width: 1600, height: 900 });
+      expect(preloads.map((link) => link.href)).toEqual([`./assets/${path.basename(file)}`]);
+    }
+  });
 });
