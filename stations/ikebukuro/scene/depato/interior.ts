@@ -277,11 +277,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     const sharedAtlas=fullIsetan||luminePreview?newPage():null;
     const sharedRows=levels.map((_,i)=>levels.slice(0,i).reduce((n,l)=>n+l.floor.tenants.length+1,0));
-    const sharedSlots:{x:number;y:number;width:number;height:number}[]=[];
+    const sharedSlots:{page:ReturnType<typeof newPage>;x:number;y:number;width:number;height:number}[]=[];
     if(sharedAtlas){
       const boards=levels.flatMap(l=>[{ja:`${plan.input.store.name.ja} ${l.floor.level}`,en:l.floor.label.en},...l.floor.tenants]);
       const dense=boards.length>100, fontPx=boards.length>(luminePreview?60:100)?9:18, rowHeight=fontPx*40/18;
-      const paint=sharedAtlas.paint;
+      let page=sharedAtlas, paint=page.paint;
       if(paint){paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);}
       const width=luminePreview?768:512, line=32, height=levels.length*line;
       const directoryLeft=luminePreview?0:atlasPx-width, directoryTop=atlasPx-height;
@@ -294,10 +294,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         // The Main building's 347 tenant names use 96×16 cells, with 320×72 floor headers.
         const h=luminePreview?(large?80:rowHeight):dense?(header?72:16):rowHeight;
         const w=dense&&!luminePreview?(header?320:96):Math.min(atlasPx,Math.ceil(Math.max(textWidth(b.ja,px),textWidth(b.en,enPx)))+rowHeight*0.3);
-        const limit=()=>y+h>directoryTop?(luminePreview?0:directoryLeft):atlasPx;
+        const limit=()=>page===sharedAtlas&&y+h>directoryTop?(luminePreview?0:directoryLeft):atlasPx;
         if(x+w>limit()){x=0;y+=lineHeight;lineHeight=0;}
-        if(y+h>atlasPx||w>limit())throw new Error(`Department-store board atlas exceeds 1024px: ${plan.input.store.id}`);
-        sharedSlots[i]={x,y,width:w,height:h};
+        if(y+h>atlasPx||w>limit()){
+          if(!fullIsetan)throw new Error(`Department-store board atlas exceeds 1024px: ${plan.input.store.id}`);
+          page=newPage();paint=page.paint;
+          if(paint){paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);}
+          x=y=lineHeight=0;
+        }
+        sharedSlots[i]={page,x,y,width:w,height:h};
         lineHeight=Math.max(lineHeight,h);
         if(paint){
           paint.fillStyle=header?LANDMARK_SIGN.band:"#EFE9DD";paint.fillRect(x,y,w,h);
@@ -307,7 +312,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
         x+=w;
       }
-      sharedSlots.push({x:directoryLeft,y:directoryTop,width,height});
+      sharedSlots.push({page:sharedAtlas,x:directoryLeft,y:directoryTop,width,height});
+      paint=sharedAtlas.paint;
       if(paint){
         paint.textAlign="left";
         [...levels].reverse().forEach(({floor},i)=>{
@@ -445,11 +451,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
         return s;
       };
-      const sharedPage=sharedAtlas?{...sharedAtlas,pieces:[] as T.BufferGeometry[]}:null;
-      if(sharedPage)pages.push(sharedPage);
-      const sharedSlot=(row:number)=>({page:sharedPage!,...sharedSlots[row]!});
-      const sharedDirectory=sharedPage?sharedSlot(sharedSlots.length-1):null;
-      const headerSlot=sharedPage?sharedSlot(sharedRows[l.index]!):wayfinding(storeName,true);
+      const sharedPages=new Map<ReturnType<typeof newPage>,ReturnType<typeof newPage>>();
+      const sharedSlot=(row:number)=>{
+        const s=sharedSlots[row]!;
+        let page=sharedPages.get(s.page);
+        if(!page){page={...s.page,pieces:[]};sharedPages.set(s.page,page);pages.push(page);}
+        return {...s,page};
+      };
+      const sharedDirectory=sharedAtlas?sharedSlot(sharedSlots.length-1):null;
+      const headerSlot=sharedAtlas?sharedSlot(sharedRows[l.index]!):wayfinding(storeName,true);
       const directorySlots=fullStore||fullIsetan||luminePreview?[]:plan.floors.map(f=>{
         const unplaced=f.level===l.floor.level?gap:0;
         return wayfinding({
@@ -470,7 +480,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             text?labelWidth*scale:width,text?labelHeight*scale:height,text);
         }
       };
-      const placed=l.rooftop||sharedPage?0:Math.min(l.floor.tenants.length,counters.length);
+      const placed=l.rooftop||sharedAtlas?0:Math.min(l.floor.tenants.length,counters.length);
       for(let i=0;i<placed;i++){
         const name=l.floor.tenants[i]!,{x,z,side}=counters[Math.floor(i*counters.length/placed)]!;
         const pxPerMetre=192,maxWidth=224,padding=16,ja=32,en=ja*LANDMARK_SIGN.enScale;
@@ -497,7 +507,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         quad(s,front,signY,z,yaw,width/pxPerMetre,height/pxPerMetre);
         quad(s,front+side*0.004,signY,z,yaw+Math.PI,width/pxPerMetre,height/pxPerMetre);
       }
-      if(sharedPage&&!l.rooftop)counters.forEach(({x,z,side},i)=>{
+      if(sharedAtlas&&!l.rooftop)counters.forEach(({x,z,side},i)=>{
         const row=sharedRows[l.index]!+(l.floor.tenants.length?1+i%l.floor.tenants.length:0);
         board(x-side*0.58,l.y+2.2,z,sharedSlot(row),-side*Math.PI/2);
       });

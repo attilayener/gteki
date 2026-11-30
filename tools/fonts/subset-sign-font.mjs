@@ -15,6 +15,7 @@ export async function generate(check = false) {
   // The publication gate accepts app-owned assets. Legal/source records remain
   // shared; a station need not claim ownership of this core font.
   const fontFile = path.join(repoRoot, "apps/web/src/fonts/GTEkiSignJP-subset.woff2");
+  const previewFontFile = path.join(repoRoot, "apps/web/src/fonts/GTEkiSignJP-preview.woff2");
   const manifest = JSON.parse(await fs.readFile(path.join(dir, "source.json"), "utf8"));
   const license = await fs.readFile(path.join(dir, "OFL.txt"));
   if (createHash("sha256").update(license).digest("hex") !== manifest.licenseSha256) throw new Error("Pinned OFL.txt sha256 mismatch");
@@ -33,12 +34,18 @@ export async function generate(check = false) {
   if (original.name.records.version.en !== manifest.version || original.name.records.copyright.en !== manifest.copyright) throw new Error("Pinned font name records changed");
   await fs.writeFile(cache, source);
   const glyphs = requiredGlyphs();
+  const defaultGlyphs = requiredGlyphs(repoRoot, false);
   const unsupported = [...glyphs].filter((c) => !original.hasGlyphForCodePoint(c.codePointAt(0)));
-  if (unsupported.length) throw new Error(`Pinned font lacks requested characters: ${unsupported.join("")}; choose supported sign text or explicitly review a new font pin`);
+  // Tobu prints Grossѐ and NEWoMan prints 咖喱屋ボングー. Keep those
+  // source characters and let the browser supply the two missing glyphs.
+  const unexpected = unsupported.filter((c) => !"ѐ喱".includes(c));
+  if (unexpected.length) throw new Error(`Pinned font lacks requested characters: ${unexpected.join("")}; choose supported sign text or explicitly review a new font pin`);
   const renamed = renameFont(source, license.toString("utf8"));
   const options = { targetFormat: "woff2", preserveNameIds: [0, 7, 8, 9, 10, 11, 13, 14] };
+  const variableOptions = { ...options, variationAxes: { wght: { min: 500, max: 800, default: 500 } } };
   // Sequential: a single HarfBuzz/WOFF2 worker under the host's shared lock.
-  const variable = await subsetFont(renamed, glyphs, { ...options, variationAxes: { wght: { min: 500, max: 800, default: 500 } } });
+  const variable = await subsetFont(renamed, glyphs, variableOptions);
+  const defaultFont = await subsetFont(renamed, defaultGlyphs, variableOptions);
   const mobile = await subsetFont(renamed, glyphs, { ...options, variationAxes: { wght: 700 } });
   const mobile600 = await subsetFont(renamed, glyphs, { ...options, variationAxes: { wght: 600 } });
   const mobile800 = await subsetFont(renamed, glyphs, { ...options, variationAxes: { wght: 800 } });
@@ -54,16 +61,18 @@ export async function generate(check = false) {
     glyphCount: [...glyphs].length,
     sourceBytes: source.length,
     full: inspect(variable),
+    default: inspect(defaultFont),
     mobileStatic700: inspect(mobile),
     mobileStatic600: inspect(mobile600),
     mobileStatic800: inspect(mobile800),
     mobilePairBytes: mobile600.length + mobile800.length,
-    unsupportedCodePoints: [],
-    loadedByBothTiers: "GTEkiSignJP-subset.woff2",
+    unsupportedCodePoints: unsupported.map(c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`),
+    loadedByBothTiers: { default: "GTEkiSignJP-subset.woff2", preview: "GTEkiSignJP-preview.woff2" },
   };
   const outputs = new Map([
     [path.join(dir, "glyphs.txt"), Buffer.from(glyphs + "\n")],
-    [fontFile, variable],
+    [fontFile, defaultFont],
+    [previewFontFile, variable],
     [path.join(dir, "bytes.json"), Buffer.from(JSON.stringify(report, null, 2) + "\n")],
   ]);
   for (const [name, bytes] of outputs) {
