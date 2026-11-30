@@ -1364,7 +1364,7 @@ export function buildCrowd(
       }
       pos.y = floorY;
       let blocksFocus = false;
-      if (cameraFocus) {
+      if (cameraFocus && !answer) {
         focusBody.set(pos.x, floorY + 0.9, pos.z).sub(cam);
         // A guide can aim beyond the cat, where a commuter cannot occlude it.
         if (focusBody.lengthSq() < focusDepthSq) {

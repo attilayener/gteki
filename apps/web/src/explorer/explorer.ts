@@ -4071,7 +4071,7 @@ export class Explorer {
       verbTarget = cat.clone();
       if (person) verbTarget.lerp(person, 0.37);
       verbTarget.y += person ? 0.60 : 0.18;
-      const range = person ? 1.95 + 0.35 * cat.distanceTo(person) : 1.08;
+      const range = person ? 1.95 + 0.35 * cat.distanceTo(person) : portrait ? 1.43 : 1.08;
       const facing = verb.rub?.yaw ?? this.bodyYaw;
       const sidePosition = (side: number) => {
         const angle = facing + side * 2.05;
