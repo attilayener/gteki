@@ -11,6 +11,28 @@ async function lifted(page: Page, info: TestInfo) {
 // Each case takes 2.2–4.1 min under CI software rendering, past the 240 s default (#1401).
 test.describe.configure({ timeout: 420_000 });
 
+test("Walk becomes clickable only after the loading poster is hidden @phone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const card = document.querySelector<HTMLElement>(".cold-open");
+      const button = card?.querySelector<HTMLButtonElement>(".primary");
+      const poster = document.querySelector<HTMLElement>("#cold-open-poster");
+      if (!card || card.hidden || !button || !poster) return;
+      const { x, y, width, height } = button.getBoundingClientRect();
+      (window as any).__walkAtReveal = {
+        posterHidden: poster.hidden && getComputedStyle(poster).display === "none",
+        buttonClickable: !button.disabled && button.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+      };
+      observer.disconnect();
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+  });
+  await page.goto("/");
+  const reveal = await page.waitForFunction(() => (window as any).__walkAtReveal, null, { timeout: 120_000 });
+  expect(await reveal.jsonValue()).toEqual({ posterHidden: true, buttonClickable: true });
+});
+
 for (const url of ["/", "/?next=1"])
 test(`${url}: loading card blocks early taps and lifts to the route @phone`, async ({ page }, info) => {
   await installBootFrameProbe(page);
