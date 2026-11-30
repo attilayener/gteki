@@ -32,11 +32,11 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
     { level: original.level, section_id: "annex", tenant_coverage: "partial", tenants: [tenant] },
   ]);
 
-  const layouts = [...shinjukuDepatoLayouts, ...ikebukuroDepatoLayouts(), ...sunshineLayouts()];
+  const layouts: DepatoLayout[] = [...shinjukuDepatoLayouts, ...ikebukuroDepatoLayouts(), ...sunshineLayouts()];
   // The adapters retain each source label object, even when they slice a tenant list.
   // The renderer cycles once through that list before reusing a name on another counter.
   const shown = new Map(layouts.flatMap(plan => plan.floors.map(floor =>
-    [floor.label, Math.min(floor.tenants.length, ("floorBays" in plan ? plan.floorBays?.[floor.level]?.positions.length : undefined) ?? plan.counters.length)] as const)));
+    [floor.label, Math.min(floor.tenants.length, plan.floorBays?.[floor.level]?.positions.length ?? plan.counters.length)] as const)));
   const inventory = [shinjukuFloors, ikebukuroFloors].flatMap(data =>
     readDepatoFloors(data).flatMap(store => store.floors.map(floor => [
       store.id, floor.level, floor.section_id ?? floor.label.en, floor.tenants.length,
