@@ -1,14 +1,16 @@
-# Shinjuku episode · The blue square
+# Shinjuku episode · The navy square
 
 2026-12-01 JST · P3 design for the `?next=1` preview
 
 ## The thread
 
-At Exit 1, a fictional commuter pats a folded blue mat with three white stitches in its corner. The cat noses it and briefly tucks its paws toward it. The commuter folds the corner up, tucks the mat under their arm, and starts down. The cat follows to find out where its resting spot is going. The first play cue is “Follow the blue mat.” The player can move immediately and see the commuter look down if they meow.
+At Exit 1, a fictional commuter pats a folded dark navy mat with three white stitches in its corner. The dark cloth gives the cat a clear silhouette. The cat noses it and briefly tucks its paws toward it. The commuter folds the corner up, tucks the mat under their arm, and starts down. The cat follows to find out where its resting spot is going. The first play cue is “Follow the navy mat.” The player can move immediately and see the commuter look down if they meow.
 
 At the B4 landing, the commuter pauses where the signed route turns. The stitched corner hangs at cat height. A second pat and the same cloth sound identify it before the commuter continues. On B7 the commuter sets the mat on the floor on the core side of the public platform aisle. The three stitches spread flat and the commuter withdraws their hand. The cat's resting spot has come back. Sit-groom lets the cat settle into it, and simply arriving still shows the mat unfold. No item collection or prior action is required.
 
-Use a small “Fictional episode” label in the opening. The commuter, the B1 bystander, the mat, cases, spool and foil, and all staged actions and sounds are fiction. Use the documented station geometry, signs and access boundaries. The episode follows the existing ticketed route through the B1 gate. Frame the canopy, shaft ceiling and platform structure from cat height using the existing V2 light values.
+Frame the B7 payoff in the S3 end pose (hero1128, item 6). One platform door row recedes down the frame, the station name sign sits in the upper third, and the cat and mat stay readable in the foreground. Keep any arrival ring within the cat's footprint.
+
+Use a small “Fictional episode” label in the opening. The people, their belongings, and all staged actions and sounds are fiction. Every fictional prop has its owner in frame. The commuter wears plain, unbranded clothes and carries a plain bag. Both are free of logos, text and recognizable brand details. Use the documented station geometry, signs and access boundaries. The episode follows the existing ticketed route through the B1 gate. Frame the canopy, shaft ceiling and platform structure from cat height using the existing V2 light values.
 
 ## Route anchors
 
@@ -29,43 +31,45 @@ The IDs below come from [graph.json](../../stations/shinjuku/gteki/graph.json) a
 
 Play times are a roughly five-minute reference with short stops to try on-route actions. Travel times estimate continuous movement on the graph using the default guide pace (3.4 m/s on open spans, with stair, gate and escalator caps of 0.9, 1.6 and 0.75 m/s). They omit instruction dwell. Budget about 2:30 for travel and 2:25 for looking, taking actions and watching responses. Anchor cues to position and allow the player to keep moving. Riding cues play on approach even if the player stays silent. The optional detour adds about 10–15 seconds.
 
+On both flights, the commuter rides three to four steps ahead of the cat and holds the stitched corner at the cat's eye level. One rider passes on the adjacent up-flight on each flight. The passing rider and the mat's movement give the cat something to watch between meow beats.
+
 | Play / travel | Place | Hook and verb | Visible and audible answer |
 | --- | --- | --- | --- |
 | 0:00 / 0:00 | Exit 1 mouth | Stitched corner flaps at nose height. **Rub-sniff** | Nose follows the corner. The commuter pats the mat twice with two dry cloth taps. |
 | 0:10 / 0:00 | Exit 1 mouth | The commuter's heel turns toward the stairs. **Meow** | They look down and lower their open palm. The mat rustles as they shift it. |
-| 0:21 / 0:00 | Exit 1 street side | Low case presents its top in profile. **Hop** | The case goes thunk under the cat's front paws. The camera keeps the lid and stair mouth in frame. |
+| 0:21 / 0:00 | Exit 1 street side | A waiting traveler steadies a suitcase laid flat. **Hop** | The lid goes thunk under the cat's front paws. The camera keeps the owner, lid and stair mouth in frame. |
 | 0:34 / 0:08 | Upper stair flat | Daylight or street glow ends at a line across the tile. **Sit-groom** | A paw lifts into the light with a short fur brush. The stairwell carries the sound forward. |
 | 0:46 / 0:14 | Lower stair flat | A faint tile echo leaks up from B1. **Meow** | Ears turn toward the concourse. A short early reflection answers from below. |
-| 0:57 / 0:19 | B1 foot | Second low case catches the bottom of a fixture pool. **Hop** | The front paws land with a dull tap. The higher view shows the hall opening toward the gates. |
-| 1:08 / 0:25 | B1 hall, first hall node | A cork spool teeters on a tray beside the walking line. **Swat** | The spool falls and rolls. The bystander catches it under one shoe and looks down. |
-| 1:20 / 0:28 | B1 hall, second hall node | A foil corner flickers down the side branch. **Rub-sniff** | On the branch, the foil flips and makes a crisp crinkle. From the main line, the gate remains the forward target. |
+| 0:57 / 0:19 | B1 foot | A traveler's suitcase lid catches the bottom of a fixture pool as they hold it steady. **Hop** | The front paws land with a dull tap. The higher view shows the hall opening toward the gates. |
+| 1:08 / 0:25 | B1 hall, first hall node | A tangerine peeks out of a bystander's open bag as they hold it at floor level. **Swat** | The tangerine drops and rolls. The bystander stops it with their shoe and looks down. |
+| 1:20 / 0:28 | B1 hall, second hall node | A lost glove sways from the upright handle of its owner's suitcase down the side branch. **Rub-sniff** | The cuff rasps against the handle. Its owner follows the cat's gaze and lifts the glove. |
 | 1:31 / 0:31 | B1 north gate, unpaid approach | A bystander's bag strap bobs off to one side. **Meow** | They glance down and pull the bag close with a fabric hiss, giving the cat a clear approach. |
-| 1:43 / 0:40 | Top of B1–B4 flight | The handrail disappears beneath the pitched ceiling. **Meow** | Ears point down the flight as the voice gets a short shaft tail. |
-| 1:54 / 0:51 | B1–B4 flight, 25% | Repeating rail highlights sweep over the paws. **Meow** | The head tracks the next highlight and the voice comes back thinner. |
-| 2:05 / 1:02 | B1–B4 flight, 50% | A thin change in motor tone pulls attention past the railing. **Meow** | The cat lifts its chin. A second reflection now comes from farther down. |
-| 2:17 / 1:14 | B1–B4 flight, 75% | The landing light appears at tread level. **Meow** | The ears turn toward the new opening and the echo shortens. |
-| 2:29 / 1:25 | B4, escalator foot | Moving tread gives way to a flat tile seam. **Sit-groom** | The cat plants both paws and brushes one ear. The sound dries as the shaft recedes. |
+| 1:43 / 0:40 | Top of B1–B4 flight | The commuter boards ahead with the stitched corner held low. **Meow** | The commuter looks back and the voice gets a short shaft tail. |
+| 1:56 / 0:53 | B1–B4 flight, 28% | The stitched corner flutters at eye level. **Look** | The cat tracks the stitches. A dry cloth flutter cuts through the motor hum. |
+| 2:09 / 1:06 | B1–B4 flight, 57% | One rider passes on the adjacent up-flight. **Look** | The cat's ears follow the rising rider, then turn back to the mat as the rider's clothing rustle fades. |
+| 2:20 / 1:17 | B1–B4 flight, 82% | Landing light picks out the stitched corner. **Meow** | The commuter tilts the corner toward the landing and the echo shortens. |
+| 2:28 / 1:25 | B4, escalator foot | Moving tread gives way to a flat tile seam. **Sit-groom** | The cat plants both paws and brushes one ear. The sound dries as the shaft recedes. |
 | 2:40 / 1:28 | B4 signed turn | The three stitches show again at the commuter's knee. **Rub-sniff** | The commuter repeats the two cloth taps, lifts the mat, and moves through the signed turn. |
 | 2:51 / 1:30 | B4, node just beyond the turn | The last mat corner vanishes around the return. **Meow** | The commuter glances back while a short reflection comes from the onward corridor. |
 | 3:02 / 1:35 | B4 onward walk | The soft bottom-flight motor pulses ahead. **Sit-groom** | The cat pauses at the side of the walking line and swivels one ear. A fur brush answers above the pulse. |
-| 3:14 / 1:37 | Top of B4–B7 flight | A low air pulse rises past the comb. **Meow** | The cat looks down into the opening and the voice picks up the longer shaft tail. |
-| 3:25 / 1:48 | B4–B7 flight, 20% | A band of light moves across the cat's whiskers. **Meow** | The cat turns its head and one thin reflection follows. |
-| 3:35 / 1:58 | B4–B7 flight, 40% | The train-like bass separates from the motor rhythm. **Meow** | The ears dip toward the platform end as the two sounds separate. |
-| 3:46 / 2:09 | B4–B7 flight, 60% | A sliver of platform tile comes into view. **Meow** | The cat leans its head toward the opening. The voice gains an airy tail. |
-| 3:57 / 2:20 | B4–B7 flight, 80% | Platform light widens beyond the handrail. **Meow** | The gaze settles forward as the landing's shorter reflection takes over. |
-| 4:08 / 2:31 | B7, escalator foot | The train rush drops away and the blue fabric comes into view. **Meow** | The commuter looks back and holds the stitched corner low. Two cloth taps carry from the arrival node. |
+| 3:14 / 1:37 | Top of B4–B7 flight | The commuter lowers the stitched corner as an air pulse rises past the comb. **Meow** | The commuter glances back and the voice picks up the longer shaft tail. |
+| 3:26 / 1:49 | B4–B7 flight, 22% | The platform air stirs the corner at eye level. **Look** | The cat follows the stitches as the cloth flutters against the motor rhythm. |
+| 3:38 / 2:01 | B4–B7 flight, 45% | One rider passes on the adjacent up-flight. **Look** | The cat turns one ear toward the rider's passing clothing rustle and keeps its gaze on the mat. |
+| 3:50 / 2:13 | B4–B7 flight, 67% | Platform tile appears beyond the mat. **Meow** | The commuter turns the corner into the light and the voice gains an airy tail. |
+| 4:01 / 2:24 | B4–B7 flight, 88% | Platform light picks out the white stitches. **Look** | The gaze settles forward as the landing's shorter reflection takes over. |
+| 4:08 / 2:31 | B7, escalator foot | The train rush drops away as the commuter holds up the navy mat. **Look** | The commuter catches the cat's gaze. Two cloth taps carry from the arrival node. |
 | 4:20 / 2:32 | B7 arrival | The familiar corner opens into the whole mat. **Rub-sniff** | The cat touches noses to the stitching. The fabric gives a little under its paws with a soft rustle. |
 | 4:32 / 2:32 | Same B7 arrival | The commuter takes their hand away, leaving a cat-sized square. **Sit-groom** | The cat turns once, grooms and tucks its paws. A brush sound and two soft synthesized tones close the thread. |
-| 4:45–5:00 / 2:32 | Same B7 arrival | Quiet room to linger. **Sit-groom** | After five seconds without input, an ear flick and soft breath mark the unprompted idle. The camera holds the cat and platform structure together. |
+| 4:45–5:00 / 2:32 | Same B7 arrival | Quiet room to linger. **Sit-groom** | After five seconds without input, an ear flick and soft breath mark the unprompted idle. Hold the S3 composition. |
 
-The B4 cloth cue comes from the signed left turn, with the onward cue beyond the turn. Confirm the guide and physical route agree there with P7 (#1264). On moving steps, keep the cat riding and limit authored actions to meow and head/ear reactions.
+The B4 cloth cue comes from the signed left turn, with the onward cue beyond the turn. Confirm the guide and physical route agree there with P7 (#1264). On moving steps, keep the cat riding. **Look** cues use automatic head and ear reactions, with two optional meow prompts per flight.
 
 ## One detour, one comic chain, two hops
 
-- **Detour.** From B1 hall node `n:9ff85d09ae4e40469ec227099d95c775`, take the 3.4 m unpaid walk edge `e:b7887b29a2754c69b88938267d6a04c8` to `n:442c173f5d124d7b9dc1d03cc596e0e4`. A fictional foil corner at the side of this junction flips over on a sniff, showing its dull underside and letting out a short crinkle. Return along the same edge and follow the main route toward the gate.
-- **Comic chain.** Beside `n:1ecbdf77f58f423fa3142d1b71e078bf` in B1, a swat sends a fictional cork spool off a shallow tray. It clacks onto the tile and rolls along the side of the hall. A fictional bystander traps it with one shoe, freezes, then gives the cat a slow look. Frame paw, spool and shoe in one shot. The spool ends by the wall, clear of the walking line.
-- **Exit 1 hop.** Proposed `exit1-case-foot` → `exit1-case-lid`, local to `n:a06f3d191885497bac197b666c4daef9`. Floor to the flat lid of a fictional 0.28 m case on the street side of the canopy, outside the stair throat. Same pair in reverse to hop down.
-- **B1 hop.** Proposed `b1-case-foot` → `b1-case-lid`, local to `n:04f621bad4b54f868630c9ae2e57f066`. Concourse floor to the flat lid of a fictional 0.28 m case to the side of the stair foot. Same pair in reverse. P5 places both pairs off the through-line and confirms clearance before authoring the arcs.
+- **Detour.** From B1 hall node `n:9ff85d09ae4e40469ec227099d95c775`, take the 3.4 m unpaid walk edge `e:b7887b29a2754c69b88938267d6a04c8` to `n:442c173f5d124d7b9dc1d03cc596e0e4`. A traveler is checking their pockets beside their suitcase. Their missing glove hangs from its upright handle, which serves as the post. When the cat sniffs the dangling cuff, the owner notices and retrieves the glove. Return along the same edge and follow the main route toward the gate.
+- **Comic chain.** Beside `n:1ecbdf77f58f423fa3142d1b71e078bf` in B1, a swat tips a tangerine out of the bag its owner is holding low. It thumps onto the tile and rolls along the side of the hall. The owner stops it with one shoe, freezes, then gives the cat a slow look. Frame paw, bag, tangerine and shoe in one shot. The fruit ends by the wall, clear of the walking line.
+- **Exit 1 hop.** Proposed `exit1-case-foot` → `exit1-case-lid`, local to `n:a06f3d191885497bac197b666c4daef9`. Floor to the flat lid of a fictional 0.28 m suitcase on the street side of the canopy, outside the stair throat. Its owner steadies it in frame. Same pair in reverse to hop down.
+- **B1 hop.** Proposed `b1-case-foot` → `b1-case-lid`, local to `n:04f621bad4b54f868630c9ae2e57f066`. Concourse floor to the flat lid of a fictional 0.28 m suitcase to the side of the stair foot. Its owner steadies it in frame. Same pair in reverse. P5 places both pairs off the through-line and confirms clearance before authoring the arcs.
 
 ## Sound that leads
 
@@ -75,16 +79,16 @@ The B4 cloth cue comes from the signed left turn, with the onward cue beyond the
 
 ## Props and transfer budget
 
-Estimated transferred bytes. Use shared materials, a single low-poly case mesh, one commuter rig with a second palette for the bystander, and procedural audio. Opening assets are available at the first controllable frame. Stream B1 dressing after control begins and B4/B7 dressing before their approach cues. Reuse the opening mat at both later appearances.
+Estimated transferred bytes. Use shared materials, a single low-poly suitcase mesh, one human rig across the commuter, prop owners and up-flight riders, and procedural audio. Opening assets are available at the first controllable frame. Stream B1 dressing after control begins and B4/B7 dressing before their approach cues. Reuse the opening mat on both flights and at the later landings.
 
 | Fictional asset | Stage | Geometry / motion | Texture | Total |
 | --- | --- | ---: | ---: | ---: |
-| Blue mat with stitched corner and fold motion | Opening | 10,000 | 8,000 | 18,000 |
-| Low case, shared instance at Exit 1 and B1 | Opening | 8,000 | 6,000 | 14,000 |
-| Commuter rig, bag, pat/look/lay-down clips | Opening | 88,000 | 40,000 | 128,000 |
-| B1 bystander palette and shoe-stop clip, shared rig and bag | Stream | 12,000 | 8,000 | 20,000 |
-| B1 tray and cork spool | Stream | 5,000 | 3,000 | 8,000 |
-| B1 foil corner | Stream | 1,000 | 1,000 | 2,000 |
+| Commuter's dark navy mat with stitched corner and fold motion | Opening | 10,000 | 8,000 | 18,000 |
+| Owner-held suitcase and handle, shared at Exit 1 and B1 | Opening | 8,000 | 6,000 | 14,000 |
+| Plain commuter rig and bag, shared clips for the Exit 1 suitcase owner | Opening | 88,000 | 40,000 | 128,000 |
+| B1 owners and up-flight riders, shared rig with alternate clothing and reaction clips | Stream | 12,000 | 8,000 | 20,000 |
+| B1 bystander's open bag variant and tangerine | Stream | 5,000 | 3,000 | 8,000 |
+| B1 traveler's glove on their suitcase handle | Stream | 1,000 | 1,000 | 2,000 |
 
 Opening props total 160,000 B. Research §3's first-play allowances cover the whole frame, including the base station and cat. Reserve 1,000,000 B for app and decoders, 1,500,000 B for geometry and animation (106,000 B of opening props plus up to 1,394,000 B of base assets), 2,400,000 B for textures and lightmaps (54,000 B of opening props plus up to 2,346,000 B of base assets), 600,000 B for audio (up to 12,000 B for opening synthesis definitions), and 500,000 B of headroom. Total ceiling is 6,000,000 B through first control. B1 adds an estimated 30,000 B of streamed props. The B4/B7 story reuses opening props. Measure the full clean-cache waterfall and target ≥30 rendered fps on a named midrange phone through landing transitions.
 
@@ -94,5 +98,5 @@ Opening props total 160,000 B. Research §3's first-play allowances cover the wh
 | --- | --- |
 | J15 · Cat scale | On phone at Exit 1, in the shaft and on B7 (m1/m5/m7), the camera is about 0.3–0.6 m up and the cat fills at least one fifth of frame height. The canopy, shaft ceiling or platform overhead structure fills the upper third. |
 | J16 · Cat verbs | On phone, meow, sit-groom and rub-sniff are reachable by thumb. Each has a visible and audible answer. A commuter within 2 m glances down or gives the cat room. Leave the controls untouched for five seconds to see the unprompted idle. |
-| J17 · Curiosity cadence | On the default descent there is a cat-scale hook about every 15 seconds or sooner, including while riding. The B1 foil detour rejoins the route unaided. A muted clip of the B1 swat shows the spool falling and rolling, then the bystander stopping it. |
-| J18 · Purpose and payoff | At Exit 1, a new player can say they're following the blue mat and why. At B4 they recognize its stitched corner. On B7, they see the commuter put out the cat's resting spot even if they skipped the detour and every optional action. |
+| J17 · Curiosity cadence | On the default descent there is a cat-scale hook about every 15 seconds or sooner, including the stitched corner and one passing up-flight rider on each escalator. The B1 glove detour rejoins the route unaided. A muted clip of the B1 swat shows the tangerine falling from the bag and rolling, then its owner stopping it. |
+| J18 · Purpose and payoff | At Exit 1, a new player can say they're following the navy mat and why. At B4 they recognize its stitched corner. On B7, they see the commuter put out the cat's resting spot in the S3 composition even if they skipped the detour and every optional action. |
