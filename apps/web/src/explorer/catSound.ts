@@ -67,6 +67,44 @@ export function playCatMeow(context: AudioContext, destination: AudioNode): void
   osc.stop(at + MEOW_GLIDE_S);
 }
 
+export function playCatGesture(context: AudioContext, destination: AudioNode, gesture: "sit" | "rub" | "sniff"): void {
+  const at = context.currentTime;
+  if (gesture === "rub") {
+    const purr = context.createOscillator();
+    const pulse = context.createOscillator();
+    const depth = context.createGain();
+    const tremolo = context.createGain();
+    const envelope = context.createGain();
+    purr.type = "triangle";
+    purr.frequency.value = 97;
+    pulse.frequency.value = 24;
+    depth.gain.value = 0.34;
+    tremolo.gain.value = 0.5;
+    pulse.connect(depth).connect(tremolo.gain);
+    purr.connect(tremolo).connect(envelope).connect(destination);
+    envelope.gain.setValueAtTime(0.001, at);
+    envelope.gain.exponentialRampToValueAtTime(0.22, at + 0.12);
+    envelope.gain.exponentialRampToValueAtTime(0.001, at + 0.84);
+    for (const osc of [purr, pulse]) { osc.start(at); osc.stop(at + 0.85); }
+    return;
+  }
+  const taps = gesture === "sit" ? [0.25, 0.52, 0.79] : [0.04, 0.15];
+  for (const offset of taps) {
+    const src = context.createBufferSource();
+    src.buffer = sharedNoise(context);
+    const filter = context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = gesture === "sit" ? 830 : 1920;
+    const envelope = context.createGain();
+    const start = at + offset;
+    envelope.gain.setValueAtTime(0.001, start);
+    envelope.gain.linearRampToValueAtTime(gesture === "sit" ? 0.15 : 0.22, start + 0.02);
+    envelope.gain.exponentialRampToValueAtTime(0.001, start + 0.075);
+    src.connect(filter).connect(envelope).connect(destination);
+    src.start(start);
+  }
+}
+
 /** A soft paw tap: a short filtered noise burst, quiet enough to sit under the station bed. */
 export function playPawStep(context: AudioContext, destination: AudioNode, surface: PawSurface): void {
   const at = context.currentTime;

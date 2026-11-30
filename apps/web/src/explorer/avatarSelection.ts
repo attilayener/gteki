@@ -81,6 +81,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
     setHold(pose) { hold = pose; current.setHold?.(pose); },
     setLookPitch(pitch) { lookPitch = pitch; current.setLookPitch?.(pitch); },
     meow() { return current.meow?.() ?? false; },
+    setCatPose(pose, seconds) { current.setCatPose?.(pose, seconds); },
     setTurnLead(radians) { turnLead = radians; current.setTurnLead?.(radians); },
     setFade(value) { fade = sanitizeAvatarFade(value); if (!disposed) current.setFade(fade); },
     setEnvMap(value, strength = 0.6) { env = value; intensity = strength; if (!disposed) current.setEnvMap(env, intensity); },

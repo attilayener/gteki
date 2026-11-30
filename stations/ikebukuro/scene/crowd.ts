@@ -549,6 +549,7 @@ export function buildCrowd(
     speed: number;
     sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
   }[] = [],
+  catReactions = false,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -766,6 +767,7 @@ export function buildCrowd(
   // Optional pieces collapse to zero area in the same draw; desktop keeps its full CPU IK pose.
   let lowMesh: THREE_NS.InstancedMesh | undefined;
   let lowPhase: THREE_NS.InstancedBufferAttribute | undefined;
+  let lowReaction: THREE_NS.InstancedBufferAttribute | undefined;
   if (low) {
     const pieces: THREE_NS.BufferGeometry[] = [];
     const add = (g: THREE_NS.BufferGeometry, color: number, variant: number, x: number, y: number, scale = 1, pivot = 0, swing = 0) => {
@@ -776,8 +778,9 @@ export function buildCrowd(
     };
     add(geo.torso, 0, 0, 0, CHEST_Y);
     add(geo.shirt, 1, 1, 0, CHEST_Y);
-    add(geo.head, 3, 0, 0, CHEST_Y + HEAD_PIVOT_DY, HEAD_SCALE);
-    add(geo.hair0, 4, 0, 0, CHEST_Y + HEAD_PIVOT_DY, HEAD_SCALE);
+    const neck = CHEST_Y + HEAD_PIVOT_DY;
+    add(geo.head, 3, 0, 0, neck, HEAD_SCALE, catReactions ? -neck : 0);
+    add(geo.hair0, 4, 0, 0, neck, HEAD_SCALE, catReactions ? -neck : 0);
     add(geo.shoulderBag, 7, 7, 0, CHEST_Y);
     add(geo.skirt, 2, 2, 0, HIPS_Y + THIGH_DY);
     for (const side of [1, -1]) {
@@ -802,13 +805,19 @@ export function buildCrowd(
     merged.setAttribute("stride", new THREE.InstancedBufferAttribute(new Float32Array(looks.map((l) => l.stride)), 1));
     lowPhase = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
     merged.setAttribute("phase", lowPhase);
+    if (catReactions) {
+      lowReaction = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
+      merged.setAttribute("catReaction", lowReaction);
+    }
     merged.setAttribute("openingFade", new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1).setUsage(THREE.DynamicDrawUsage));
     M.cloth.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
         attribute vec4 part, palette0, palette1, look;
         attribute float phase, stride;
+        ${catReactions ? "attribute vec2 catReaction;" : ""}
         float crowdLegPhase() { return mod(phase + (part.w < 0.0 ? ${Math.PI} : 0.0), ${TAU}); }
         float crowdFootForward() {
+          ${catReactions ? "if (catReaction.y > 0.0) return 0.0;" : ""}
           float p = crowdLegPhase() / ${TAU};
           // Phase advances by speed / (stride * body width): world stance velocity is exactly -speed.
           if (p >= 0.5) return stride * (0.75 - p);
@@ -816,6 +825,8 @@ export function buildCrowd(
           return stride * (-0.25 - 0.5 * u + 3.0 * u * u - 2.0 * u * u * u);
         }
         float crowdAngle() {
+          ${catReactions ? `if (part.z < 0.0) return catReaction.x;
+          if (catReaction.y > 0.0) return 0.0;` : ""}
           if (part.x == 6.0) return 0.0; // a flat sole has a fixed contact vertex throughout stance
           if (part.x == 5.0) return -asin(crowdFootForward() / (${HIPS_Y + THIGH_DY - ANKLE_H}));
           return sin(phase) * part.w;
@@ -825,6 +836,7 @@ export function buildCrowd(
           return vec3(v.x, cos(a) * v.y - sin(a) * v.z, sin(a) * v.y + cos(a) * v.z);
         }
         float crowdLegOffset() {
+          ${catReactions ? "if (catReaction.y > 0.0) return 0.0;" : ""}
           if (part.x != 5.0 && part.x != 6.0) return 0.0;
           float a = crowdAngle();
           float low = 1e9;
@@ -849,9 +861,9 @@ export function buildCrowd(
           || (tag == 6.0 && look.w == 1.0) || (tag == 7.0 && abs(look.w) == 2.0);
         if (tag == 2.0 && look.y == 1.0) transformed.y = ${TAIL_TOP} + (transformed.y - ${TAIL_TOP}) * 0.62;
         if (tag == 7.0 && look.w < 0.0) transformed.xz *= -1.0;
-        transformed.y -= part.z;
+        transformed.y -= abs(part.z);
         transformed = crowdSwing(transformed);
-        transformed.y += part.z;
+        transformed.y += abs(part.z);
         // Ground the flat sole and align its rigid leg's ankle; only the swing side lifts.
         transformed.y += crowdLegOffset();
         if (part.x == 6.0) transformed.z += crowdFootForward();
@@ -883,7 +895,8 @@ export function buildCrowd(
             if (ign >= crowdFade) discard;
           }`);
     };
-    material.customProgramCacheKey = () => low && material === M.cloth ? "crowd-near-fade-low" : "crowd-near-fade";
+    material.customProgramCacheKey = () => low && material === M.cloth
+      ? (catReactions ? "crowd-near-fade-low-cat" : "crowd-near-fade-low") : "crowd-near-fade";
   }
 
   // GTAO draws the scene with one override material, which would ignore that discard and put the whole person
@@ -917,6 +930,8 @@ export function buildCrowd(
   }
 
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
+  const catTargets = catReactions ? Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0)) : null;
+  let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean } | null = null;
   let along = 0; // horizontal distance from the edge start at the last sample()
   const q = new THREE.Quaternion(), base = new THREE.Matrix4();
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -1043,9 +1058,9 @@ export function buildCrowd(
 
   const qThigh = new THREE.Quaternion(), qKnee = new THREE.Quaternion(), qFoot = new THREE.Quaternion(), qHipsL = new THREE.Quaternion();
 
-  function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4) {
+  function pose(i: number, a: Agent, L: Look, bodyBase: THREE_NS.Matrix4, paused: boolean, glanceDown: number) {
     const cyc = a.phase / TAU, ph = cyc - Math.floor(cyc);
-    const standing = a.speed === 0;
+    const standing = paused || a.speed === 0;
     if (standing) {
       ftL.f = ftL.lift = ftL.pitch = 0;
       ftR.f = ftR.lift = ftR.pitch = 0;
@@ -1070,7 +1085,7 @@ export function buildCrowd(
     mChest.multiplyMatrices(mHips, mT);
     // head: stabilised against the trunk, a slow look-around, optional phone-down tilt
     const gaze = Math.sin(clock * L.glanceRate * TAU + L.glance);
-    loc(mT, 0, HEAD_PIVOT_DY, 0, -(0.03 + L.stoop) * 0.7 + L.headPitch, -0.11 * fl * 0.5 + 0.28 * gaze, 0.015 * stanceSide);
+    loc(mT, 0, HEAD_PIVOT_DY, 0, -(0.03 + L.stoop) * 0.7 + L.headPitch + glanceDown, -0.11 * fl * 0.5 + 0.28 * gaze, 0.015 * stanceSide);
     mT.scale(vsc.setScalar(HEAD_SCALE));
     mHead.multiplyMatrices(mChest, mT);
 
@@ -1186,12 +1201,17 @@ export function buildCrowd(
     }
     const hideRadius = Math.max(NEAR_CAM_M, nearFade.value.x);
     clock += dt;
+    if (reaction && clock >= reaction.until) reaction = null;
     collectGateLines();
     queued = 0;
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i]!;
       const person = dressing[i - ambientCount];
-      if (!person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
+      const target = catTargets?.[i];
+      if (target) target.x = Infinity;
+      const answer = reaction?.index === i ? reaction : null;
+      const paused = answer?.rub === true;
+      if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
         const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
         const d = Math.hypot(dx, dy, dz);
@@ -1204,7 +1224,7 @@ export function buildCrowd(
       const L = looks[i]!;
       // Walk by the distance actually walked: a queued person stands still, and a stand-holding
       // person's feet keep their phase instead of skating.
-      const step = person ? 0 : a.speed * dt;
+      const step = person || paused ? 0 : a.speed * dt;
       const gi = lineOf[i]!;
       let move = step;
       if (gi >= 0) {
@@ -1315,7 +1335,16 @@ export function buildCrowd(
         }
         a.phase = elapsed * person.speed * TAU / (L.stride * L.sw);
       } else pos.addScaledVector(side, off);
-      q.setFromAxisAngle(up, Math.atan2(dir.x, dir.z));
+      let heading = Math.atan2(dir.x, dir.z);
+      let glanceDown = 0;
+      if (answer) {
+        const remaining = answer.until - clock;
+        const weight = Math.min(1, ((paused ? 1.45 : 1.15) - remaining) / 0.25, remaining / 0.35);
+        const turn = Math.atan2(answer.cat.x - pos.x, answer.cat.z - pos.z) - heading;
+        heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;
+        glanceDown = (paused ? 0.9 : 0.68) * weight;
+      }
+      q.setFromAxisAngle(up, heading);
       base.compose(pos, q, bodyScale.set(L.sw, L.sh, L.sw)); // rendered pose: the feet stand on the true floor
       // Visibility and proximity decisions keep the earlier build's small vertical bob so who gets hidden
       // near the camera (and who counts as nearby) is unchanged; the pose above does not use it.
@@ -1406,10 +1435,12 @@ export function buildCrowd(
         hide(i);
         continue;
       }
+      target?.copy(pos);
       if (lowMesh) {
         lowMesh.setMatrixAt(i, base);
         lowPhase!.setX(i, a.phase);
-      } else pose(i, a, L, base);
+        lowReaction?.setXY(i, glanceDown, paused ? 1 : 0);
+      } else pose(i, a, L, base, paused, glanceDown);
       if (shadows) {
         if (floorY < -.9) {
           mT.compose(pos.setY(floorY + .012), q, vsc.set(L.sw * fade, 1, L.sw * fade));
@@ -1420,6 +1451,7 @@ export function buildCrowd(
     if (lowMesh) {
       lowMesh.instanceMatrix.needsUpdate = true;
       lowPhase!.needsUpdate = true;
+      if (lowReaction) lowReaction.needsUpdate = true;
     } else for (const part of parts) part.mesh.instanceMatrix.needsUpdate = true;
     if (shadows) shadows.instanceMatrix.needsUpdate = true;
     nearby = near;
@@ -1429,6 +1461,22 @@ export function buildCrowd(
   return {
     group,
     update,
+    ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
+      let best = verb === "rub" ? 0.8 ** 2 : 2 ** 2;
+      let index = -1;
+      for (let i = 0; i < ambientCount; i++) {
+        const target = catTargets[i]!;
+        if (Math.abs(target.y - cat.y) > 0.55) continue;
+        const distance = target.distanceToSquared(cat);
+        if (distance >= best || (renders > 0 && !inView(target))) continue;
+        best = distance;
+        index = i;
+      }
+      if (index < 0) return null;
+      const rub = verb === "rub";
+      reaction = { index, cat: cat.clone(), rub, until: clock + (rub ? 1.45 : 1.15) };
+      return catTargets[index]!.clone();
+    } } : {}),
     setCameraFocus(x: number | null, y = 0, z = 0, sign: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null = null, opening: { camera: THREE_NS.Camera; floorY: number } | null = null, avatar?: { x: number; y: number; z: number } | null) {
       const released = openingZone !== null && opening === null;
       if (released) {

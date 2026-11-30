@@ -155,6 +155,8 @@ export interface StationScene {
   afterRender?(): void;
   /** Fades scene-owned people out near the camera: fully gone inside startM, untouched beyond endM. 0, 0 turns it off. */
   setCameraNearFade?(startM: number, endM: number): void;
+  /** Let a nearby visible passer-by answer a cat verb; returns their feet in renderer space. */
+  reactToCat?(verb: "meow" | "rub", cat: THREE.Vector3): THREE.Vector3 | null;
   /** Hides crowd bodies between the rendered camera and this renderer-space focus; null disables it. Avatar centre only gates cold-open crowd returns. */
   setCameraFocus?(p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null): void;
   /**
