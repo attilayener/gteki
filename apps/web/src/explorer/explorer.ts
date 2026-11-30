@@ -38,7 +38,7 @@ import { POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -548,7 +548,7 @@ export class Explorer {
     this.previewNext = options.previewNext === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
-    if (this.catAvatar) { const framing = this.previewNext ? FOLLOW_CAT_NEXT : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
+    if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
     // Mesh callbacks run after Three uploads instance matrices: the station packs its shared low-tier step
     // batch from this scene hook instead (StationScene.beforeRender; the standalone app installs it too).
     if (this.quality === "low") {
@@ -640,7 +640,8 @@ export class Explorer {
   }
 
   private applyAvatarFade(dt: number, snap: boolean): void {
-    this.cameraFade = this.qaAvatarFade ?? stepAvatarFade(this.cameraFade, avatarFade(this.boomActual), dt, snap || this.fadeStale || this.reducedMotion);
+    const fadeDistance = this.previewNext && this.catAvatar && !this.firstPerson ? this.boomActual + 0.50 : this.boomActual;
+    this.cameraFade = this.qaAvatarFade ?? stepAvatarFade(this.cameraFade, avatarFade(fadeDistance), dt, snap || this.fadeStale || this.reducedMotion);
     this.fadeStale = false;
     this.avatarRig?.setFade(this.cameraFade);
     this.composer?.setAvatarFade(this.avatarRig?.root ?? null, this.cameraFade);
@@ -901,11 +902,11 @@ export class Explorer {
     return out;
   }
 
-  /** A final camera pose: collision and body-raise solvers never alter the held opening. */
+  /** Hold the exit-mouth composition until the guide or visitor takes over. */
   setOpeningShot(origin: string | null): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
-      this.openingRelease = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(), fov: this.camera.fov };
+      if (!(this.previewNext && this.catAvatar)) this.openingRelease = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(), fov: this.camera.fov };
       this.openingElapsed = 0;
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
       this.setCameraFocus(this.cameraFocus, this.cameraSignFocus);
@@ -3654,7 +3655,7 @@ export class Explorer {
       this.lastAvatarPos.copy(this.pos);
       this.yaw = this.bodyYaw = 0;
       this.pitch = 0;
-      this.camDistance = Math.min(this.camDistance, FOLLOW_CAT_NEXT.distance);
+      this.camDistance = Math.min(this.camDistance, this.previewNext && this.catAvatar ? CAT_SCALE.distance : FOLLOW_CAT_NEXT.distance);
       this.teleported = true;
       this.publishInteraction(this.interactionController.update(0, { position: this.pos, moving: false, mode: this.mode }));
       return;
@@ -3805,7 +3806,7 @@ export class Explorer {
     }
     this.yaw -= look.dx * 0.0042;
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
-    this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, 1.8, 9);
+    this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, this.previewNext && this.catAvatar ? 0.8 : 1.8, 9);
     const moving = mv.x !== 0 || mv.y !== 0;
     if (moving && !this.moving) this.events?.onWalkStart?.();
     this.moving = moving;
@@ -3848,7 +3849,7 @@ export class Explorer {
       this.yaw = Math.atan2(-direction.x, -direction.z);
       this.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
       this.arrivalElapsed = 0;
-      this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, 1.8, 9);
+      this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, this.previewNext && this.catAvatar ? 0.8 : 1.8, 9);
     }
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
     if (input) this.guideIdentityHoldS = 0;
@@ -3997,21 +3998,114 @@ export class Explorer {
     return anchor;
   }
 
+  private sweepCatCamera(position: THREE.Vector3): number {
+    const pivot = this.followHead();
+    const offset = position.clone().sub(pivot);
+    const length = offset.length();
+    if (length === 0) return 0;
+    offset.divideScalar(length);
+    this.ray.near = 0;
+    this.ray.far = length + 0.12;
+    let clear = length;
+    // Sweep the bottom of the lens as well: on descent, treads can clear the centre ray and fill the near plane.
+    for (const below of [0, 0.12]) {
+      this.ray.set(pivot.clone().setY(pivot.y - below), offset);
+      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
+      if (hit) clear = Math.max(0, Math.min(clear, hit.distance - 0.12));
+    }
+    position.copy(pivot).addScaledVector(offset, clear);
+    return clear;
+  }
+
+  private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number, onEscalator: boolean): void {
+    const portrait = this.camera.aspect < 1;
+    const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
+    const ride = this.escalatorWeight;
+    const shaftLook = onEscalator ? ride : 0;
+    const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
+    yaw += angleDelta(yaw, rideYaw) * ride;
+    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * shaftLook, arrivalPose.height, arrival);
+    const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * shaftLook;
+    const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
+    const position = this.camera.position;
+    const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
+      Math.sin(heading) * boom + Math.cos(heading) * shoulder, height,
+      Math.cos(heading) * boom - Math.sin(heading) * shoulder,
+    ));
+    // A steep stair can put the treads between a low trailing lens and the cat.
+    // On stairs swing beside the cat. Escalators keep their view along the shaft.
+    const stairWeight = downhill * (1 - ride);
+    const swing = stairWeight * Math.PI * 0.55;
+    const desired = atHeading(yaw + swing);
+    if (swing > 0) {
+      const clear = this.sweepCatCamera(desired);
+      if (clear < boom - 0.15) {
+        const otherSide = atHeading(yaw - swing);
+        const otherClear = this.sweepCatCamera(otherSide);
+        const useOtherSide = otherClear > clear + 0.15;
+        if (useOtherSide) desired.copy(otherSide);
+        // At a tight rail, move diagonally down the stair so the rail and riser stay behind the lens.
+        const diagonal = atHeading(yaw + (useOtherSide ? -1 : 1) * stairWeight * Math.PI * 0.78);
+        if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
+      }
+    }
+    position.lerp(desired, snap || this.reducedMotion ? 1 : 1 - Math.exp(-dt * 14));
+    position.y = desired.y;
+    // Follow the cat through a turn without extending the boom as the pivot moves forward.
+    const back = position.clone().sub(this.pos).setY(0).clampLength(0, Math.hypot(boom, shoulder));
+    position.x = this.pos.x + back.x;
+    position.z = this.pos.z + back.z;
+    this.boomActual = this.sweepCatCamera(position);
+    this.boomRaise = 0;
+    this.gateAimHeld = false;
+    this.squeezed = this.boomActual < boom - 0.02;
+    const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    // The rising treads limit the pullback on escalators, so most of it comes from the lens.
+    this.setFov(THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, shaftLook), snap, dt);
+    const toCat = this.pos.clone().sub(position);
+    const catYaw = Math.atan2(-toCat.x, -toCat.z);
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const side = Math.atan(tanHalfFov * this.camera.aspect * 0.16);
+    const followHeading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
+    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5);
+    const heading = followHeading + angleDelta(followHeading, shaftHeading) * shaftLook + angleDelta(followHeading, yaw) * arrival;
+    // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
+    const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
+    const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
+    const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
+    const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
+    const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(-19), shaftLook);
+    const elevation = THREE.MathUtils.lerp(shaftElevation, pitch, arrival);
+    const target = position.clone().addScaledVector(new THREE.Vector3(
+      -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
+    ), FOLLOW.aim);
+    this.camera.lookAt(target);
+    this.qaSceneTarget?.copy(target);
+    const forward = this.camera.getWorldDirection(new THREE.Vector3());
+    const sign = this.mode === "guide" && this.guide
+      ? this.guideSigns?.find(({ s, anchor }) => s >= this.guide!.s && guideSignInView(this.pos, position, forward, anchor))?.anchor ?? null
+      : null;
+    this.setCameraFocus(target, arrival > 0 ? this.cameraFacingCatAnchor() : sign);
+    this.applyAvatarFade(dt, snap);
+  }
+
   private placeCamera(dt: number, snap = false): void {
+    const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
       this.stairsLens = false;
-      const shots = OPENING_SHOTS[this.openingOrigin!]!;
+      const shots = catScale ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
       const yaw = -THREE.MathUtils.degToRad(shot.heading);
       const pitch = THREE.MathUtils.degToRad(shot.pitch);
       const back = Math.sqrt(shot.distance ** 2 - shot.shoulder ** 2);
       this.camera.position.copy(this.pos).add(new THREE.Vector3(Math.sin(yaw) * back + Math.cos(yaw) * shot.shoulder, shot.height, Math.cos(yaw) * back - Math.sin(yaw) * shot.shoulder));
+      this.boomActual = catScale ? this.sweepCatCamera(this.camera.position) : shot.distance;
       const target = this.camera.position.clone().addScaledVector(new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)), FOLLOW.aim);
       this.camera.lookAt(target);
       this.qaSceneTarget?.copy(target);
       this.camera.fov = shot.fov;
       this.camera.updateProjectionMatrix();
-      this.boomActual = shot.distance;
       this.boomRaise = 0;
       this.gateAimHeld = false;
       this.squeezed = false;
@@ -4070,10 +4164,11 @@ export class Explorer {
     }
     const t = shot ? this.arrivalElapsed / 1.2 : 0;
     const weight = t * t * (3 - 2 * t);
-    const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(shot.heading)) * weight : this.yaw;
-    const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, THREE.MathUtils.degToRad(shot.pitch), weight) : this.pitch;
+    const catScaleArrival = catScale && shot ? (this.camera.aspect < 1 ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop) : undefined;
+    const yaw = shot ? this.arrivalStart.yaw + angleDelta(this.arrivalStart.yaw, -THREE.MathUtils.degToRad(catScaleArrival?.heading ?? shot.heading)) * weight : this.yaw;
+    const pitch = shot ? THREE.MathUtils.lerp(this.arrivalStart.pitch, THREE.MathUtils.degToRad(catScaleArrival?.pitch ?? shot.pitch), weight) : this.pitch;
     const stairPose = this.camera.aspect < 1 ? STAIR_POSE.phone : STAIR_POSE.desktop;
-    const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, shot.distance, weight) : this.camDistance)
+    const distance = (shot ? THREE.MathUtils.lerp(this.arrivalStart.distance, catScaleArrival?.distance ?? shot.distance, weight) : this.camDistance)
       * THREE.MathUtils.lerp(1, stairPose.distance / FOLLOW_CAT.distance, stairsWeight);
     const lens = () => {
       const base = this.stairsLens ? stairPose.lens : followLens(this.mode, this.firstPerson, this.slope.on || this.squeezed, this.previewNext, this.camera.aspect);
@@ -4094,6 +4189,11 @@ export class Explorer {
       this.qaSceneTarget?.copy(target);
       this.setCameraFocus(null);
       this.setFov(lens(), lensSnap, dt);
+      return;
+    }
+    if (catScale) {
+      const fov = lens();
+      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight), !!span);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.

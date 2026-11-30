@@ -124,6 +124,7 @@ FloorReflectionSettings	interface	apps/web/src/explorer/floorReflectionPass.ts
 ARRIVAL_SHOTS	const	apps/web/src/explorer/followCamera.ts
 CAT_NPC_FADE	const	apps/web/src/explorer/followCamera.ts
 CAT_RAISE_AIM	const	apps/web/src/explorer/followCamera.ts
+CAT_SCALE	const	apps/web/src/explorer/followCamera.ts
 CameraHold	interface	apps/web/src/explorer/followCamera.ts
 DESCENT	const	apps/web/src/explorer/followCamera.ts
 ESCALATOR_SHOT	const	apps/web/src/explorer/followCamera.ts
@@ -1448,7 +1449,9 @@ buildDepartmentStores	function	stations/shinjuku/scene/department-stores.ts
 attachDepatoPreview	function	stations/shinjuku/scene/depato.ts
 depatoPreviewBundle	function	stations/shinjuku/scene/depato.ts
 layouts	const	stations/shinjuku/scene/depato.ts
+loadArrivalDoors	function	stations/shinjuku/scene/exit-look.ts
 loadExitLook	function	stations/shinjuku/scene/exit-look.ts
+loadExitOpening	function	stations/shinjuku/scene/exit-look.ts
 ACCESS_WORDING	const	stations/shinjuku/scene/fare-fence.ts
 FareProtection	interface	stations/shinjuku/scene/fare-fence.ts
 Fence	interface	stations/shinjuku/scene/fare-fence.ts

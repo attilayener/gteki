@@ -25,6 +25,7 @@ import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
 import type { UndergroundEmitter } from "./underground-look.ts";
+import type { loadArrivalDoors, loadExitLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
@@ -68,7 +69,11 @@ export interface BuiltStation {
 }
 
 export interface BuildOptions {
-  exitLook?: Parameters<typeof buildSurface>[2]["exitLook"];
+  exitLook?: Awaited<ReturnType<typeof loadExitLook>>;
+  previewLook?: {
+    opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
+    doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
+  };
   quality: "low" | "high";
   previewNext?: boolean;
   pitchedCeilings?: boolean;
@@ -707,6 +712,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
+  const platformDoors = opts.exitLook?.platform ?? (opts.previewLook && track(opts.previewLook.doors));
   // Bookkeeping for the optional kit swap: records which placeholder triangles belong to which anchor.
   // Recording only reads geometry, so a build without a kit swap is byte-identical.
   const ledger = opts.kit ? new PlaceholderLedger(track) : null;
@@ -1620,7 +1626,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         if (visEnd > fillFrom + 0.01) spans.push([fillFrom, visEnd]);
         // No closure may capture panels/caps: it would share this block's scope with the train closures,
         // keeping the merged source arrays alive (geometry-lifetime.test.ts).
-        const platform = opts.exitLook?.platform;
+        const platform = platformDoors;
         if (platform) {
           placePlatformPanels(platform.fixed, spans.map(([a, b]) => [at(a, 0.06), at(b, 0.06)]), z, g);
         } else {
@@ -1900,7 +1906,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // The street layer and its walls ask for the same polygon derivations; compute each once (see surface-layout.ts).
   const seed = opts.useBakedSurface === false ? null : surfaceSeed(bakedSurface, surfaceJson as SurfaceData, layout, bundle, plan);
   const { surface, surfaceBarriers } = withSurfaceMemo(() => ({
-    surface: buildSurface(surfaceJson as SurfaceData, layout, { ...opts, bundle }),
+    surface: buildSurface(surfaceJson as SurfaceData, layout, { ...opts, bundle, exitLook: opts.exitLook ?? opts.previewLook?.opening }),
     surfaceBarriers: surfaceWalls(layout, bundle, surfaceJson as SurfaceData, opts.previewNext),
   }), seed);
   surface.root.userData.bakedSurface = seed !== null; // observable by tests: was the baked table used?

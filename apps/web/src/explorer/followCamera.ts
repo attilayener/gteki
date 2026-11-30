@@ -71,6 +71,17 @@ export const FOLLOW_CAT = { pivotY: 0.42, shoulder: 0.2, distance: 2.4, lift: 0.
 
 /** D2 preview framing, in metres above/behind the cat's feet. */
 export const FOLLOW_CAT_NEXT = { pivotY: 0.42, shoulder: 0.2, distance: 2.25, lift: 0.218, drop: 0, pitch: 0 } as const;
+export const CAT_SCALE = {
+  distance: 1.16, pitch: 0.04, levelHeight: 0.33, downhillHeight: 0.59,
+  opening: {
+    desktop: { heading: 174, distance: 1.30, height: 0.59, pitch: -12, fov: 65, shoulder: 0.20 },
+    phone: { heading: 174, distance: 1.24, height: 0.59, pitch: -10, fov: 86, shoulder: 0.12 },
+  },
+  arrival: {
+    desktop: { heading: 204, distance: 1.56, height: 0.59, pitch: -5, fov: 85, shoulder: 0.21 },
+    phone: { heading: 174, distance: 1.44, height: 0.59, pitch: -5, fov: 74, shoulder: 0.11 },
+  },
+} as const;
 
 /** Authored Oedo arrival framing, in metres and clockwise degrees from north. */
 export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number } }> = {

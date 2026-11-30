@@ -15,7 +15,7 @@ import { inside, strip, surfaceKerbs, surfaceLampRails, surfacePaving, surfaceSt
 import { OEDO_MAGENTA } from "./palette.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { buildDepartmentStores } from "./department-stores.ts";
-import type { loadExitLook } from "./exit-look.ts";
+import type { loadExitOpening } from "./exit-look.ts";
 import departmentStores from "../data/department-stores.json";
 export { surfaceWalls } from "./surface-layout.ts";
 export type { SurfaceData } from "./surface-data.ts";
@@ -81,7 +81,7 @@ interface SurfaceOptions {
   bundle: StationBundle;
   quality: "low" | "high";
   previewNext?: boolean;
-  exitLook?: Awaited<ReturnType<typeof loadExitLook>>;
+  exitLook?: Awaited<ReturnType<typeof loadExitOpening>>;
 }
 
 export function buildSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {

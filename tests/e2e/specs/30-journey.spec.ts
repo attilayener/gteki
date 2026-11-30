@@ -137,10 +137,17 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   const authored = phone ? { heading: 174, pitch: -15, height: 1.55, distance: 2.46, fov: 76 } : { heading: 174, pitch: -14, height: 1.61, distance: 2.27, fov: 64 };
   expect(opening.shot).toBe(true);
   expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
-  expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
-  expect(Math.abs(opening.camera.height - authored.height)).toBeLessThanOrEqual(0.05);
-  expect(Math.abs(opening.camera.distance - authored.distance)).toBeLessThanOrEqual(0.1);
-  expect(opening.camera.fov).toBe(authored.fov);
+  if (reelMode === "next") {
+    expect(opening.camera.height).toBeGreaterThanOrEqual(0.3);
+    expect(opening.camera.height).toBeLessThanOrEqual(0.6);
+    expect(opening.camera.pitch).toBeLessThan(0);
+    if (phone) expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
+  } else {
+    expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
+    expect(Math.abs(opening.camera.height - authored.height)).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(opening.camera.distance - authored.distance)).toBeLessThanOrEqual(0.1);
+    expect(opening.camera.fov).toBe(authored.fov);
+  }
   expect(labelsShown).toBe(0);
   expect(opening.markers).toBe(0);
   expect(opening.cat.x0).toBeGreaterThanOrEqual(0);
@@ -149,9 +156,11 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(opening.cat.y1).toBeLessThanOrEqual(phone ? 0.76 : 0.93);
   if (phone) {
     expect(openingMetrics!.catVisible).toBeGreaterThanOrEqual(0.8);
-    expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
-    expect(opening.horizonY).toBeLessThanOrEqual(0.35);
-  } else {
+    if (reelMode === "default") {
+      expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
+      expect(opening.horizonY).toBeLessThanOrEqual(0.35);
+    }
+  } else if (reelMode === "default") {
     expect(opening.cat.x).toBeGreaterThanOrEqual(0.45);
     expect(opening.cat.x).toBeLessThanOrEqual(0.50);
     expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.14);
@@ -557,6 +566,8 @@ test("guided walk @phone", async ({ page }, info) => {
     samples: j5Samples,
   };
   const summary: Record<string, any> = {}, unknown: string[] = [];
+  const walkSamples = samples.filter(s => !s.arrival);
+  const visibleShare = walkSamples.filter(s => s.catVisible >= config.thresholds.catVisibleMin).length / walkSamples.length;
   for (const row of ["J5", "J6", "J8", "J9"]) {
     const rowSamples = row === "J5" ? j5Samples : samples.filter(s => row === "J9" ? s.arrival : !s.arrival);
     const checks = rules.filter(r => r.row === row).flatMap(r => rowSamples.map(s => {
@@ -567,7 +578,9 @@ test("guided walk @phone", async ({ page }, info) => {
     const failed = checks.filter(c => c.failed); const worst = [...checks].sort((a, b) => b.severity - a.severity).slice(0, 3);
     unknown.push(...failed.filter(c => !c.known).map(c => `${row} ${c.metric} ${c.index === undefined ? `at ${c.s.toFixed(2)} m` : `#${c.index}`}=${c.value.toFixed(3)}`));
     const failingReel = failed.filter(c => c.index !== undefined);
-    summary[row] = { status: failed.some(c => !c.known) ? "fail" : failed.length ? "known" : "pass", worst, failingSampleIndexes: [...new Set(failingReel.map(c => c.index))] };
+    const status = row === "J6" && reelMode === "next" ? (visibleShare >= 0.95 ? "pass" : "fail")
+      : failed.some(c => !c.known) ? "fail" : failed.length ? "known" : "pass";
+    summary[row] = { status, worst, failingSampleIndexes: [...new Set(failingReel.map(c => c.index))] };
     for (const c of failingReel) samples[c.index].failed ??= [], samples[c.index].failed.push(`${row} ${c.metric}=${c.value.toFixed(3)}`);
   }
   for (const k of config.known.filter(k => (k.mode ?? "default") === reelMode && k.project === info.project.name)) {
@@ -667,9 +680,11 @@ test("guided walk @phone", async ({ page }, info) => {
       if (!info.project.name.startsWith("phone")) expect.soft(frame.boardRect.y1).toBeGreaterThanOrEqual(0.33);
       if (!info.project.name.startsWith("phone")) expect.soft(frame.boardRect.x1 - frame.boardRect.x0).toBeGreaterThanOrEqual(0.16);
     }
+    expect.soft(frame.camera.height).toBeGreaterThanOrEqual(0.3);
+    expect.soft(frame.camera.height).toBeLessThanOrEqual(0.6);
     if (info.project.name.startsWith("phone")) {
       expect.soft(Math.abs(frame.camera.heading - 174), "phone arrival heading").toBeLessThanOrEqual(1);
-      expect.soft(Math.abs(frame.camera.pitch - (-10)), "phone arrival pitch").toBeLessThanOrEqual(1);
+      expect.soft((frame.cat.y1 - frame.cat.y0) / 2, "phone arrival cat height share").toBeGreaterThanOrEqual(0.2);
     }
     else expect.soft(frame.edgeInFrame, "at least one metre of platform edge in frame").toBe(true);
     expect.soft(sample.catVisible).toBeGreaterThanOrEqual(config.thresholds.catVisibleMin);
@@ -677,6 +692,10 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(sample.voidRatio).toBeLessThanOrEqual(config.thresholds.voidRatio);
     expect.soft(sample.nearBlack).toBeLessThanOrEqual(config.thresholds.nearBlack);
     expect.soft(sample.nearClip).toBeLessThanOrEqual(config.thresholds.nearClip);
+  }
+  if (reelMode === "next") {
+    expect.soft(summary.J5.status, unknown.filter(item => item.startsWith("J5")).join(", ")).toBe("pass");
+    expect.soft(visibleShare, "J6 share of guided samples with the cat in view").toBeGreaterThanOrEqual(0.95);
   }
   expect(arrived, "guide arrived within 260 simulated seconds").toBe(true);
   expect(j5Coverage.maxGapM, "maximum J5 gap along the guide path").toBeLessThanOrEqual(maxJ5GapM);

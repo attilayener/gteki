@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 import { clearWalkElevation, Explorer } from "./explorer.ts";
-import { FOLLOW_CAT_NEXT, escalatorPose, FOLLOW, NO_SLOPE, SLOPE, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
+import { CAT_SCALE, FOLLOW, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
 import { guidePaceSpans, type PaceSpan } from "./guidePace.ts";
 import { samplePolyline } from "./walker.ts";
 import type { IdentityBoard } from "./identityBoards.ts";
@@ -100,8 +100,8 @@ describe("Explorer follow camera wiring", () => {
     setTargets(state, [target]);
     const casts = vi.spyOn(state.ray, "set");
     place(state);
-    // The final boom collision cast retains bands omitted from pitch selection.
-    expect(casts).toHaveBeenCalledTimes(mode === "stairs" ? 7 : 4);
+    // The preview sweeps the centre and bottom of the lens. Default stairs also select a pitch.
+    expect(casts).toHaveBeenCalledTimes(mode === "next escalator" ? 2 : mode === "stairs" ? 7 : 4);
     if (mode === "next escalator") expect(state.escalatorWeight).toBeGreaterThan(0);
   });
   it.each([false, true].flatMap((floor) => [
@@ -559,15 +559,14 @@ describe("default cat stair framing", () => {
     expect(state.camera.quaternion.angleTo(expected.quaternion)).toBeLessThan(1e-7);
   });
 
-  it.each(["flat", "free walk", "escalator", "previewNext"])("preserves %s framing", (mode) => {
-    const next = mode === "previewNext";
-    const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", previewNext: next, camDistance: next ? 2.25 : 2.4, pitch: 0 });
-    const spanMode = mode === "escalator" ? "escalator" : mode === "previewNext" ? "stairs" : "walk";
+  it.each(["flat", "free walk", "escalator"])("preserves %s framing", (mode) => {
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: mode === "free walk" ? "walk" : "guide", camDistance: 2.4, pitch: 0 });
+    const spanMode = mode === "escalator" ? "escalator" : "walk";
     state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: spanMode }] };
     for (let i = 0; i < 120; i++) place(state);
-    const pose = followPose(new THREE.Vector3(0, 0.42, 0), 0, 0, 0.2, next ? 0.218 : 0.12, 0);
-    expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, next ? 2.25 : 2.4))).toBeLessThan(0.001);
-    expect(state.setFov.mock.lastCall?.[0]).toBe(next ? 55 : mode === "escalator" ? 60 : 50);
+    const pose = followPose(new THREE.Vector3(0, 0.42, 0), 0, 0, 0.2, 0.12, 0);
+    expect(state.camera.position.distanceTo(pose.pivot.clone().addScaledVector(pose.back, 2.4))).toBeLessThan(0.001);
+    expect(state.setFov.mock.lastCall?.[0]).toBe(mode === "escalator" ? 60 : 50);
   });
 
   it.each([1.6, 0.7])("eases view direction and lens on stairs at aspect %s", (aspect) => {
@@ -598,8 +597,17 @@ describe("default cat stair framing", () => {
 });
 
 describe("Explorer guide stair lens", () => {
+  it("uses cat-scale framing on a level preview guide", () => {
+    const state = Object.assign(cameraStand(), { previewNext: true, catAvatar: true, mode: "guide", camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch });
+    state.guide = { s: 1, spans: [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "walk" }] };
+    place(state, true);
+    expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.33, 3);
+    expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.16, 3);
+    expect(state.setFov.mock.lastCall?.[0]).toBe(55);
+  });
+
   it("keeps the escalator shoulder inside a nearby right wall", () => {
-    const state = Object.assign(cameraStand(), { previewNext: true, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0, pitch: 0, camDistance: FOLLOW_CAT_NEXT.distance });
+    const state = Object.assign(cameraStand(), { previewNext: true, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0, pitch: 0, camDistance: CAT_SCALE.distance });
     state.camera.aspect = 1.6;
     const route = [
       { x: 0, y: 0, z: 0, zKnown: true, stepIndex: -1, floorId: "b1" },
@@ -610,16 +618,17 @@ describe("Explorer guide stair lens", () => {
     state.guide!.s = 1;
     const side = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     side.rotation.y = Math.PI / 2;
-    side.position.x = 0.3;
+    side.position.x = 0.08;
     side.updateMatrixWorld(true);
     setTargets(state, [side]);
     for (let i = 0; i < 120; i++) place(state);
     expect(qa(state).cameraInfo().lock).toBe(1);
-    expect(Math.abs(state.camera.position.x - state.pos.x)).toBeLessThan(0.1);
+    expect(state.camera.position.x).toBeLessThan(side.position.x);
+    expect(state.squeezed).toBe(true);
   });
 
   it.each([false, true])("frames a descending cat escalator with previewNext=%s", (previewNext) => {
-    const state = Object.assign(cameraStand(), { previewNext, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0, pitch: 0, camDistance: FOLLOW_CAT_NEXT.distance });
+    const state = Object.assign(cameraStand(), { previewNext, catAvatar: true, mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0, pitch: 0, camDistance: previewNext ? CAT_SCALE.distance : FOLLOW_CAT_NEXT.distance });
     state.camera.aspect = 1.6;
     state.camera.fov = previewNext ? 55 : 60;
     state.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
@@ -638,19 +647,30 @@ describe("Explorer guide stair lens", () => {
       state.guide!.s += 0.9 / 60;
       state.pos.addScaledVector(axis, 0.9 / 60);
       place(state);
-      expect(state.camera.fov).toBe(previewNext ? 55 : 60);
+      if (previewNext) {
+        expect(state.camera.fov).toBeGreaterThanOrEqual(55);
+        expect(state.camera.fov).toBeLessThanOrEqual(106);
+      } else expect(state.camera.fov).toBe(60);
     }
     expect((state as unknown as Explorer).cameraInfo().lock).toBe(previewNext ? 1 : 0);
-    const ride = escalatorPose(state.pos, axis, 0.2, 1, state.yaw, 0, 1.6, 55);
-    if (previewNext) expect(state.camera.position.distanceTo(ride.position)).toBeLessThan(0.15);
+    if (previewNext) {
+      expect(state.setFov.mock.lastCall?.[0]).toBe(106);
+      expect(state.camera.fov).toBeGreaterThan(105);
+      const offset = state.camera.position.clone().sub(state.pos);
+      expect(offset.y).toBeCloseTo(0.65, 3);
+      expect(offset.z).toBeGreaterThan(0);
+      expect(Math.hypot(offset.x, offset.z)).toBeLessThan(CAT_SCALE.distance);
+      const forward = state.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+      expect(forward.dot(axis.clone().setY(0).normalize())).toBeGreaterThan(0.98);
+    }
     state.guide!.s = spans[0]!.toS;
     for (let i = 0; i < 72; i++) place(state);
     expect((state as unknown as Explorer).cameraInfo().lock).toBe(0);
-    expect(state.setFov.mock.lastCall?.[0]).toBe(previewNext ? 55 : 50);
     if (previewNext) {
-      expect(Math.abs(state.camera.position.y - state.pos.y - 0.90)).toBeLessThan(0.01);
-      expect(Math.abs(state.camera.position.z - state.pos.z - 2.20)).toBeLessThan(0.01);
-    }
+      expect(state.setFov.mock.lastCall?.[0]).toBeCloseTo(55, 1);
+      expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.33, 2);
+      expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.16, 2);
+    } else expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
 
   it.each(["stairs", "escalator"] as const)("widens on shallow %s and holds across a short landing", (mode) => {
