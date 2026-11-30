@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { hooks, openStation, watch } from "../lib/gteki.ts";
-import yamanote from "../../../stations/shinjuku/data/rail/jr-yamanote.json";
+import type yamanoteData from "../../../stations/shinjuku/data/rail/jr-yamanote.json";
+
+const yamanote: typeof yamanoteData = JSON.parse(readFileSync(
+  new URL("../../../stations/shinjuku/data/rail/jr-yamanote.json", import.meta.url), "utf8",
+));
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { enuToRenderer } from "@gteki/geo";
+import { enuToRenderer } from "../../../../packages/geo/src/index.ts";
 import type { SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
 import * as THREE from "three";
