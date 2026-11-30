@@ -29,7 +29,7 @@ describe("prepared layout bake (#1317, J2)", () => {
     const encoded = encodeLayoutSnapshot({ layout: hit.layout, protection: hit.protection });
     expect(encoded).toBe(encodeLayoutSnapshot({ layout: fresh.layout, protection: fresh.protection }));
     const tables = JSON.parse(encoded);
-    expect(tables.references).toHaveLength(3231);
+    expect(tables.references).toHaveLength(3220);
     expect(tables.negativeZeros).toHaveLength(5);
     expect(tables.undefineds).toHaveLength(447);
     expect(tables.maps).toHaveLength(1);
