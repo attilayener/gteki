@@ -2597,11 +2597,18 @@ export class Explorer {
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     const routeGround = this.stationScene ? this.sceneGroundTargets : this.groundTargets;
-    const profile = (points: readonly THREE.Vector3[]): THREE.Vector3[] => {
+    const profile = (points: readonly THREE.Vector3[], fromS?: number): THREE.Vector3[] => {
     const ribbonPoints = [points[0]!];
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!, b = points[i]!;
-      const segment = routeSegmentProfile(a, b, (p) => {
+      let movingTreads = false;
+      if (fromS !== undefined) {
+        const length = a.distanceTo(b);
+        const midpoint = fromS + length / 2;
+        movingTreads = escalators.some(span => midpoint >= span.fromS && midpoint < span.toS);
+        fromS += length;
+      }
+      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, (p) => {
         this.ray.set(p.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, -1, 0));
         this.ray.far = 1.2;
         const hit = castAll(this.ray, routeGround).find((h) => {
@@ -2616,6 +2623,8 @@ export class Explorer {
     return ribbonPoints;
     };
     const ribbonPoints = profile(pts);
+    const gapSpans: { fromS: number; toS: number }[] = [];
+    const gaps = routeGround.length === 0 ? [] : unmodelledRuns(polyline, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
     const nextGuideColor = 0xcfc5b2;
@@ -2627,11 +2636,13 @@ export class Explorer {
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
-      // Follow the guide's path through moving stairs without baking the current tread positions into the line.
+      // Follow stationary treads, leave moving treads on the guide's path, and reserve gaps for the dashed band.
       routeNearFade(walkMat, 0.25, 1.1);
-      const line = new THREE.Mesh(ribbonGeometry(pts, nextGuideWidth, 0.15), walkMat);
-      line.renderOrder = 5;
-      ribbon.add(line);
+      for (const run of routeRunsOutsideSpans(pts, gapSpans, 0, profile)) {
+        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, 0.15), walkMat);
+        line.renderOrder = 5;
+        ribbon.add(line);
+      }
     } else {
       routeNearFade(walkMat);
       for (const run of routeRunsOutsideSpans(pts, escalators)) {
@@ -2668,7 +2679,6 @@ export class Explorer {
     this.routeGroup.add(ribbon, overviewRibbon, ...glow, xray);
     // Stretches with no scene floor under them (the graph runs through space the scene doesn't model):
     // an always-on-top dashed amber band, so they read as "not modelled" rather than as a route in the void.
-    const gaps = routeGround.length === 0 ? [] : unmodelledRuns(polyline, floorProbe(this.ray, routeGround));
     if (gaps.length > 0) {
       this.noModelTexture ??= dashTexture();
       this.noModelTexture.repeat.set(1 / 1.6, 1);
