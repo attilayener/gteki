@@ -286,6 +286,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .cat-verbs[hidden], html[lang=ja] .cat-verbs [lang=en], html:not([lang=ja]) .cat-verbs [lang=ja] { display: none; }
 .app:has(.greybox-legend:not([hidden])) .cat-verbs { margin-bottom: 26px; }
 .cat-verbs-left { right: auto; left: 16px; }
+.app:has(.cat-verbs-shot) .hint { visibility: hidden; }
 .cat-verbs button { min-height: 44px; padding: 4px 10px; background: var(--glass-strong); touch-action: manipulation; }
 @media (pointer: fine) {
   .cat-verbs button::after { content: attr(title); margin-left: 8px; color: var(--muted); }

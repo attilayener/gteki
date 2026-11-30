@@ -931,7 +931,7 @@ export function buildCrowd(
 
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
   const catTargets = catReactions ? Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0)) : null;
-  let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean } | null = null;
+  let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean; feet: THREE_NS.Vector3 } | null = null;
   let along = 0; // horizontal distance from the edge start at the last sample()
   const q = new THREE.Quaternion(), base = new THREE.Matrix4();
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -1338,6 +1338,7 @@ export function buildCrowd(
       let heading = Math.atan2(dir.x, dir.z);
       let glanceDown = 0;
       if (answer) {
+        answer.feet.copy(pos);
         const remaining = answer.until - clock;
         const weight = Math.min(1, ((paused ? 1.45 : 1.15) - remaining) / 0.25, remaining / 0.35);
         const turn = Math.atan2(answer.cat.x - pos.x, answer.cat.z - pos.z) - heading;
@@ -1474,8 +1475,9 @@ export function buildCrowd(
       }
       if (index < 0) return null;
       const rub = verb === "rub";
-      reaction = { index, cat: cat.clone(), rub, until: clock + (rub ? 1.45 : 1.15) };
-      return catTargets[index]!.clone();
+      const feet = catTargets[index]!.clone();
+      reaction = { index, cat: cat.clone(), rub, feet, until: clock + (rub ? 1.45 : 1.15) };
+      return feet;
     } } : {}),
     setCameraFocus(x: number | null, y = 0, z = 0, sign: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null = null, opening: { camera: THREE_NS.Camera; floorY: number } | null = null, avatar?: { x: number; y: number; z: number } | null) {
       const released = openingZone !== null && opening === null;
