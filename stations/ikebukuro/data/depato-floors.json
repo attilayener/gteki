@@ -11284,6 +11284,26 @@
           "source": "https://sunshinecity.jp/information/floor_map/",
           "read": "2026-11-22",
           "tenant_coverage": "complete"
+        },
+        {
+          "level": "4F",
+          "order": 4,
+          "category": "other",
+          "label": {
+            "ja": "サンシャインガーデン",
+            "en": "Sunshine Garden"
+          },
+          "tenants": [
+            {
+              "ja": "サンシャイン広場～サンシャインガーデン～",
+              "en": "Sunshine Garden",
+              "category": "屋上広場",
+              "zone_text": "アルパ屋上"
+            }
+          ],
+          "source": "https://sunshinecity.jp/enjoy/course05.html",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
         }
       ]
     },
@@ -12289,6 +12309,11 @@
               "en": "SUNSHINE CRUISE CRUISE",
               "category": "洋食(イタリアンなど)",
               "zone_text": "スカイレストラン"
+            },
+            {
+              "ja": "サンシャイン60 スカイレストラン",
+              "en": "Sky Restaurants",
+              "category": "レストラン街"
             }
           ],
           "source": "https://sunshinecity.jp/information/floor_map/",
@@ -12380,6 +12405,361 @@
           ],
           "source": "https://sunshinecity.jp/information/floor_map/",
           "read": "2026-11-22",
+          "tenant_coverage": "complete"
+        }
+      ]
+    },
+    {
+      "id": "sunshine-city-annex",
+      "name": {
+        "ja": "サンシャインシティ アネックス",
+        "en": "Sunshine City Annex"
+      },
+      "building": null,
+      "floors": [
+        {
+          "level": "B1",
+          "order": -1,
+          "category": "other",
+          "label": {
+            "ja": "B1",
+            "en": "B1"
+          },
+          "tenants": [
+            {
+              "ja": "ちいかわパーク",
+              "en": "Chiikawa Park",
+              "category": "体験型施設",
+              "zone_text": "B1 入口・体験展示エリア／1F ゲーム・ショップエリア"
+            }
+          ],
+          "source": "https://sunshinecity.jp/shop/shop_list/entry-33932.html",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        }
+      ]
+    },
+    {
+      "id": "sunshine-city-bunka-kaikan",
+      "name": {
+        "ja": "文化会館ビル",
+        "en": "Bunka Kaikan Building"
+      },
+      "building": null,
+      "floors": [
+        {
+          "level": "1F",
+          "order": 1,
+          "category": "other",
+          "label": {
+            "ja": "1F",
+            "en": "1F"
+          },
+          "tenants": [
+            {
+              "ja": "バスターミナル",
+              "en": "Bus Terminal",
+              "category": "交通施設"
+            },
+            {
+              "ja": "防災センター",
+              "en": "防災センター",
+              "category": "案内・サービス",
+              "zone_text": "バスターミナル"
+            }
+          ],
+          "source": "https://sunshinecity.jp/information/floor_map/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "2F",
+          "order": 2,
+          "category": "other",
+          "label": {
+            "ja": "2F",
+            "en": "2F"
+          },
+          "tenants": [
+            {
+              "ja": "展示ホールD",
+              "en": "Exhibition Hall D",
+              "category": "展示ホール"
+            }
+          ],
+          "source": "https://sunshinecity.jp/information/floor_map/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "3F",
+          "order": 3,
+          "category": "other",
+          "label": {
+            "ja": "3F",
+            "en": "3F"
+          },
+          "tenants": [
+            {
+              "ja": "展示ホールC",
+              "en": "Exhibition Hall C",
+              "category": "展示ホール"
+            }
+          ],
+          "source": "https://sunshinecity.jp/information/floor_map/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "4F",
+          "order": 4,
+          "category": "other",
+          "label": {
+            "ja": "4F",
+            "en": "4F"
+          },
+          "tenants": [
+            {
+              "ja": "展示ホールB",
+              "en": "Exhibition Hall B",
+              "category": "展示ホール"
+            },
+            {
+              "ja": "サンシャイン劇場",
+              "en": "Sunshine Theatre",
+              "category": "劇場"
+            }
+          ],
+          "source": "https://sunshinecity.jp/information/floor_map/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "5F",
+          "order": 5,
+          "category": "other",
+          "label": {
+            "ja": "5F",
+            "en": "5F"
+          },
+          "tenants": [
+            {
+              "ja": "特別ホール",
+              "en": "Special Hall",
+              "category": "会議室"
+            },
+            {
+              "ja": "コナミスポーツクラブ 池袋",
+              "en": "Konami Sports Club Ikebukuro",
+              "category": "スポーツクラブ"
+            }
+          ],
+          "source": "https://sunshinecity.jp/information/floor_map/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "7F",
+          "order": 7,
+          "category": "other",
+          "label": {
+            "ja": "7F",
+            "en": "7F"
+          },
+          "tenants": [
+            {
+              "ja": "7階会議室",
+              "en": "7F Meeting Rooms",
+              "category": "会議室",
+              "zone_text": "701～710号室"
+            },
+            {
+              "ja": "古代オリエント博物館",
+              "en": "Ancient Orient Museum",
+              "category": "博物館"
+            }
+          ],
+          "source": "https://sunshinecity.jp/information/floor_map/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        }
+      ]
+    },
+    {
+      "id": "sunshine-city-prince-hotel",
+      "name": {
+        "ja": "サンシャインシティプリンスホテル",
+        "en": "Sunshine City Prince Hotel"
+      },
+      "building": null,
+      "floors": [
+        {
+          "level": "B1",
+          "order": -1,
+          "category": "other",
+          "label": {
+            "ja": "B1",
+            "en": "B1"
+          },
+          "tenants": [
+            {
+              "ja": "レストラン バイエルン",
+              "en": "Restaurant Bayern",
+              "category": "ブッフェ"
+            },
+            {
+              "ja": "中国料理 古稀殿",
+              "en": "Chinese Restaurant Kokiden",
+              "category": "中華"
+            },
+            {
+              "ja": "和食 むさし野",
+              "en": "Japanese Restaurant Musashino",
+              "category": "和食"
+            },
+            {
+              "ja": "設置型ベビーケアルーム「mamaro」",
+              "en": "mamaro",
+              "category": "ベビーケアルーム",
+              "zone_text": "ホテル利用者限定"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "1F",
+          "order": 1,
+          "category": "other",
+          "label": {
+            "ja": "1F",
+            "en": "1F"
+          },
+          "tenants": [
+            {
+              "ja": "サンシャインシティプリンスホテル",
+              "en": "Sunshine City Prince Hotel",
+              "category": "ホテル",
+              "zone_text": "フロント・ロビー"
+            },
+            {
+              "ja": "カフェ＆ダイニング Chef’s Palette",
+              "en": "Cafe & Dining Chef’s Palette",
+              "category": "カフェ・ダイニング"
+            },
+            {
+              "ja": "ファミリーマート",
+              "en": "FamilyMart",
+              "category": "コンビニ"
+            },
+            {
+              "ja": "セルフ Wi-Fi レンタル「WiFiBOX」",
+              "en": "WiFiBOX",
+              "category": "サービス",
+              "zone_text": "ファミリーマート前"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "6F",
+          "order": 6,
+          "category": "other",
+          "label": {
+            "ja": "6F",
+            "en": "6F"
+          },
+          "tenants": [
+            {
+              "ja": "コインランドリー",
+              "en": "Coin Laundry",
+              "category": "ランドリー"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "19F",
+          "order": 19,
+          "category": "other",
+          "label": {
+            "ja": "19F",
+            "en": "19F"
+          },
+          "tenants": [
+            {
+              "ja": "ミーティングルーム",
+              "en": "Meeting Room",
+              "category": "会議室"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "21F",
+          "order": 21,
+          "category": "other",
+          "label": {
+            "ja": "21F",
+            "en": "21F"
+          },
+          "tenants": [
+            {
+              "ja": "ストレッチルーム",
+              "en": "Stretching Room",
+              "category": "運動施設",
+              "zone_text": "宿泊者向け"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "25F",
+          "order": 25,
+          "category": "other",
+          "label": {
+            "ja": "25F",
+            "en": "25F"
+          },
+          "tenants": [
+            {
+              "ja": "コンセプトフロア IKEPRI25",
+              "en": "IKEPRI25",
+              "category": "コンセプトフロア",
+              "zone_text": "宿泊者向け"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
+          "tenant_coverage": "complete"
+        },
+        {
+          "level": "29F",
+          "order": 29,
+          "category": "other",
+          "label": {
+            "ja": "29F",
+            "en": "29F"
+          },
+          "tenants": [
+            {
+              "ja": "会議室",
+              "en": "Conference Rooms",
+              "category": "会議室",
+              "zone_text": "2室"
+            }
+          ],
+          "source": "https://www.princehotels.co.jp/sunshine/facility/",
+          "read": "2026-11-27",
           "tenant_coverage": "complete"
         }
       ]

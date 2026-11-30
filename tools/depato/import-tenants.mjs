@@ -21,6 +21,12 @@ function matchingFloor(store, row) {
     .replace(/^MB階$/, "MB");
   if (store.id === "keio-shinjuku" && level === "屋上") level = "RF";
   if (store.id === "odakyu-shinjuku" && level === "R") level = "RF";
+  // Use the first published level for a listing that spans several floors.
+  if (store.id === "takashimaya-shinjuku" || store.id === "takashimaya-shinjuku-south") {
+    level = level.replace(/^南館 /, "").replace(/^(\d+F)~\d+F$/, "$1");
+  }
+  if (store.id === "sunshine-city-60" && level === "58F・59F") level = "58F";
+  if (store.id === "sunshine-city-annex" && level === "B1・1F") level = "B1";
   if (store.id === "sunshine-city-world-import-mart") {
     if (level === "屋上(10F)") level = "10F";
     if (level === "屋上") level = "RF";
@@ -32,11 +38,6 @@ function matchingFloor(store, row) {
   const floors = store.floors.filter(floor => floor.level === level);
   if (store.id === "seibu-ikebukuro") {
     return floors.find(floor => !floor.source.endsWith("/annex-bookstore"));
-  }
-  if (store.id === "ikebukuro-parco") {
-    // SOURCES.md assigns the separately listed B2 pop-up to the main building.
-    const wing = new URL(row.source).searchParams.get("ft") ?? "type1";
-    return floors.find(floor => new URL(floor.source).searchParams.get("ft") === wing);
   }
   return floors[0];
 }
@@ -99,6 +100,11 @@ for (const station of readdirSync(root).sort()) {
   for (const file of readdirSync(input).filter(name => name.endsWith(".tsv")).sort()) {
     const id = file.slice(0, -4);
     const store = data.stores.find(item => item.id === id);
+    const otherStoreId = {
+      "ikebukuro-parco": "ikebukuro-pparco",
+      "takashimaya-shinjuku": "takashimaya-shinjuku-south",
+    }[id];
+    const otherStore = data.stores.find(item => item.id === otherStoreId);
     const totals = report[id] = { raw: 0, merged: [], gaps: [], floors: [] };
     const byFloor = new Map();
     const lines = readFileSync(new URL(file, input), "utf8").trimEnd().split(/\r?\n/);
@@ -110,7 +116,11 @@ for (const station of readdirSync(root).sort()) {
       const kind = category.match(/\[kind=(brand|shop)\]$/)?.[1];
       const row = { line: index + 2, level, ja, en, category: category.replace(/\s*\[kind=(?:brand|shop)\]$/, ""), kind, zone, source };
       totals.raw++;
-      const floor = store && matchingFloor(store, row);
+      // The PARCO TSV includes P'PARCO. The separately listed B2 pop-up stays in the main building.
+      const inOtherStore = (id === "ikebukuro-parco" && new URL(source).searchParams.get("ft") === "type2")
+        || (id === "takashimaya-shinjuku" && level.startsWith("南館 "));
+      const target = inOtherStore ? otherStore : store;
+      const floor = target && matchingFloor(target, row);
       if (!floor) {
         totals.gaps.push([row.line, row.level, row.ja]);
         continue;
@@ -119,12 +129,14 @@ for (const station of readdirSync(root).sort()) {
       byFloor.get(floor).push(row);
     }
 
-    for (const floor of store?.floors ?? []) {
-      const rows = byFloor.get(floor) ?? [];
-      const counts = importFloor(rows, floor, totals);
-      const hasFullList = rows.length > 0 && !partial[id]?.includes(floor.level);
-      floor.tenant_coverage = hasFullList ? "complete" : floor.tenants.length ? "partial" : "unknown";
-      totals.floors.push({ level: floor.level, label: floor.label.en, ...counts });
+    for (const target of [store, otherStore].filter(Boolean)) {
+      for (const floor of target.floors) {
+        const rows = byFloor.get(floor) ?? [];
+        const counts = importFloor(rows, floor, totals);
+        const hasFullList = rows.length > 0 && !partial[target.id]?.includes(floor.level);
+        floor.tenant_coverage = hasFullList ? "complete" : floor.tenants.length ? "partial" : "unknown";
+        totals.floors.push({ level: floor.level, label: floor.label.en, ...counts });
+      }
     }
   }
   writeFileSync(output, JSON.stringify(data, null, 2) + "\n");
