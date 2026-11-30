@@ -344,6 +344,7 @@ export class Explorer {
   private overlayResidual: number | null = null;
 
   private readonly avatar = new THREE.Group();
+  private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
   /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
@@ -599,6 +600,7 @@ export class Explorer {
     this.envProbe.visible = false;
     this.scene.add(this.world, this.overlays, this.avatar, this.street.group, this.envProbe);
     this.overlays.add(this.routeGroup, this.poiGroup);
+    this.avatar.add(this.avatarMarkerGroup);
     this.buildAvatar(options);
     this.defaultEnvironment();
     this.applyLighting();
@@ -1488,7 +1490,8 @@ export class Explorer {
     this.composer?.dispose();
     this.composerV2 = v2;
     this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, v2 ? POSTFX_SHINJUKU_V2 : undefined));
-    this.composer.setOcclusionExcluded(this.routeGroup);
+    // The GTAO override would render the transparent marker and shadow planes as solid geometry.
+    this.composer.setOcclusionExcluded(this.routeGroup, this.avatarMarkerGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here
     // on the first load; later loads register them in the scene step.
     if (this.catAvatar) this.composer.setDepthTwins(this.stationScene?.root ?? null);
@@ -1529,7 +1532,7 @@ export class Explorer {
         shadow.material.map!.offset.x = -0.175;
       }
       this.avatarMarker = [shadow, ring, ...this.pawShadows];
-      this.avatar.add(...this.avatarMarker);
+      this.avatarMarkerGroup.add(...this.avatarMarker);
     }
   }
 

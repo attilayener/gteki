@@ -97,7 +97,7 @@ export const GradeShader = {
  * (see PostFx), so both discard the same pixels. The main render and the shadow pass are untouched.
  */
 export class FadeAwareGTAOPass extends GTAOPass {
-  excluded: THREE.Object3D | null = null;
+  excluded: THREE.Object3D[] = [];
   /** The one uniform object every twin reads; written by `setFade`, never reallocated. */
   readonly fadeUniform = { value: 1 };
   private object: THREE.Object3D | null = null;
@@ -160,12 +160,12 @@ export class FadeAwareGTAOPass extends GTAOPass {
     const { meshes, twins, originals } = this;
     const avatarMeshCount = this.active ? meshes.length : 0;
     const depthTwins = [...this.depthTwins, ...this.dynamicDepthTwins.flat()];
-    const excludedVisible = this.excluded?.visible;
-    if (this.excluded) this.excluded.visible = false;
+    const excludedVisibility = this.excluded.map((object) => object.visible);
+    for (const object of this.excluded) object.visible = false;
     for (let i = 0; i < avatarMeshCount; i++) { originals[i] = meshes[i]!.material as THREE.Material; meshes[i]!.material = twins[i]!; }
     for (const depth of depthTwins) { depth.original = depth.mesh.material as THREE.Material; depth.mesh.material = depth.twin; }
     try { super.render(...args); } finally {
-      if (this.excluded && excludedVisible !== undefined) this.excluded.visible = excludedVisible;
+      this.excluded.forEach((object, i) => { object.visible = excludedVisibility[i]!; });
       for (let i = 0; i < avatarMeshCount; i++) meshes[i]!.material = originals[i]!;
       for (const depth of depthTwins) depth.mesh.material = depth.original;
     }
@@ -241,8 +241,8 @@ export class PostFx {
     this.gtao.setDepthTwins(root);
   }
 
-  setOcclusionExcluded(root: THREE.Object3D): void {
-    this.gtao.excluded = root;
+  setOcclusionExcluded(...roots: THREE.Object3D[]): void {
+    this.gtao.excluded = roots;
   }
 
   render(dt: number): void {

@@ -10,7 +10,7 @@ it("restores the human camera and marker when the cat fails", () => {
   const setCameraNearFade = vi.fn();
   const setDepthTwins = vi.fn();
   const e = Object.create(Explorer.prototype) as any;
-  Object.assign(e, { catAvatar: true, camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch, quality: "high", avatar: new THREE.Group(), avatarMarker: null, stationScene: { setCameraNearFade }, composer: { setDepthTwins } });
+  Object.assign(e, { catAvatar: true, camDistance: FOLLOW_CAT.distance, pitch: FOLLOW_CAT.pitch, quality: "high", avatarMarkerGroup: new THREE.Group(), avatarMarker: null, stationScene: { setCameraNearFade }, composer: { setDepthTwins } });
   e.buildAvatarMarker();
   const oldMarker = e.avatarMarker as THREE.Mesh[];
   const geometryDispose = oldMarker.map((mesh) => vi.spyOn(mesh.geometry, "dispose"));
