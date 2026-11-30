@@ -3627,8 +3627,14 @@ export class Explorer {
     if (bar && !bar.hidden) {
       const cat = this.catScreenBox();
       const controls = bar.getBoundingClientRect();
-      bar.classList.toggle("cat-verbs-covered", !!cat && cat.left < controls.right && cat.right > controls.left &&
-        cat.top < controls.bottom && cat.bottom > controls.top);
+      const phone = innerWidth <= 720;
+      const previousY = phone ? parseFloat(bar.style.getPropertyValue("--cat-verbs-y")) || 0 : 0;
+      const top = controls.top - previousY;
+      const bottom = controls.bottom - previousY;
+      const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < bottom && cat.bottom > top;
+      const y = phone && overlaps ? Math.floor(cat.top - bottom - 4) : 0;
+      if (y !== previousY) bar.style.setProperty("--cat-verbs-y", `${y}px`);
+      bar.classList.toggle("cat-verbs-covered", !phone && overlaps);
     }
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
