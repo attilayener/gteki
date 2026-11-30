@@ -3915,11 +3915,11 @@ export class Explorer {
     return clear;
   }
 
-  private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number, longEscalator: boolean): void {
+  private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number, onEscalator: boolean): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
-    const shaftLook = longEscalator ? ride : 0;
+    const shaftLook = onEscalator ? ride : 0;
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
@@ -3959,7 +3959,7 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
-    // The rising treads limit the pullback on the long flight, so most of it comes from the lens.
+    // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     this.setFov(THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, shaftLook), snap, dt);
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
@@ -4091,7 +4091,7 @@ export class Explorer {
     }
     if (catScale) {
       const fov = lens();
-      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight), !!span && span.toS - span.fromS >= 40);
+      this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight), !!span);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.

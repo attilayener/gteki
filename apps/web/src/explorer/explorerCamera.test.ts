@@ -649,15 +649,15 @@ describe("Explorer guide stair lens", () => {
       place(state);
       if (previewNext) {
         expect(state.camera.fov).toBeGreaterThanOrEqual(55);
-        // A partial lock can still include the wider stair framing.
-        expect(state.camera.fov).toBeLessThanOrEqual(71);
+        expect(state.camera.fov).toBeLessThanOrEqual(106);
       } else expect(state.camera.fov).toBe(60);
     }
     expect((state as unknown as Explorer).cameraInfo().lock).toBe(previewNext ? 1 : 0);
     if (previewNext) {
-      expect(state.camera.fov).toBeCloseTo(63, 1);
+      expect(state.setFov.mock.lastCall?.[0]).toBe(106);
+      expect(state.camera.fov).toBeGreaterThan(105);
       const offset = state.camera.position.clone().sub(state.pos);
-      expect(offset.y).toBeCloseTo(0.59, 3);
+      expect(offset.y).toBeCloseTo(0.65, 3);
       expect(offset.z).toBeGreaterThan(0);
       expect(Math.hypot(offset.x, offset.z)).toBeLessThan(CAT_SCALE.distance);
       const forward = state.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
