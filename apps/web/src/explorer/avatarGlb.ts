@@ -260,14 +260,14 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         for (const { name, bone } of bones) {
           if (!bone) continue;
           if (name === "head") {
-            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0) + 0.57 * meow + dip * 0.6);
-            rotateAbout(bone, up, turn * 0.65 + glance - 0.55 * cheek * rubSide);
+            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0) + 0.70 * meow + dip * 0.6 - 0.17 * cheek);
+            rotateAbout(bone, up, turn * 0.65 + glance - 0.7 * cheek * rubSide);
             rotateAbout(bone, forward, 0.45 * cheek * rubSide);
           } else if (name === "neck") {
             rotateAbout(bone, lateral, lift * 0.3 + dip * 0.4 + 0.22 * meow);
             rotateAbout(bone, up, turn * 0.35 + glance * 0.35 - 0.3 * cheek * rubSide);
           } else if (name === "spine_02") {
-            rotateAbout(bone, forward, 0.28 * rub * rubSide);
+            rotateAbout(bone, forward, 0.42 * rub * rubSide);
           } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, (pose?.ears ?? 0) + 0.74 * meow);
           else if (name.startsWith("tail_")) {
             rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + rub * 1.8) * TAIL_WEIGHTS[name]!);
@@ -308,14 +308,14 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
   for (let i = 0; i < positions.count; i++) {
     const belowLip = 1 - THREE.MathUtils.smoothstep(positions.getY(i), 0.249, 0.259);
     const muzzle = 1 - THREE.MathUtils.smoothstep(positions.getZ(i), -0.286, -0.235);
-    jaw[i * 3 + 1] = -0.044 * belowLip * muzzle;
+    jaw[i * 3 + 1] = -0.057 * belowLip * muzzle;
   }
   skin.geometry.morphAttributes.position = [new THREE.BufferAttribute(jaw, 3)];
   skin.geometry.morphTargetsRelative = true;
   skin.updateMorphTargets();
   const aperture = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0x27151a }));
   const closed = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.252, -0.286)));
-  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.232, -0.286)));
+  const open = head.worldToLocal(skin.localToWorld(new THREE.Vector3(0, 0.226, -0.286)));
   aperture.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(skin.getWorldQuaternion(new THREE.Quaternion())));
   aperture.position.copy(closed);
   aperture.visible = false;
@@ -325,7 +325,7 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
     skin.morphTargetInfluences![0] = weight;
     aperture.visible = weight > 0;
     aperture.position.lerpVectors(closed, open, weight);
-    aperture.scale.set(0.029, 0.024 * weight, 0.014);
+    aperture.scale.set(0.029, 0.031 * weight, 0.014);
   } };
 }
 

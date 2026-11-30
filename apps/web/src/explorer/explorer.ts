@@ -3744,7 +3744,7 @@ export class Explorer {
     if (pose?.rub && pose.toward) {
       const { seconds, toward, rub: { yaw, side } } = pose;
       const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.35) * (1 - THREE.MathUtils.smoothstep(seconds, 1.25, 1.65));
-      const along = THREE.MathUtils.lerp(-0.21, 0.20, THREE.MathUtils.smoothstep(seconds, 0.45, 1.25));
+      const along = THREE.MathUtils.lerp(-0.27, 0.27, THREE.MathUtils.smoothstep(seconds, 0.45, 1.25));
       const clearance = side * (0.16 + 0.05 * Math.cos(along * 8) ** 2);
       this.avatar.position.x = THREE.MathUtils.lerp(this.pos.x, toward.x - Math.sin(yaw) * along - Math.cos(yaw) * clearance, blend);
       this.avatar.position.z = THREE.MathUtils.lerp(this.pos.z, toward.z - Math.cos(yaw) * along + Math.sin(yaw) * clearance, blend);
@@ -4070,11 +4070,11 @@ export class Explorer {
       const person = verb.toward;
       verbTarget = cat.clone();
       if (person) verbTarget.lerp(person, 0.37);
-      verbTarget.y += person ? 0.60 : 0.18;
-      const range = person ? 1.95 + 0.35 * cat.distanceTo(person) : portrait ? 1.43 : 1.08;
+      verbTarget.y += person ? (portrait ? 0.52 : 0.60) : 0.18;
+      const range = person ? (portrait ? 1.8 : 1.95) + 0.35 * cat.distanceTo(person) : portrait ? 1.43 : 1.08;
       const facing = verb.rub?.yaw ?? this.bodyYaw;
       const sidePosition = (side: number) => {
-        const angle = facing + side * 2.05;
+        const angle = facing + side * (verb.kind === "meow" ? 2.22 : 2.05);
         return cat.clone().add(new THREE.Vector3(Math.sin(angle) * range, 0.30, Math.cos(angle) * range));
       };
       if (verb.cameraSide === undefined) {
@@ -4100,7 +4100,7 @@ export class Explorer {
     const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, shaftLook);
-    this.setFov(THREE.MathUtils.lerp(rideFov, verb?.toward ? (portrait ? 78 : 59) : (portrait ? 59 : 48), verbWeight), snap, dt);
+    this.setFov(THREE.MathUtils.lerp(rideFov, verb?.toward ? (portrait ? 70 : 59) : (portrait ? 59 : 48), verbWeight), snap, dt);
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
