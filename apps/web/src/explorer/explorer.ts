@@ -1516,9 +1516,10 @@ export class Explorer {
     }
     if (this.quality === "high" || (this.catAvatar && this.look)) {
       // A slim marker ring keeps "this is you" readable without outshining the character.
-      const inner = this.catAvatar ? 0.3 : 0.46;
-      const outer = this.catAvatar ? 0.33 : 0.5;
-      const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
+      const quietCatMarker = this.previewNext && this.catAvatar;
+      const inner = quietCatMarker ? 0.24 : this.catAvatar ? 0.3 : 0.46;
+      const outer = quietCatMarker ? 0.255 : this.catAvatar ? 0.33 : 0.5;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: quietCatMarker ? 0x83adae : 0x5ef0ff, transparent: true, opacity: quietCatMarker ? 0.18 : 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
       const shadow = this.catAvatar ? contactShadow(0.3, this.look ? 0.82 : 0.28) : contactShadow(0.42);
@@ -3658,6 +3659,21 @@ export class Explorer {
     }
     if (this.pawShadows.length && this.avatarRig) {
       placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y);
+    }
+    const shadow = this.avatarMarker?.[0];
+    if (this.previewNext && this.catAvatar && shadow && this.mode !== "overview") {
+      const radius = 0.3;
+      let fade = this.catRidingEscalator() ? 0 : 1;
+      if (fade) {
+        // A connector's route leg can include flat landings. Sample the blob's footprint.
+        const { x, y, z } = this.pos;
+        for (const [dx, dz] of [[radius, 0], [-radius, 0], [0, radius], [0, -radius]] as const) {
+          const ground = this.groundAt(x + dx, y + 0.25, z + dz, 0.5);
+          fade = Math.min(fade, ground === null ? 0 : 1 - THREE.MathUtils.smoothstep(Math.abs(ground - y), 0.04, 0.1));
+          if (fade === 0) break;
+        }
+      }
+      shadow.material.opacity = (this.look ? 0.82 : 0.28) * fade;
     }
     this.updateShadows();
   }
