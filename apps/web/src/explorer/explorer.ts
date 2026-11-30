@@ -3663,19 +3663,14 @@ export class Explorer {
     const shadow = this.avatarMarker?.[0];
     if (this.previewNext && this.catAvatar && shadow && this.mode !== "overview") {
       const radius = 0.3;
-      let fade = 1;
-      if (this.mode === "guide" && this.guide) {
-        const { s, spans } = this.guide;
-        for (const span of spans) {
-          if (span.mode !== "stairs" && span.mode !== "escalator") continue;
-          fade = Math.min(fade, Math.max(span.fromS - s, s - span.toS, 0) / radius);
-        }
-      } else {
-        // A free-walking cat can stop with the blob straddling a tread.
+      let fade = this.catRidingEscalator() ? 0 : 1;
+      if (fade) {
+        // A connector's route leg can include flat landings. Sample the blob's footprint.
         const { x, y, z } = this.pos;
         for (const [dx, dz] of [[radius, 0], [-radius, 0], [0, radius], [0, -radius]] as const) {
           const ground = this.groundAt(x + dx, y + 0.25, z + dz, 0.5);
           fade = Math.min(fade, ground === null ? 0 : 1 - THREE.MathUtils.smoothstep(Math.abs(ground - y), 0.04, 0.1));
+          if (fade === 0) break;
         }
       }
       shadow.material.opacity = (this.look ? 0.82 : 0.28) * fade;
