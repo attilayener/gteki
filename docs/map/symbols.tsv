@@ -122,6 +122,7 @@ FloorReflectionSettings	interface	apps/web/src/explorer/floorReflectionPass.ts
 ARRIVAL_SHOTS	const	apps/web/src/explorer/followCamera.ts
 CAT_NPC_FADE	const	apps/web/src/explorer/followCamera.ts
 CAT_RAISE_AIM	const	apps/web/src/explorer/followCamera.ts
+CAT_SCALE	const	apps/web/src/explorer/followCamera.ts
 CameraHold	interface	apps/web/src/explorer/followCamera.ts
 DESCENT	const	apps/web/src/explorer/followCamera.ts
 ESCALATOR_SHOT	const	apps/web/src/explorer/followCamera.ts
