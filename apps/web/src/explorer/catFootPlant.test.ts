@@ -18,9 +18,14 @@ describe("real cat world-space foot plant", () => {
     const data = readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url));
     const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
     const rows: { speed: number; paw: string; drift: number; penetration: number; stretches: number }[] = [];
+    // This Node test exercises the real skin and clips. Image decoding is covered in the browser.
+    const loader = new GLTFLoader().register(() => ({
+      name: "foot-plant-texture",
+      loadTexture: async () => new THREE.Texture(),
+    }));
     for (const speed of [0.9, 1.4, 2.6]) {
       const gltf = await new Promise<import("three/examples/jsm/loaders/GLTFLoader.js").GLTF>((resolve, reject) =>
-        new GLTFLoader().parse(buffer, "", resolve, reject));
+        loader.parse(buffer, "", resolve, reject));
       const rig = await loadGlbAvatar("/cat.glb", { quality: "low", loader: { loadAsync: async () => gltf }, heightM: CAT_AVATAR_HEIGHT_M, cat: true });
       const parent = new THREE.Group();
       parent.add(rig.root);

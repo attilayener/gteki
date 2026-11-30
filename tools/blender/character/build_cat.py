@@ -1013,8 +1013,8 @@ def export_glb(arm, body, out_path):
         export_optimize_animation_size=True, export_optimize_animation_keep_anim_armature=False,
         export_def_bones=False, export_leaf_bone=False, export_armature_object_remove=False,
         export_rest_position_armature=True, export_anim_slide_to_zero=True,
-        export_texcoords=False, export_normals=True, export_tangents=False,
-        export_materials='EXPORT', export_vertex_color='MATERIAL', export_all_vertex_colors=False,
+        export_texcoords=bool(body.data.uv_layers), export_normals=True, export_tangents=False,
+        export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
         export_cameras=False, export_lights=False, export_draco_mesh_compression_enable=False,
     )
     options = {k: v for k, v in wanted.items() if k in properties}

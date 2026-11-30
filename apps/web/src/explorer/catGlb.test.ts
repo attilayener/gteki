@@ -9,7 +9,7 @@ interface GlbJson {
   meshes?: { primitives: { indices?: number; attributes?: Record<string, number> }[] }[];
   accessors?: { count: number; bufferView: number; byteOffset?: number; componentType: number; type: string; normalized?: boolean }[];
   bufferViews?: { byteOffset?: number; byteLength: number; byteStride?: number }[];
-  images?: unknown[];
+  images?: { bufferView: number }[];
   nodes?: { name?: string; extras?: { gteki_cat?: { calib?: Record<string, number>; variants?: Record<string, { calib_mps: number; cycle_s: number }> } } }[];
   skins?: { joints: number[] }[];
   animations?: { name?: string }[];
@@ -57,29 +57,34 @@ const names = new Set(nodes.map((n) => n.name));
 const clips = (json.animations ?? []).map((a) => a.name);
 
 describe("cat.glb (#854)", () => {
-  it("stays inside the avatar budget: one mesh, one primitive, <= 5000 triangles, no images, <= 1.2 MB", () => {
+  it("stays inside the avatar geometry and embedded fur texture budgets", () => {
     expect(bytes).toBeLessThanOrEqual(1_200_000);
     expect(json.meshes).toHaveLength(1);
     expect(json.meshes![0]!.primitives).toHaveLength(1);
     const indices = json.meshes![0]!.primitives[0]!.indices;
     expect(indices).toBeDefined();
     expect(json.accessors![indices!]!.count / 3).toBeLessThanOrEqual(5_000);
-    expect(json.images ?? []).toHaveLength(0);
+    const images = json.images ?? [];
+    expect(images.length).toBeGreaterThanOrEqual(1);
+    expect(images.length).toBeLessThanOrEqual(3);
+    expect(images.reduce((total, image) => total + json.bufferViews![image.bufferView]!.byteLength, 0))
+      .toBeLessThanOrEqual(350_000);
+    expect(json.meshes![0]!.primitives[0]!.attributes?.TEXCOORD_0).toBeDefined();
   });
 
-  it("carries the node names the explorer and the clips address", () => {
-    for (const name of ["root", "neck", "head", "ear_L", "ear_R", "tail_01", "tail_02", "tail_03", "tail_04"]) {
-      expect(names.has(name), name).toBe(true);
-    }
-  });
-
-  it("skins every vertex to a named bone, with no exporter neutral_bone", () => {
+  it("retains exactly the 30 named skin joints", () => {
     expect(names.has("neutral_bone")).toBe(false);
     const skins = json.skins ?? [];
     expect(skins).toHaveLength(1);
     const joints = skins[0]!.joints.map((index) => nodes[index]?.name);
-    expect(joints).not.toContain("neutral_bone");
-    expect(joints).toContain("head");
+    expect(joints.sort()).toEqual([
+      "root", "spine_01", "spine_02", "spine_03", "neck", "head", "ear_L", "ear_R",
+      "tail_01", "tail_02", "tail_03", "tail_04", "tail_05", "tail_06",
+      ...["L", "R"].flatMap((side) => [
+        `foreleg_shoulder_${side}`, `foreleg_upper_${side}`, `foreleg_lower_${side}`, `forepaw_${side}`,
+        `hindleg_hip_${side}`, `hindleg_upper_${side}`, `hindleg_lower_${side}`, `hindpaw_${side}`,
+      ]),
+    ].sort());
   });
 
   it("weights every eye vertex to head (#1060)", () => {
@@ -89,7 +94,7 @@ describe("cat.glb (#854)", () => {
     const weights = readAccessor(json, bin, primitive.attributes!.WEIGHTS_0!);
     const skinJoints = json.skins![0]!.joints;
     const srgb = (channel: number): number => (channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055) * 255;
-    const eyeColors = [[0xa3, 0x9a, 0x52], [0x14, 0x12, 0x10]];
+    const eyeColors = [[0xdf, 0xa5, 0x45], [0x14, 0x12, 0x10]];
     const eyeVertices = colors.flatMap((color, index) => {
       const rgb = color.slice(0, 3).map(srgb);
       return eyeColors.some((target) => rgb.every((channel, i) => Math.abs(channel - target[i]!) <= 2)) ? [index] : [];
