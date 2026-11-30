@@ -11,6 +11,7 @@ export interface UndergroundEmitter {
 }
 
 type Surface = "floor" | "wall" | "ceiling" | "fitting" | "tread" | "pedestrian";
+const floorRoughness = .35;
 
 // The guided B3–B6 descent identifies the shared three-lane S2 enclosure.
 function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
@@ -80,7 +81,7 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
 
 // B7 has several fixture rows and freestanding partitions. Stamp each fixture and
 // wall segment into a plan lightmap at metre scale, including the centre block.
-function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
+function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean) {
   const level = layout.levels.find(({ label }) => label === "B6");
   if (!level) return;
   const walls = [...level.walls, ...layout.cornerFills.filter(({ level: label }) => label === level.label)];
@@ -112,6 +113,12 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
     const shorten = (p: XY, q: XY) => ({ x: THREE.MathUtils.lerp(p.x, q.x, .23), y: THREE.MathUtils.lerp(p.y, q.y, .23) });
     stamp(shorten(a, b), shorten(b, a), 4.25, 0, (across, along) =>
       Math.exp(-across * across * .55 - along * along * 2.5) * (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
+    if (reflections) {
+      // Prefilter the troffer's reflection in ceiling-plane metres.
+      const spread = .12 + floorRoughness ** 2 * ((a.z + b.z) / 2 - ground.z);
+      stamp(a, b, spread * 4, 3, (across, along) =>
+        Math.exp(-.5 * (across * across + along * along) / (spread * spread)));
+    }
   }
   const pointKey = ({ x, y }: XY) => `${x.toFixed(3)},${y.toFixed(3)}`;
   const trackEnds = new Set(walls.filter(({ kind }) => kind === "trackside").flatMap(({ a, b }) => [pointKey(a), pointKey(b)]));
@@ -136,7 +143,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[]) {
  * Contact cells store the closest wall and its direction so the shader can recover
  * the crease in metres, even though the field itself uses a coarser grid.
  */
-export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) {
+export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean) {
   const spacing = .85, heightStep = .8, reach = 4.8;
   const x0 = layout.bounds.min.x - 5, y0 = layout.bounds.min.y - 5;
   const z0 = layout.levels.at(-1)!.z - 2;
@@ -216,7 +223,9 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
   lamps.minFilter = lamps.magFilter = THREE.LinearFilter;
   lamps.needsUpdate = joints.needsUpdate = true;
   const s2 = s2Lightmap(layout, emitters);
-  const s3 = platformLightmap(layout, emitters);
+  const s3 = platformLightmap(layout, emitters, reflections);
+  const concourse = reflections ? layout.levels.find(({ label }) => label === "B1") : undefined;
+  const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
   const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
@@ -224,7 +233,9 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
     const key = material.customProgramCacheKey();
     const pilot = surface === "pedestrian" || surface === "fitting" ? undefined : s2;
     const platform = surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
-    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${key}`;
+    const reflectFloor = reflections && surface === "floor";
+    const reflectConcourse = reflectFloor && concourseHeight;
+    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}`;
     material.onBeforeCompile = (s, renderer) => {
       patch.call(material, s, renderer);
       s.uniforms.trofferField = { value: lamps };
@@ -244,6 +255,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         s.uniforms.platformBounds = { value: platform.bounds };
         s.uniforms.platformHeight = { value: platform.height };
       }
+      if (reflectConcourse) s.uniforms.concourseHeight = { value: reflectConcourse };
       s.vertexShader = `varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
         ${s.vertexShader}`.replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
@@ -276,6 +288,17 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
         ` : ""}
         varying vec3 vInteriorPoint;
         varying vec2 vInteriorJoint;
+        ${reflectConcourse ? "uniform vec2 concourseHeight;" : ""}
+        ${reflectFloor ? `
+          vec2 reflectedCeiling(vec3 view, float rise) {
+            return vec2(vInteriorPoint.x, -vInteriorPoint.z) -
+              vec2(view.x, -view.z) * rise / max(view.y, .12);
+          }
+          float floorGloss(vec3 view) {
+            float fresnel = .04 + .96 * pow(1. - clamp(view.y, 0., 1.), 5.);
+            return (.04 + .26 * fresnel) * smoothstep(.12, .36, view.y);
+          }
+        ` : ""}
         float jointLine(float p, float width) {
           float aa = fwidth(p);
           return (1. - smoothstep(width, width + max(aa, .001), abs(fract(p + .5) - .5))) *
@@ -309,6 +332,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
           vec3 uvw = (vec3(vInteriorPoint.x, -vInteriorPoint.z, vInteriorPoint.y) - fieldBase) * fieldScale;
           vec3 N = inverseTransformDirection(normal, viewMatrix);
           vec3 V = normalize(cameraPosition - vInteriorPoint);
+          ${reflectFloor ? "bool flatFloor = inverseTransformDirection(nonPerturbedNormal, viewMatrix).y > .99;" : ""}
           ${landingTrim ? `
             // The legacy trim at the foot of the B3–B7 bank shares the guards'
             // shoes. Crop only those two side strips, above the landing floor.
@@ -368,6 +392,13 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
               ${surface === "floor" ? "finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
+              ${reflectFloor ? `
+                if (abs(deckHeight) < .02 && flatFloor) {
+                  vec2 reflected = (reflectedCeiling(V, platformHeight.y - .1) - platformBounds.xy) / platformBounds.zw;
+                  float lamp = texture2D(platformLightmap, reflected).a;
+                  outgoingLight += vec3(1., .96, .86) * lamp * floorGloss(V) * (1. - seam);
+                }
+              ` : ""}
             }${pilot ? " else " : ""}
           ` : ""}
           ${pilot ? `
@@ -395,6 +426,15 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[]) 
               `}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
+            }
+          ` : ""}
+          ${reflectConcourse ? `
+            if (abs(vInteriorPoint.y - concourseHeight.x) < .02 && flatFloor) {
+              vec2 reflected = reflectedCeiling(V, concourseHeight.y);
+              vec3 reflectedUVW = (vec3(reflected, vInteriorPoint.y) - fieldBase) * fieldScale;
+              vec3 spread = vec3(V.z, V.x, 0.) * (concourseHeight.y * ${floorRoughness ** 2}) * fieldScale;
+              float lamp = .5 * (texture(trofferField, reflectedUVW + spread).r + texture(trofferField, reflectedUVW - spread).r);
+              outgoingLight += vec3(1., .95, .84) * lamp * floorGloss(V) * (1. - seam);
             }
           ` : ""}
         }
