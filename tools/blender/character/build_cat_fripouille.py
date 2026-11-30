@@ -3,10 +3,9 @@
 
 Source asset: assets/library/source/cat-fripouille/ (scene.gltf, scene.bin, license.txt), the
 Sketchfab model "3d modelling my cat: Fripouille" by guillaume bolis, licensed CC-BY-4.0.
-Modified by GTEki contributors: whiskers removed, mesh decimated, recoloured solid blue-grey with
-vertex colours (textures removed), bones renamed, ear bones added and reweighted, animation clips
-authored. Body textures are deliberately absent and never used; only the eye base colour map is
-sampled, at build time, for the two eye meshes.
+Modified by GTEki contributors: whiskers removed, mesh decimated, silver-tabby fur and collar
+authored, bones renamed, ear bones added and reweighted, animation clips authored. Only the
+source eye base colour map is sampled, at build time, for the two eye meshes.
 
 The source file is a Sketchfab export with four defects this script repairs deterministically:
   * the body POSITION data is in centimetres while the rig and eyes are in metres (x 0.01);
@@ -38,9 +37,11 @@ is Y-up, feet at y = 0 and faces -Z, as avatarGlb.ts and the human GLB expect.
 import argparse
 import hashlib
 import math
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -64,11 +65,14 @@ SIT_PITCH_FLOOR = math.radians(12.0)
 PELVIS_LIMIT = 0.010            # the sitting haunches sit within this of the floor
 TAIL_CLEARANCE = 0.015          # tail bones keep this far from the hind leg bones
 
-# sRGB as authored in the brief, converted to linear for COLOR_0.
-COAT, NOSE = "#5B626B", "#6E6468"
-PUPIL, IRIS = "#141210", "#A39A52"
+# The eye palette is applied through COLOR_0 over a white atlas swatch.
+PUPIL, IRIS = "#141210", "#DFA545"
 PUPIL_LUMA = 0.15
-COAT_L, NOSE_L, PUPIL_L, IRIS_L = (kit.srgb_to_linear(c) for c in (COAT, NOSE, PUPIL, IRIS))
+PUPIL_L, IRIS_L = (kit.srgb_to_linear(c) for c in (PUPIL, IRIS))
+ATLAS_SIZE = 512
+COAT_DETAIL_SIZE = 128
+BODY_UV_START = 0.12
+EYE_UV = (0.984, 0.20)
 
 CLIPS = {
     "idle": dict(frames=240, sample=3),   # 8.0 s loop
@@ -892,11 +896,252 @@ def eye_colours(eyes, texture, checker):
     return colours
 
 
-def nose_selection(body, radius=0.012):
-    """Nose leather: the vertices around the muzzle tip, if that patch is clean."""
-    tip = max(body.data.vertices, key=lambda v: v.co.y)
-    near = [v for v in body.data.vertices if (v.co - tip.co).length <= radius]
-    return [v.index for v in near] if 12 <= len(near) <= 90 else []
+def coat_uv(body):
+    import bpy
+    body.data.uv_layers.new(name="UVMap")
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(68), margin_method="FRACTION",
+                             island_margin=0.018)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    uv = body.data.uv_layers.active.data
+    colors = body.data.color_attributes["Col"].data
+    for loop in body.data.loops:
+        texel = uv[loop.index]
+        texel.uv = (0.012 + 0.95 * texel.uv.x, BODY_UV_START + 0.866 * texel.uv.y)
+        if colors[loop.vertex_index].color[0] < .99:
+            texel.uv = EYE_UV
+
+
+def fur_grain(points):
+    """Short tapered hairs, elongated along the local direction of coat growth."""
+    import numpy as np
+    x, y, z = points.T
+    leg = 1 - np.clip((z - 0.09) / 0.09, 0, 1)
+    along = y * (1 - leg) + z * leg
+    across = z * (1 - leg) - y * leg
+    phase = 2120 * x + 1460 * across + 0.8 * np.sin(670 * x - 810 * across + 470 * along)
+    length = 0.52 + 0.48 * np.cos(720 * along + 0.9 * np.sin(830 * x + 610 * across))
+    return np.cos(phase) * length + 0.33 * np.sin(2680 * x - 1050 * across + 510 * along)
+
+
+def coat_colour(points, normals, grain):
+    import numpy as np
+    x, y, z = points.T
+    ax = abs(x)
+
+    def ramp(value, start, end):
+        t = np.clip((value - start) / (end - start), 0, 1)
+        return t * t * (3 - 2 * t)
+
+    def tint(color, shade, amount):
+        return color + (np.array(shade) - color) * amount[:, None]
+
+    ripple = .002 * np.sin(120 * y + 163 * z) + .0014 * grain
+    tail = 1 - ramp(y, -.183, -.151)
+    head = ramp(y, .203, .243)
+    dorsal = ramp(z + ripple, .209, .264) * (1 - ramp(ax, .012, .053))
+    stripes = ramp(np.cos(122 * y + 770 * (z - .245) ** 2 + .32 * np.sin(100 * z)),
+                   .24, .82) * ramp(z, .13, .225) * (1 - head)
+    rings = ramp(np.cos(145 * (y - .27 * z)), -.21, .78)
+    face_marks = head * ramp(z, .275, .303) * ramp(np.cos(350 * x - 26 * y), .33, .92)
+    dark = (1 - tail) * np.maximum.reduce([dorsal * .92, stripes * .68, face_marks * .57])
+    color = tint(np.array([155, 155, 153]), [65, 72, 85], np.maximum(dark, tail * (.22 + .64 * rings)))
+
+    belly = (1 - ramp(z + ripple, .153, .174)) * ramp(z, .088, .143) * (
+        1 - ramp(ax, .024, .046)) * ramp(y, -.108, -.035) * (1 - ramp(y, .120, .177))
+    bib = ramp(y + ripple, .159 + .52 * ax, .180 + .67 * ax) * (
+        1 - ramp(z + ripple, .245 - .45 * ax, .280 - .46 * ax)) * ramp(z, .087, .148)
+    muzzle = ramp(y + ripple, .243 + .33 * ax, .269 + .36 * ax) * (
+        1 - ramp(z, .266 + .15 * ax, .284 + .06 * ax))
+    socks = (1 - ramp(y, -.085, -.06)) * (1 - ramp(z + ripple, .030, .050))
+    mittens = ramp(y, .095, .145) * (1 - ramp(z + ripple, .013, .024))
+    tail_tip = 1 - ramp(y + ripple, -.348, -.329)
+    pale = np.maximum.reduce([belly, bib, muzzle, socks, mittens, tail_tip])
+    color = tint(color, [231, 220, 200], pale)
+
+    inner_ear = ramp(z, .305, .319) * ramp(ax, .023, .033) * ramp(normals[:, 1], .16, .67)
+    nose = ramp(y, .283, .295) * (1 - ramp(ax, .008, .016)) * ramp(z, .246, .263)
+    color = tint(tint(color, [172, 114, 115], inner_ear), [60, 46, 52], nose)
+    leg_crease = ramp(z, .095, .144) * (1 - ramp(z, .156, .195)) * (
+        1 - ramp(ax, .015, .049)) * (1 - tail)
+    chin = ramp(y, .182, .240) * (1 - ramp(z, .221, .248)) * ramp(z, .167, .21)
+    ear_fold = ramp(z, .280, .312) * (1 - ramp(y, .213, .243))
+    tail_root = (1 - ramp(y, -.154, -.121)) * ramp(y, -.189, -.157) * ramp(z, .188, .232)
+    ao = .13 * leg_crease + .17 * chin + .10 * ear_fold + .14 * tail_root + .09 * belly
+    return color * (1 - ao[:, None]) + grain[:, None] * (8 - 3 * pale - 6 * nose)[:, None]
+
+
+def atlas_image(name, pixels, directory, color_space, size):
+    import bpy
+    import numpy as np
+    # Encode raw 8-bit texels so Blender's view transform never alters a data map.
+    path = directory / f"{name}.png"
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    if size == ATLAS_SIZE:
+        # Keep the stripe and ring edges at their baked resolution in an indexed colour map.
+        rounded = (((pixels.astype("uint16") + 4) // 8 * 8).clip(0, 255)).astype("uint8")
+        palette, indices = np.unique(rounded.reshape(-1, 3), axis=0, return_inverse=True)
+        scanlines = b"".join(b"\x00" + row.tobytes() for row in indices.astype("uint8").reshape(size, size)[::-1])
+        color_type, palette_chunk = 3, chunk(b"PLTE", palette.tobytes())
+    else:
+        # Bake and bleed at full resolution before averaging the surface-detail maps.
+        step = ATLAS_SIZE // size
+        pixels = ((pixels.reshape(size, step, size, step, 3).sum(axis=(1, 3)) + step * step // 2)
+                  // (step * step)).astype("uint8")
+        filtered = pixels.copy()
+        filtered[:, 1:] -= pixels[:, :-1]
+        scanlines = b"".join(b"\x01" + row.tobytes() for row in filtered[::-1])
+        color_type, palette_chunk = 2, b""
+    header = struct.pack(">IIBBBBB", size, size, 8, color_type, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + palette_chunk
+                     + chunk(b"IDAT", zlib.compress(scanlines, 9)) + chunk(b"IEND", b""))
+    image = bpy.data.images.load(str(path))
+    image.colorspace_settings.name = color_space
+    image.pack()
+    return image
+
+
+def coat_atlas(body, directory):
+    import numpy as np
+    size = ATLAS_SIZE
+    uv = body.data.uv_layers.active.data
+    coords = np.array([tuple(v.co) for v in body.data.vertices])
+    normals = np.array([tuple(v.normal) for v in body.data.vertices])
+    color = np.empty((size, size, 3), dtype=np.uint8)
+    color[:] = (155, 155, 153)
+    normal = np.full_like(color, (128, 128, 255))
+    orm = np.full_like(color, (255, 204, 0))
+    covered = np.zeros((size, size), dtype=bool)
+    body.data.calc_loop_triangles()
+    for tri in body.data.loop_triangles:
+        tex = np.array([tuple(uv[i].uv) for i in tri.loops]) * size - 0.5
+        edge = tex[1:] - tex[0]
+        if abs(np.linalg.det(edge)) < 1e-7:
+            continue
+        inverse = np.linalg.inv(edge)
+        lo, hi = np.floor(tex.min(axis=0)).astype(int), np.ceil(tex.max(axis=0)).astype(int)
+        xx, yy = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
+        bary = (np.column_stack((xx.ravel(), yy.ravel())) - tex[0]) @ inverse
+        bary = np.column_stack((1 - bary.sum(axis=1), bary))
+        inside = (bary >= -1e-6).all(axis=1)
+        indices = (yy.ravel()[inside], xx.ravel()[inside])
+        verts = list(tri.vertices)
+        sample = bary[inside] @ coords[verts]
+        grain = fur_grain(sample)
+        shade = coat_colour(sample, bary[inside] @ normals[verts], grain)
+        color[indices] = np.rint(shade).clip(0, 255).astype(np.uint8)
+        basis = inverse @ (coords[verts[1:]] - coords[verts[0]])
+        basis /= np.maximum(np.linalg.norm(basis, axis=1)[:, None], 1e-8)
+        nx, ny = [(grain - fur_grain(sample + direction * .00045)) * 19 for direction in basis]
+        normal[indices] = np.rint(np.column_stack((128 + nx, 128 + ny, 255 - .004 * (nx ** 2 + ny ** 2)))).astype(np.uint8)
+        orm[indices[0], indices[1], 1] = np.rint(204 + 8 * grain).astype(np.uint8)
+        covered[indices] = True
+    # Bleed real texels beyond island edges for bilinear sampling and mipmaps.
+    for _ in range(6):
+        previous = covered.copy()
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            edge = np.roll(previous, (dy, dx), axis=(0, 1)) & ~covered
+            sy, sx = np.nonzero(edge)
+            source = ((sy - dy) % size, (sx - dx) % size)
+            for image in (color, normal, orm):
+                image[edge] = image[source]
+            covered[edge] = True
+
+    # The lower strip is reserved for the woven collar and brushed bell.
+    v, u = np.mgrid[:58, :size] / size
+    trim = ((v > .031) & (v < .043)) | ((v > .077) & (v < .089))
+    plum = np.where(trim[..., None], (160, 48, 93), (69, 35, 53))
+    weave = 4 * np.sin(u * 920) * np.sin(v * 870)
+    color[:58, :230] = plum[:, :230] + weave[:, :230, None]
+    brushed = 8 * np.sin(v * 670 + .25 * np.sin(u * 90)) + 5 * np.cos(v * 318)
+    brass = np.array((204, 156, 73)) + brushed[..., None]
+    groove = (abs(v - .049) < .0027) & (abs(u - .75) < .077)
+    color[:58, 230:] = np.where(groove[..., None], (59, 36, 19), brass)[:, 230:]
+    orm[:58, 230:] = (255, 103, 177)
+    x, y = (int(uv * size) for uv in EYE_UV)
+    color[y-7:y+8, x-7:x+8] = 255
+    orm[y-7:y+8, x-7:x+8] = (255, 96, 0)
+    return [atlas_image(name, img, directory, space, resolution) for name, img, space, resolution in (
+        ("cat-silver-tabby", color, "sRGB", ATLAS_SIZE), ("cat-fur-normal", normal, "Non-Color", COAT_DETAIL_SIZE),
+        ("cat-roughness-metallic", orm, "Non-Color", COAT_DETAIL_SIZE))]
+
+
+def add_collar(body, arm):
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    neck = arm.data.bones["neck"]
+    axis = (neck.tail_local - neck.head_local).normalized()
+    up = Vector((0, -axis.z, axis.y))
+    center = neck.head_local.lerp(neck.tail_local, .43)
+    body.data.calc_loop_triangles()
+    vertices = [v.co for v in body.data.vertices]
+    triangles = [list(t.vertices) for t in body.data.loop_triangles]
+    surface = BVHTree.FromPolygons(vertices, triangles, all_triangles=True)
+    segments = 20
+    rings, weights = [], []
+    neck_group = body.vertex_groups["neck"].index
+    barycentric_axes = [Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))]
+    for offset in (-.006, -.004, .004, .006):
+        origin = center + axis * offset
+        for i in range(segments):
+            angle = math.tau * i / segments
+            ray = up * math.cos(angle) + Vector((math.sin(angle), 0, 0))
+            hit, _, face, _ = surface.ray_cast(origin, ray)
+            rings.append(hit + ray * (.0069 if abs(offset) < .005 else .0055))
+            # Follow the neck, blending in the skin under the strap as that skin stretches.
+            ids = triangles[face]
+            factors = barycentric_transform(hit, *(vertices[i] for i in ids), *barycentric_axes)
+            blend = {neck_group: .38}
+            for index, factor in zip(ids, factors):
+                for group in body.data.vertices[index].groups:
+                    blend[group.group] = blend.get(group.group, 0) + .62 * max(factor, 0) * group.weight
+            weights.append(sorted(blend.items(), key=lambda pair: -pair[1])[:4])
+    faces = [(row * segments + i, row * segments + (i + 1) % segments,
+              (row + 1) * segments + (i + 1) % segments, (row + 1) * segments + i)
+             for row in range(3) for i in range(segments)]
+    mesh = bpy.data.meshes.new("collar")
+    mesh.from_pydata(rings, [], faces)
+    strap = bpy.data.objects.new("collar", mesh)
+    bpy.context.collection.objects.link(strap)
+    uv = mesh.uv_layers.new(name="UVMap")
+    for face in mesh.polygons:
+        row, i = divmod(face.index, segments)
+        for loop, (du, dv) in zip(face.loop_indices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            uv.data[loop].uv = (.035 + .35 * (i + du) / segments, .022 + .077 * (row + dv) / 3)
+    mesh.shade_smooth()
+
+    throat = (rings[segments + segments // 2] + rings[2 * segments + segments // 2]) * .5
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=.007,
+                                        location=throat - up * .0055 + axis * .003)
+    bell = bpy.context.object
+    bell.data.shade_smooth()
+    for loop in bell.data.uv_layers.active.data:
+        loop.uv = (.53 + .44 * loop.uv.x, .022 + .077 * loop.uv.y)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    bell_weights = weights[segments + segments // 2]
+    for obj, skin in ((strap, weights), (bell, [bell_weights] * len(bell.data.vertices))):
+        obj.data.materials.append(body.data.materials[0])
+        groups = {group.index: obj.vertex_groups.new(name=group.name)
+                  for group in body.vertex_groups}
+        for i, row in enumerate(skin):
+            total = sum(weight for _, weight in row)
+            for joint, weight in row:
+                groups[joint].add([i], weight / total, "REPLACE")
+        make_colour_attribute(obj, {}, (1.0, 1.0, 1.0))
+        obj.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
 
 
 def use_colour_attribute(obj):
@@ -922,17 +1167,25 @@ def make_colour_attribute(obj, colours, fallback):
     return attribute
 
 
-def one_material(obj):
+def one_material(obj, images):
     import bpy
     material = bpy.data.materials.new("cat_coat")
     material.use_nodes = True
     nodes = material.node_tree.nodes
     bsdf = nodes["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = 1.0
-    bsdf.inputs["Metallic"].default_value = 0.0
-    attribute = nodes.new("ShaderNodeVertexColor")
-    attribute.layer_name = "Col"
-    material.node_tree.links.new(attribute.outputs["Color"], bsdf.inputs["Base Color"])
+    links = material.node_tree.links
+    base, normal, orm = [nodes.new("ShaderNodeTexImage") for image in images]
+    for node, image in zip((base, normal, orm), images):
+        node.image = image
+    bump = nodes.new("ShaderNodeNormalMap")
+    bump.inputs["Strength"].default_value = 0.52
+    split = nodes.new("ShaderNodeSeparateColor")
+    links.new(base.outputs["Color"], bsdf.inputs["Base Color"])
+    links.new(normal.outputs["Color"], bump.inputs["Color"])
+    links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    links.new(orm.outputs["Color"], split.inputs["Color"])
+    links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
+    links.new(split.outputs["Blue"], bsdf.inputs["Metallic"])
     obj.data.materials.clear()
     obj.data.materials.append(material)
     return material
@@ -1391,7 +1644,7 @@ def mesh_checks(checker, body):
     worst = max((len(v.groups) for v in body.data.vertices), default=0)
     checker.check(worst <= 4, f"max {worst} bone influences per vertex (<= 4)")
     checker.check("Col" in body.data.color_attributes, "mesh carries the Col vertex colours")
-    checker.check(len(body.data.uv_layers) == 0, f"UV layers dropped ({len(body.data.uv_layers)})")
+    checker.check(len(body.data.uv_layers) == 1, "mesh has one UV atlas")
 
 
 def bind_checks(checker, body, arm):
@@ -1729,8 +1982,46 @@ def exported_planted_speeds(path, durations=None):
     return planted_speeds(arm, actions, durations)
 
 
+def pack_surface_attributes(doc, binary):
+    """Compact vertex data for the cold-open transfer budget without changing the rig or clips."""
+    attributes = doc["meshes"][0]["primitives"][0]["attributes"]
+    normals = doc["accessors"][attributes["NORMAL"]]
+    uv = doc["accessors"][attributes["TEXCOORD_0"]]
+    weights = doc["accessors"][attributes["WEIGHTS_0"]]
+    normals.update(componentType=5120, normalized=True)
+    uv.update(componentType=5123, normalized=True)
+    weights.update(componentType=5123, normalized=True)
+    for field in ("extensionsUsed", "extensionsRequired"):
+        doc.setdefault(field, []).append("KHR_mesh_quantization")
+
+    packed = bytearray()
+    for index, view in enumerate(doc["bufferViews"]):
+        start = view.get("byteOffset", 0)
+        data = binary[start:start + view["byteLength"]]
+        if index == normals["bufferView"]:
+            # Align each signed-byte VEC3 to four bytes as glTF requires for vertex attributes.
+            data = b"".join(struct.pack("<bbbx", *(round(n * 127) for n in row))
+                            for row in struct.iter_unpack("<fff", data))
+            view["byteStride"] = 4
+        elif index == uv["bufferView"]:
+            data = b"".join(struct.pack("<HH", round(u * 65535), round(v * 65535))
+                            for u, v in struct.iter_unpack("<ff", data))
+        elif index == weights["bufferView"]:
+            encoded_weights = bytearray()
+            for row in struct.iter_unpack("<ffff", data):
+                packed_weights = [round(weight * 65535) for weight in row]
+                packed_weights[packed_weights.index(max(packed_weights))] += 65535 - sum(packed_weights)
+                encoded_weights.extend(struct.pack("<HHHH", *packed_weights))
+            data = encoded_weights
+        view.update(byteOffset=len(packed), byteLength=len(data))
+        packed.extend(data)
+        packed.extend(b"\0" * (-len(packed) % 4))
+    doc["buffers"][0]["byteLength"] = len(packed)
+    return packed
+
+
 def write_variant_calibration(path, measured):
-    """Attach the measured exported speeds without re-exporting imported actions."""
+    """Attach measured speeds and pack surface attributes after the animation round trip."""
     import json
     import struct
     doc, binary = kit.glb_json(path), glb_binary(path)
@@ -1739,6 +2030,7 @@ def write_variant_calibration(path, measured):
     holder["variants"] = {name: {"calib_mps": measured[name], "cycle_s": gait["cycle_s"],
                                 "nominal_speed_mps": gait["nominal_speed_mps"]}
                           for name, gait in AUTHORED_GAITS.items()}
+    binary = pack_surface_attributes(doc, binary)
     encoded = json.dumps(doc, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 4)
     path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(encoded) + len(binary))
@@ -1805,6 +2097,8 @@ def exported_skin_checks(checker, path, snapped, baseline):
         attrs, skin = primitive["attributes"], doc["skins"][0]
         positions = read(attrs["POSITION"])
         joints, weights = read(attrs["JOINTS_0"]).astype(int), read(attrs["WEIGHTS_0"])
+        if doc["accessors"][attrs["WEIGHTS_0"]].get("normalized"):
+            weights = weights / 65535
         ibm = read(skin["inverseBindMatrices"]).reshape(-1,4,4).transpose(0,2,1)
         parents = {child:i for i,node in enumerate(doc["nodes"]) for child in node.get("children",[])}
         animations = {}
@@ -1845,24 +2139,30 @@ def exported_skin_checks(checker, path, snapped, baseline):
 
     old, rest, _, _, _, old_skin = load(baseline)
     new, positions, joints, weights, animations, skin = load(path)
+    attrs = new["meshes"][0]["primitives"][0]["attributes"]
+    texcoords, _ = glb_accessor(new, glb_binary(path), attrs["TEXCOORD_0"], {"VEC2": 2})
+    # The packed UV boundary is rounded to the nearest 16-bit value. Exclude the collar strip.
+    body_limit = round((1 - BODY_UV_START) * 65535)
+    original = [i for i, (_u, v) in enumerate(texcoords) if v <= body_limit]
     tree = KDTree(len(rest))
     for i,p in enumerate(rest):
         tree.insert(p,i)
     tree.balance()
-    matches = [tree.find(p) for p in positions]
+    matches = [tree.find(positions[i]) for i in original]
     snap_positions = [np.array((p.x,p.z,-p.y)) for _,_,p in snapped]
     snapped_indices = {i for i,p in enumerate(positions)
                        if any(np.linalg.norm(p-q) <= 1e-6 for q in snap_positions)}
     max_move = max(((p-mean).length for _,points,mean in snapped for p in points),default=0)
     checker.check(max_move <= .0003+1e-8 and all(
-        m[2] <= (.0003+1e-8 if i in snapped_indices else 1e-6) for i,m in enumerate(matches)),
+        m[2] <= (.0003+1e-8 if i in snapped_indices else 1e-6) for i,m in zip(original, matches)),
         f"tail-root snapped rest move {max_move*1000:.6f} mm <= 0.3 mm; every other vertex unchanged within 0.001 mm")
-    checker.check(len(rest) == len(positions), "rest vertex count unchanged")
-    correspondence = [m[1] for m in matches]
     tree = KDTree(len(positions))
     for i,p in enumerate(positions):
         tree.insert(p,i)
     tree.balance()
+    checker.check(all(tree.find(p)[2] <= .0003+1e-8 for p in rest),
+                  "every original rest vertex position is retained")
+    correspondence = [m[1] for m in matches]
     proximal = {i for i,node in enumerate(new["skins"][0]["joints"])
                 if any(part in new["nodes"][node]["name"] for part in ("shoulder_","hip_"))}
     affected = [any(j in proximal and w > 0 for j,w in zip(js,ws)) for js,ws in zip(joints,weights)]
@@ -1888,7 +2188,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
                 if distances[index] > results[region][0]:
                     results[region] = float(distances[index]),t,region_pairs[index]
             if name in CLIP_ORDER:
-                displacement = max(displacement,float(np.max(np.linalg.norm(points-old_skin(name,t)[correspondence],axis=1))))
+                displacement = max(displacement,float(np.max(np.linalg.norm(points[original]-old_skin(name,t)[correspondence],axis=1))))
         for region,region_pairs in (("shoulder/hip",pairs),("tail-root",tail_pairs)):
             worst,when,pair = results[region]
             print(f"| {region} {name} | {len(region_pairs)} | {pair[0]}/{pair[1]} | {when:.6f} | {worst*1000:.6f} |")
@@ -1940,7 +2240,13 @@ def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
     checker.check(len(mesh.get("primitives", [])) == 1, "GLB mesh has one primitive")
     checker.check(len(doc.get("materials", [])) == 1,
                   f"GLB has one material ({len(doc.get('materials', []))})")
-    checker.check(not doc.get("images") and not doc.get("textures"), "GLB has no textures")
+    images = doc.get("images", [])
+    image_bytes = sum(doc["bufferViews"][image["bufferView"]]["byteLength"] for image in images)
+    checker.check(len(images) == 3 and image_bytes <= 300_000,
+                  f"GLB has {len(images)} embedded maps ({image_bytes} bytes, budget 300000)")
+    material = doc["materials"][0]
+    checker.check("normalTexture" in material and all(key in material["pbrMetallicRoughness"]
+                  for key in ("baseColorTexture", "metallicRoughnessTexture")), "GLB has base, normal and roughness maps")
     triangles = 0
     for primitive in mesh.get("primitives", []):
         checker.check("COLOR_0" in primitive["attributes"], "GLB primitive carries COLOR_0")
@@ -1971,7 +2277,7 @@ def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
     joint_nodes = skin.get("joints", [])
     joint_names = [doc["nodes"][i].get("name") for i in joint_nodes]
     joints = len(joint_nodes)
-    checker.check(joints <= 40, f"GLB joints {joints} <= 40")
+    checker.check(joints == 30, f"GLB joints {joints} == 30")
     checker.check("neutral_bone" not in node_names and "neutral_bone" not in joint_names,
                   "GLB has no neutral_bone node or joint")
     binary = glb_binary(path)
@@ -2007,17 +2313,11 @@ def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
     def srgb(colour):
         return tuple(int(round(linear_to_srgb(channel * scale) * 255)) for channel in colour[:3])
 
-    counts = {}
-    for colour in colours:
-        key = srgb(colour)
-        counts[key] = counts.get(key, 0) + 1
-    coat = max(counts, key=counts.get)
-    target = (0x5B, 0x62, 0x6B)
-    checker.check(all(abs(a - b) <= 2 for a, b in zip(coat, target)),
-                  f"COLOR_0 coat {coat} within 2/255 of sRGB #5B626B after linear->sRGB")
+    iris = tuple(bytes.fromhex(IRIS[1:]))
+    pupil = tuple(bytes.fromhex(PUPIL[1:]))
     eyes = {index for index, colour in enumerate(colours)
-            if all(abs(a - b) <= 2 for a, b in zip(srgb(colour), (0xA3, 0x9A, 0x52)))
-            or all(abs(a - b) <= 2 for a, b in zip(srgb(colour), (20, 18, 16)))}
+            if any(all(abs(a - b) <= 2 for a, b in zip(srgb(colour), target))
+                   for target in (iris, pupil))}
     head_slot = joint_names.index("head") if "head" in joint_names else -1
     on_head = sum(1 for index in eyes
                   if joint_values[index][max(range(4), key=lambda k: weight_values[index][k])]
@@ -3143,14 +3443,11 @@ def main():
           f"eyes {kit.mesh_triangles(eyes.data)} tris")
 
     sampled = eye_colours(eyes, args.src / "textures" / "SHD_eye_baseColor.png", checker)
-    nose = nose_selection(body)
-    print(f"INFO nose leather: {len(nose)} vertices" if nose else
-          "INFO nose leather not cleanly selectable; left in the coat colour")
-    make_colour_attribute(body, {index: (*NOSE_L, 1.0) for index in nose}, COAT_L)
-    make_colour_attribute(eyes, sampled, IRIS_L)
     for obj in (body, eyes):
         while obj.data.uv_layers:
             obj.data.uv_layers.remove(obj.data.uv_layers[0])
+    make_colour_attribute(body, {}, (1.0, 1.0, 1.0))
+    make_colour_attribute(eyes, sampled, IRIS_L)
 
     head_group = body.vertex_groups.get("head")
     if head_group is None:
@@ -3172,7 +3469,6 @@ def main():
     body = bpy.context.object
     body.name = "VIS_cat"
     use_colour_attribute(body)
-    one_material(body)
 
     modifier = body.modifiers.new("Armature", "ARMATURE")
     modifier.object = arm
@@ -3193,6 +3489,9 @@ def main():
     body["coincident_weight_pairs_after"] = seam_after
     checker.check(seam_after == 0, f"S1 coincident weight mismatches: {seam_after}")
 
+    coat_uv(body)
+    with tempfile.TemporaryDirectory(prefix="gteki-cat-atlas-") as directory:
+        one_material(body, coat_atlas(body, Path(directory)))
     mesh_checks(checker, body)
     bind_checks(checker, body, arm)
 
@@ -3250,6 +3549,7 @@ def main():
     print("INFO calib designed vs measured: " + ", ".join(
         f"{name} {designed[name]:.3f} vs {CALIB[name]:.3f}" for name in ("walk", "trot", "run")))
 
+    add_collar(body, arm)
     arm["gteki_cat"] = {"calib": dict(CALIB)}
     arm.animation_data.action = bpy.data.actions["idle"]
     scene.frame_set(0)
