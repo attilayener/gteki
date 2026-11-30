@@ -301,6 +301,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) :is(.minimap-label, .minimap-route-label) { display: none; }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hint { max-width: 144px; }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud > :is(.rail-launch, .hud-row) { justify-self: end; }
+  .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .rail-launch { max-width: 200px; padding: 4px 8px; font-size: 12px; }
 }
 
 /* ---- toast & dialog ---- */
