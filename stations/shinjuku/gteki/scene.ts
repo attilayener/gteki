@@ -17,6 +17,7 @@ import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surfac
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
+import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
 import type { loadExitLook } from "../scene/exit-look.ts";
 import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../ikebukuro/scene/kit_shops.ts";
@@ -144,6 +145,49 @@ function sequence(stepBuilt: (dt: number, t: number) => void, stepProps: () => v
 /** The crowd's converter. Every closure in buildCrowd shares the context holding it, so it must not close over buildScene (#968). */
 function crowdVector(T: typeof THREE, enuToRenderer: (point: { x: number; y: number; z: number }) => [number, number, number]) {
   return (x: number, y: number, z: number) => new T.Vector3(...enuToRenderer({ x, y, z }));
+}
+
+function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Parameters<typeof buildCrowd>[9]> {
+  // The four waiting marks are on the platform side of the tactile strip, beyond the guide endpoint.
+  const waiting = [[-14.1, -108.5], [-16.8, -111.0], [-18.93, -109.71], [-19.5, -110.1]];
+  const { run, speed } = escalators.find(({ run }) => run.edgeId === "e:2768d162a2d648cf9df2fc76ca89257f")!;
+  const lo = run.a.z < run.b.z ? run.a : run.b;
+  const hi = lo === run.a ? run.b : run.a;
+  const dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
+  const length = stableHypot(stableHypot(dx, dy) || 1, dz);
+  // Ride a physical tread on the adjacent flight at the same speed and phase as the machinery.
+  const belt = 0.4 * Math.ceil(length / 0.4);
+  const initial = 0.4 * Math.round((18 - 115 * speed) / 0.4);
+  return [
+    ...waiting.map(([x, z]) => ({
+      speed: 0,
+      sample(_time: number, position: THREE.Vector3, direction: THREE.Vector3) {
+        position.set(x!, -42.87, z!);
+        direction.set(1, 0, -0.15);
+        return true;
+      },
+    })),
+    {
+      speed: 0,
+      sample(time, position, direction) {
+        const s = ((time * speed + initial) % belt + belt) % belt;
+        if (s < 1 || s > length - 1) return false;
+        const f = s / length;
+        position.set(lo.x + dx * f, lo.z + dz * f - 0.03, -lo.y - dy * f);
+        direction.set(dx * speed, 0, -dy * speed);
+        return true;
+      },
+    },
+    {
+      speed: 1.25,
+      sample(time, position, direction) {
+        const s = (time * 1.25) % 18;
+        position.set(-63.8, 0, -202 + Math.min(s, 18 - s));
+        direction.set(0, 0, s < 9 ? 1 : -1);
+        return true;
+      },
+    },
+  ];
 }
 
 /**
@@ -567,7 +611,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], built.interior && contactShadow(.43, .48))
+      timeBand, [], built.interior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators))
     : null;
   const interior = built.interior;
   if (crowd) {
@@ -623,6 +667,14 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // #1435: this stair's raised nosing support puts the boom pivot above the adjacent
   // street wall's foot. Keep only its camera pivot on the original ramp datum.
   const cameraRun = layout.runs.find((r) => r.edgeId === "e:0564105d1e914395848a2b09c12368c5");
+  if (options.exitLook) {
+    // The authored dressing shares floor visibility and lives outside the
+    // colliders, camera blockers, platform doors and walk proxies above.
+    for (const [name, floor] of [["B1-interior", "toei-nwd-m1"], ["B7-interior", "toei-nwd-m6"]] as const) {
+      const mesh = options.exitLook.architecture.getObjectByName(name)!;
+      built.levelGroups.get(floor)!.add(mesh);
+    }
+  }
   const scene: StationScene = {
     root: built.root,
     interactables,

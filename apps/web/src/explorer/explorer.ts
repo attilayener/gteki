@@ -120,7 +120,7 @@ const RUN = WALKER_SPEED.runMps;
 const ZONE_RECHECK_M2 = 0.25;
 const ZONE_DAMP = 1 / 1.2;
 const ZONE_EPS = 1e-3;
-const CAT_INDOOR_RIM = new THREE.Color("#fff0da").multiplyScalar(.25);
+const CAT_TREAD_RIM = new THREE.Color("#abc9ed").multiplyScalar(0.18);
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
 
@@ -347,7 +347,9 @@ export class Explorer {
   /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
   readonly previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
-  private readonly catRim = { value: new THREE.Color(0) };
+  private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
+  private levelGrade: SVGFEColorMatrixElement | null = null;
+  private gradeY = NaN;
   private get look(): StationLook | undefined {
     return this.station?.key === "shinjuku" ? this.requestedLook : undefined;
   }
@@ -1300,7 +1302,16 @@ export class Explorer {
     if (!fog) return;
     if (this.look) {
       const indoors = 1 - THREE.MathUtils.smoothstep(this.pos.y, -2.2, -.25);
-      this.catRim.value.set(this.look === "day" ? "#ffd695" : "#afc9ef").multiplyScalar(.32).lerp(CAT_INDOOR_RIM, indoors);
+      // The short B1–B3 escalator has dark treads behind the descending cat.
+      // Its surrounding walls and the deeper well use the unlit edge.
+      const treads = THREE.MathUtils.smoothstep(this.pos.y, -18, -15)
+        * (1 - THREE.MathUtils.smoothstep(this.pos.y, -10, -7));
+      const { x, z } = this.camera.position;
+      const towardTreads = THREE.MathUtils.smoothstep(x - this.pos.x, 0.8, 1.3)
+        * THREE.MathUtils.smoothstep(this.pos.z - z, 0.2, 0.5);
+      this.catLight.rim.value.copy(CAT_TREAD_RIM).multiplyScalar(treads * towardTreads);
+      const indoorFur = THREE.MathUtils.lerp(0.53, 0.59, 1 - THREE.MathUtils.smoothstep(this.pos.y, -40, -33));
+      this.catLight.fur.value = THREE.MathUtils.lerp(this.look === "day" ? 0.94 : 0.73, THREE.MathUtils.lerp(indoorFur, 0.052, treads * towardTreads), indoors);
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
@@ -1332,6 +1343,41 @@ export class Explorer {
     }
     // The high tier's overlays follow exposure; one pass when the transition settles, never per frame.
     if (settled) this.applyOverlayTone();
+  }
+
+  /** Grade the displayed canvas on both tiers without changing the scene's lights or bakes. */
+  private updateLevelGrade(): void {
+    const canvas = this.renderer.domElement;
+    const y = this.pos.y;
+    const walkingV2 = this.look && this.stationScene && this.mode !== "overview";
+    const underground = y < -.25;
+    if (walkingV2) this.scene.fog = underground ? null : this.zoneFog;
+    if (!walkingV2 || !underground) {
+      canvas.style.removeProperty("filter");
+      this.gradeY = NaN;
+      return;
+    }
+    if (y === this.gradeY) return;
+    this.gradeY = y;
+    if (!this.levelGrade) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.style.cssText = "position:absolute;width:0;height:0";
+      const filter = document.createElementNS(ns, "filter");
+      filter.id = "gteki-level-grade";
+      filter.setAttribute("color-interpolation-filters", "sRGB");
+      this.levelGrade = document.createElementNS(ns, "feColorMatrix");
+      filter.append(this.levelGrade);
+      svg.append(filter);
+      canvas.after(svg);
+    }
+    const indoors = 1 - THREE.MathUtils.smoothstep(y, -2.2, -.25);
+    const platform = 1 - THREE.MathUtils.smoothstep(y, -42.8, -34);
+    const warm = THREE.MathUtils.lerp(.039, .015, platform) * indoors;
+    const blue = THREE.MathUtils.lerp(-.065, -.024, platform) * indoors;
+    // Weight the tint by green to keep the saturated magenta wayfinding stripe close to its authored colour.
+    this.levelGrade.setAttribute("values", `1 ${warm} 0 0 0  0 ${1 - .2973 * warm - .101 * blue} 0 0 0  0 ${blue} 1 0 0  0 0 0 1 0`);
+    canvas.style.filter = "url(#gteki-level-grade)";
   }
 
   private coreEnv(): THREE.Texture {
@@ -1430,7 +1476,7 @@ export class Explorer {
   }
 
   private buildAvatar(options: ExplorerOptions): void {
-    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catRim: this.requestedLook && this.catAvatar ? this.catRim : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
+    this.avatarRig = createAvatarRig({ quality: this.quality, glbUrl: options.avatarGlbUrl, kind: options.avatarKind, catGait: options.catGait, catLight: this.requestedLook && this.catAvatar ? this.catLight : undefined, onCatFallback: () => this.fallBackToHumanAvatar() });
     this.avatar.add(this.avatarRig.root);
     this.buildAvatarMarker();
     this.avatar.visible = false;
@@ -1454,7 +1500,13 @@ export class Explorer {
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ef0ff, transparent: true, opacity: 0.38, depthWrite: false }));
       ring.position.y = 0.02;
       this.pawShadows = this.catAvatar ? Array.from({ length: 4 }, () => contactShadow(0.055, 0)) : [];
-      this.avatarMarker = [this.catAvatar ? contactShadow(0.3, this.look ? 0.34 : 0.28) : contactShadow(0.42), ring, ...this.pawShadows];
+      const shadow = this.catAvatar ? contactShadow(0.3, this.look ? 0.82 : 0.28) : contactShadow(0.42);
+      if (this.catAvatar && this.look) {
+        // Narrow the soft footprint across the body while keeping the same depth geometry.
+        shadow.material.map!.repeat.x = 1.35;
+        shadow.material.map!.offset.x = -0.175;
+      }
+      this.avatarMarker = [shadow, ring, ...this.pawShadows];
       this.avatar.add(...this.avatarMarker);
     }
   }
@@ -1473,6 +1525,7 @@ export class Explorer {
   phase = "idle";
 
   private loadGeneration = 0;
+  private exitWarmupGeneration: number | null = null;
 
   /** The station module whose retained caches must be dropped when the explorer leaves it (see StationCaches). */
   private readonly stationCaches = new StationCaches();
@@ -1510,7 +1563,8 @@ export class Explorer {
     void this.avatarRig?.loadGlb();
     this.station = station;
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
-    this.catRim.value.set(0);
+    this.catLight.rim.value.set(0);
+    this.catLight.fur.value = 1;
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
@@ -2281,6 +2335,44 @@ export class Explorer {
     return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
   }
 
+  /** Warm the programs first exposed by the Exit 1 descent after the opening view has rendered. */
+  async warmExitDescent(bootLifted: Promise<void>): Promise<void> {
+    const stationScene = this.stationScene;
+    if (!stationScene) return;
+    const generation = this.loadGeneration;
+    const { camera, renderer, scene } = this;
+    this.exitWarmupGeneration = generation;
+    try {
+      await bootLifted;
+      // Paint the uncovered opening view before issuing GL work, including on drivers
+      // without KHR_parallel_shader_compile.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (generation !== this.loadGeneration || this.disposed) return;
+      const programs = new Set(renderer.info.programs);
+      const target = renderer.getRenderTarget();
+      const compiles: Promise<unknown>[] = [];
+      try {
+        if (this.composer) renderer.setRenderTarget(this.composer.composer.readBuffer);
+        // Low-tier floor culling changes the light count in the shader key. Compile the
+        // scene with the opening view's lights, then with the full set used on the stair.
+        if (stationScene.beforeRender) {
+          stationScene.beforeRender(null, camera);
+          try { compiles.push(renderer.compileAsync(scene, camera)); }
+          finally { stationScene.afterRender?.(); }
+        }
+        compiles.push(renderer.compileAsync(scene, camera));
+      } finally {
+        renderer.setRenderTarget(target);
+      }
+      await Promise.all(compiles);
+      if (generation !== this.loadGeneration || this.disposed) return;
+      // compileAsync links the shaders. First use still reads diagnostics and uniform locations.
+      for (const program of renderer.info.programs!) if (!programs.has(program)) program.getUniforms();
+    } finally {
+      if (this.exitWarmupGeneration === generation) this.exitWarmupGeneration = null;
+    }
+  }
+
   /** QA-only: place the walker and snap the follow camera to an absolute heading. */
   setView(bundle: StationBundle, nodeId: string, headingDeg: number): { placed: boolean; placeMs: number; turnMs: number } {
     const start = performance.now();
@@ -2586,11 +2678,13 @@ export class Explorer {
   setArrivalBeacon(arrived: boolean): void {
     if (arrived === (this.arrivalBeaconTime !== null)) return;
     this.arrivalBeaconTime = arrived ? 0 : null;
+    const catFootprint = arrived && this.look && this.catAvatar && this.arrivalDestination === "poi:platform:oedo";
     for (const g of this.routeGroup.children) {
       if (!g.userData.routeMarker || g.userData.routeStart) continue;
       const ring = g.userData.pulse as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
       ring.geometry.dispose();
-      ring.geometry = new THREE.RingGeometry(this.look ? .34 : 0.6, arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
+      ring.geometry = new THREE.RingGeometry(catFootprint ? .25 : this.look ? .34 : 0.6,
+        catFootprint ? .30 : arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
       ring.material.opacity = arrived ? (this.look ? .26 : 0.4) : (this.look ? .5 : 0.85);
       (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = this.look ? .14 : 0.28;
       g.visible = this.routeMarkersVisible && !this.routeQuiet;
@@ -2835,7 +2929,7 @@ export class Explorer {
     const focusY = this.mode === "overview" ? null : this.pos.y;
     for (const l of labels) {
       const distance = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceTo(cam.position);
-      const arrivalDestination = this.previewNext && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
+      const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const state = l.identityHidden || arrivalDestination ? "hidden" : labelState({ occluded: l.occluded, distance, onFocusFloor: onFocusFloor(l.groundY, focusY), selected: l.selected, overview: this.mode === "overview" });
       if (state === l.state) continue;
       l.state = state;
@@ -3148,7 +3242,7 @@ export class Explorer {
     if (!g) return;
     const total = g.cum[g.cum.length - 1]!;
     seekGuideState(g, this.guideAllStops, total, s, firstStop);
-    if (this.previewNext && g.s < total && this.arrivalState !== "waiting") {
+    if ((this.previewNext || this.look) && g.s < total && this.arrivalState !== "waiting") {
       this.arrivalRearm = true;
       if (this.arrivalState === "active") this.arrivalState = "ended";
     }
@@ -3354,6 +3448,11 @@ export class Explorer {
     if (this.openingState === "active") {
       for (const g of this.routeGroup.children) if (g.userData.routeMarker) g.visible = false;
     }
+    if (this.requestedLook) this.updateLevelGrade();
+    if (this.look && this.openingOrigin === "poi:exit:1") {
+      const ribbon = this.routeGroup.getObjectByName("route-ribbon");
+      if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
+    }
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.updateLabels();
@@ -3437,9 +3536,9 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
+    if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
-    if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // Overview looks down on the underground model: Shinjuku's street surface layer (shown from any camera at
     // or above street level) would cover it with buildings and haze. The layer re-checks its own visibility on
     // every render pass, so veto it through its suppressed flag rather than setting visible once.
@@ -3454,9 +3553,11 @@ export class Explorer {
       }
     }
 
-    if (this.mode === "walk") this.stepWalk(dt);
-    else if (this.mode === "guide") this.stepGuide(dt);
-    else this.orbit.update();
+    if (this.mode === "overview") this.orbit.update();
+    else if (this.exitWarmupGeneration !== this.loadGeneration) {
+      if (this.mode === "walk") this.stepWalk(dt);
+      else this.stepGuide(dt);
+    }
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateGreyboxLegend();
 
@@ -3514,6 +3615,19 @@ export class Explorer {
   get interaction(): InteractionState { return this.interactionController.state; }
 
   interact(): void {
+    const near = this.interactionController.state.nearId;
+    const lift = this.stationScene?.interactables?.find(spec => spec.id === near)?.lift;
+    if (lift) {
+      const { x, y, z } = lift.arrival;
+      this.pos.set(x, y, z);
+      this.lastAvatarPos.copy(this.pos);
+      this.yaw = this.bodyYaw = 0;
+      this.pitch = 0;
+      this.camDistance = Math.min(this.camDistance, FOLLOW_CAT_NEXT.distance);
+      this.teleported = true;
+      this.publishInteraction(this.interactionController.update(0, { position: this.pos, moving: false, mode: this.mode }));
+      return;
+    }
     const state = this.interactionController.start();
     this.publishInteraction(state);
     // Near a usable interactable the interaction wins; anywhere else E meows.
@@ -3652,7 +3766,7 @@ export class Explorer {
     if (look.dx) this.guideYawRate = 0;
     this.yaw -= look.dx * 0.0042;
     const previousArrival = this.arrivalState;
-    this.arrivalState = arrivalShotState(this.arrivalState, this.previewNext, this.arrivalDestination, g.s >= total && !g.holding, input);
+    this.arrivalState = arrivalShotState(this.arrivalState, this.previewNext || Boolean(this.look), this.arrivalDestination, g.s >= total && !g.holding, input);
     if (previousArrival !== "active" && this.arrivalState === "active") {
       this.arrivalStart = { yaw: this.yaw, pitch: this.pitch, distance: this.camDistance };
       this.arrivalElapsed = 0;
@@ -3747,7 +3861,7 @@ export class Explorer {
     const avatar = this.catAvatar ? this.catWorldBox().getCenter(new THREE.Vector3()) : null;
     const changed = (a: THREE.Vector3 | null | undefined, b: THREE.Vector3 | null) =>
       a == null || b == null ? (a ?? null) !== b : a.distanceToSquared(b) > 0.05 * 0.05;
-    const opening = this.openingState === "active";
+    const opening = this.openingState === "active" || (this.look != null && this.openingRelease !== null);
     if (!changed(this.cameraFocus, p) && !changed(this.cameraAvatar, avatar) && this.cameraSignFocus === sign && this.cameraOpeningHold === opening) return;
     this.cameraOpeningHold = opening;
     this.cameraFocus = p ? (this.cameraFocus ?? new THREE.Vector3()).copy(p) : null;
@@ -3836,7 +3950,7 @@ export class Explorer {
     const shots = this.arrivalState === "active" || (this.arrivalState === "ended" && this.arrivalElapsed > 0) ? ARRIVAL_SHOTS[this.arrivalDestination ?? ""] : undefined;
     const shot = shots ? (this.camera.aspect < 1 ? shots.phone : shots.desktop) : undefined;
     if (shot) this.arrivalElapsed = THREE.MathUtils.clamp(this.arrivalElapsed + (this.arrivalState === "active" ? dt : -dt), 0, 1.2);
-    if (this.previewNext && this.arrivalState === "ended" && this.arrivalElapsed === 0 && this.arrivalRearm) {
+    if (this.arrivalState === "ended" && this.arrivalElapsed === 0 && this.arrivalRearm) {
       this.arrivalState = "waiting";
       this.arrivalRearm = false;
     }
@@ -4172,6 +4286,7 @@ export class Explorer {
       m.material.dispose();
     });
     this.coreEnvMap?.dispose();
+    this.levelGrade?.ownerSVGElement?.remove();
     this.renderer.dispose();
   }
 }

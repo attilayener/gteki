@@ -74,12 +74,12 @@ export const FOLLOW_CAT_NEXT = { pivotY: 0.42, shoulder: 0.2, distance: 2.25, li
 
 /** Authored Oedo arrival framing, in metres and clockwise degrees from north. */
 export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number } }> = {
-  "poi:platform:oedo": { desktop: { heading: 200, distance: 3, height: 1.1, pitch: -4, fov: 55 }, phone: { heading: 165, distance: 4.2, height: 2.05, pitch: -8, fov: 72 } },
+  "poi:platform:oedo": { desktop: { heading: 196, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 174, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
 };
 
 /** Authored exit-mouth opening framing; shoulder places the cat just left of centre. */
 export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
-  "poi:exit:1": { desktop: { heading: 174, distance: 2.75, height: 1.1, pitch: -3, fov: 55, shoulder: 0.12 }, phone: { heading: 174, distance: 3, height: 1.22, pitch: -12, fov: 65, shoulder: 0.30 } },
+  "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
 };
 
 /** Hold immediately in next mode, then release once on guide start or visitor input. */
@@ -90,9 +90,9 @@ export function openingShotState(state: "waiting" | "active" | "ended", next: bo
 }
 
 /** One shot per guide, cancelled by the first visitor input. */
-export function arrivalShotState(state: "waiting" | "active" | "ended", next: boolean, destination: string | null, done: boolean, input: boolean): "waiting" | "active" | "ended" {
+export function arrivalShotState(state: "waiting" | "active" | "ended", enabled: boolean, destination: string | null, done: boolean, input: boolean): "waiting" | "active" | "ended" {
   if (state === "active" && input) return "ended";
-  if (state === "waiting" && next && destination && ARRIVAL_SHOTS[destination] && done && !input) return "active";
+  if (state === "waiting" && enabled && destination && ARRIVAL_SHOTS[destination] && done && !input) return "active";
   return state;
 }
 
