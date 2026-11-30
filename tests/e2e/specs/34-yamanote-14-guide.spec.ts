@@ -19,11 +19,18 @@ test("Shinjuku next guide reaches Yamanote platform 14 on 1F @phone", async ({ p
   await expect.poll(async () => (await hooks.route(page))?.steps?.at(-1), {
     timeout: 30_000,
   }).toMatchObject({ toNodeId: "rail:jr-yamanote:14", toFloorId: "rail:jr-yamanote:1f" });
+  // SwiftShader renders too slowly to finish in this wall-clock budget. In CI,
+  // run the same explorer updates at fixed steps and render between batches.
+  if (process.env.CI) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   await page.getByRole("button", { name: "Start guide", exact: true }).press("Enter");
 
   const consoleErrors = () => diagnostics.console.filter(message => message.startsWith("[error]"));
   const arrived = () => page.evaluate(() => (window as any).__gteki.guideControls().arrived);
-  await expect.poll(async () => diagnostics.pageErrors.length > 0 || consoleErrors().length > 0 || await arrived(), {
+  await expect.poll(async () => {
+    if (diagnostics.pageErrors.length > 0 || consoleErrors().length > 0 || await arrived()) return true;
+    if (process.env.CI) await hooks.simulate(page, 2);
+    return false;
+  }, {
     timeout: 210_000,
     intervals: [1000],
     message: "The guide should finish the walk to platform 14",
