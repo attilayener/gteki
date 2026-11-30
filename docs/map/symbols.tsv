@@ -83,6 +83,7 @@ pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
+CatPose	type	apps/web/src/explorer/catMeow.ts
 MEOW_SECONDS	const	apps/web/src/explorer/catMeow.ts
 MeowPose	interface	apps/web/src/explorer/catMeow.ts
 catTapHit	function	apps/web/src/explorer/catMeow.ts
@@ -93,6 +94,7 @@ PAW_STEP_M	const	apps/web/src/explorer/catSound.ts
 PawSurface	type	apps/web/src/explorer/catSound.ts
 advancePaws	function	apps/web/src/explorer/catSound.ts
 pawSurface	function	apps/web/src/explorer/catSound.ts
+playCatGesture	function	apps/web/src/explorer/catSound.ts
 playCatMeow	function	apps/web/src/explorer/catSound.ts
 playPawStep	function	apps/web/src/explorer/catSound.ts
 contactShadow	function	apps/web/src/explorer/contactShadow.ts

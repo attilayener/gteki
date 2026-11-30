@@ -18,7 +18,7 @@ export class Input {
   private readonly knobEl: HTMLDivElement;
   private readonly off: (() => void)[] = [];
 
-  constructor(private readonly surface: HTMLElement, host: HTMLElement) {
+  constructor(private readonly surface: HTMLElement, host: HTMLElement, activity?: (event: Event) => void) {
     this.stickEl = document.createElement("div");
     this.stickEl.className = "joystick";
     this.knobEl = document.createElement("div");
@@ -30,6 +30,9 @@ export class Input {
       t.addEventListener(type, fn as EventListener, opts);
       this.off.push(() => t.removeEventListener(type, fn as EventListener, opts));
     };
+    if (activity) for (const type of ["keydown", "keyup", "pointerdown", "pointerup", "wheel"]) {
+      on(window, type, activity, { capture: true });
+    }
     on(window, "keydown", (e: KeyboardEvent) => {
       if (!takesWalkKey(e.target as HTMLElement | null, e.code)) return;
       this.keys.add(e.code);
@@ -53,11 +56,13 @@ export class Input {
     });
     on(surface, "pointermove", (e: PointerEvent) => {
       if (this.stick?.id === e.pointerId) {
+        activity?.(e);
         this.stick.x = e.clientX;
         this.stick.y = e.clientY;
         const v = this.stickVector();
         this.knobEl.style.transform = `translate(${v.x * 36}px, ${-v.y * 36}px)`;
       } else if (this.drag?.id === e.pointerId) {
+        activity?.(e);
         this.look.dx += e.clientX - this.drag.x;
         this.look.dy += e.clientY - this.drag.y;
         this.drag.x = e.clientX;
