@@ -134,7 +134,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(coldState.endpoints).toMatchObject({ from: "poi:exit:1", to: "poi:platform:oedo" });
   const { opening, labelsShown } = coldState;
   const phone = info.project.name.startsWith("phone");
-  const authored = phone ? { heading: 174, pitch: -12, height: 1.22, distance: 3, fov: 65 } : { heading: 174, pitch: -3, height: 1.1, distance: 2.75, fov: 55 };
+  const authored = phone ? { heading: 174, pitch: -15, height: 1.55, distance: 2.46, fov: 76 } : { heading: 174, pitch: -14, height: 1.61, distance: 2.27, fov: 64 };
   expect(opening.shot).toBe(true);
   expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
   expect(Math.abs(opening.camera.pitch - authored.pitch)).toBeLessThanOrEqual(1);
@@ -146,16 +146,16 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   expect(opening.cat.x0).toBeGreaterThanOrEqual(0);
   expect(opening.cat.x1).toBeLessThanOrEqual(1);
   expect(opening.cat.y0).toBeGreaterThanOrEqual(0);
-  expect(opening.cat.y1).toBeLessThanOrEqual(phone ? 0.68 : 0.90);
+  expect(opening.cat.y1).toBeLessThanOrEqual(phone ? 0.76 : 0.93);
   if (phone) {
     expect(openingMetrics!.catVisible).toBeGreaterThanOrEqual(0.8);
-    expect(opening.horizonY).toBeGreaterThanOrEqual(0.30);
-    expect(opening.horizonY).toBeLessThanOrEqual(0.40);
+    expect(opening.horizonY).toBeGreaterThanOrEqual(0.31);
+    expect(opening.horizonY).toBeLessThanOrEqual(0.35);
   } else {
     expect(opening.cat.x).toBeGreaterThanOrEqual(0.45);
     expect(opening.cat.x).toBeLessThanOrEqual(0.50);
     expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.14);
-    expect(opening.cat.y1 - opening.cat.y0).toBeLessThanOrEqual(0.22);
+    expect(opening.cat.y1 - opening.cat.y0).toBeLessThanOrEqual(0.25);
   }
 });
 

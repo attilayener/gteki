@@ -8,6 +8,7 @@ import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
 import { avatarGlbUrl, avatarKind, catGait } from "../explorer/avatarSelection.ts";
+import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
 import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
@@ -166,6 +167,7 @@ export class App {
   private seibuGuide = false;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
+  private startExitWarmup: (() => void) | null = null;
   private bootFrames = new FrameReadiness();
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
@@ -188,6 +190,7 @@ export class App {
     this.coldOpen = params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku";
     if (this.coldOpen) this.panelFold.fold();
     this.layout();
+    const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
       onWalkStart: () => this.panelFold.fold(true),
@@ -199,7 +202,7 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1" });
+    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), maxPixelRatio: pixelRatioCap(params), previewNext: params.get("next") === "1", look });
     this.explorer.coldOpenStreet = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
@@ -384,8 +387,8 @@ export class App {
           this.setBootStage("settled");
           this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
           boot.classList.add("lifting");
-          if (matchMedia("(prefers-reduced-motion: reduce)").matches) boot.hidden = true;
-          else setTimeout(() => { boot.hidden = true; }, poster ? 400 : 250);
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) this.removeBootCard();
+          else setTimeout(() => this.removeBootCard(), poster ? 400 : 250);
           return;
         }
         previous = now;
@@ -407,6 +410,8 @@ export class App {
   private removeBootCard(): void {
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
+    this.startExitWarmup?.();
+    this.startExitWarmup = null;
   }
 
   private layoutText(): void {
@@ -545,7 +550,7 @@ export class App {
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
     try {
-      const loaded = await entry.load(this.explorer.previewNext);
+      const loaded = await entry.load(this.explorer.previewNext, this.explorer.requestedLook);
       if (!current()) { this.removeBootCard(); return; }
       this.setBootStage("data");
       this.identityView.showCard(loaded.bundle.station.identity, entry.label, this.s.lang);
@@ -583,9 +588,14 @@ export class App {
       this.setDestination(pair.to, null, true);
       const first = this.s.polyline[0];
       if (first) {
-        if (this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline))) this.explorer.setOpeningShot(pair.from.id);
-        this.bootWalkAt = performance.now();
+        const walking = this.explorer.walkFrom(first, spawnHeading(this.s.loaded.bundle, this.s.origin, this.s.polyline));
+        if (walking) this.explorer.setOpeningShot(pair.from.id);
         performance.mark("boot-walk");
+        if (walking && pair.from.id === "poi:exit:1") {
+          const bootLifted = new Promise<void>((resolve) => { this.startExitWarmup = resolve; });
+          void this.explorer.warmExitDescent(bootLifted);
+        }
+        this.bootWalkAt = performance.now();
       } else { this.dismissColdOpen(); this.panelFold.open(); }
       if (first) this.panelFold.fold();
     } else {

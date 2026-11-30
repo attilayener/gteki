@@ -32,6 +32,14 @@ export const POSTFX_HIGH: PostFxSettings = {
   reflections: true,
 };
 
+export const POSTFX_SHINJUKU_V2: PostFxSettings = {
+  ...POSTFX_HIGH,
+  bloom: { ...POSTFX_HIGH.bloom, strength: 0 },
+  ao: { ...POSTFX_HIGH.ao, blend: 0.24, radius: 0.18 },
+  grade: { contrast: 1.02, saturation: 1.06, vignette: 0.025, lift: 0.004 },
+  reflections: false,
+};
+
 /** QA-only URL override; every value except 0/off/false preserves the selected tier's setting. */
 export function qaPostFxSettings(search: string, base: PostFxSettings = POSTFX_HIGH): PostFxSettings {
   const value = new URLSearchParams(search).get("qaReflections")?.toLowerCase();
@@ -196,6 +204,7 @@ export class PostFx {
     if (settings.reflections) this.composer.addPass(new FloorReflectionPass(camera, this.gtao.depthTexture, this.gtao.normalTexture, undefined, hiDpi ? 0.25 : 0.5));
     const b = settings.bloom;
     this.bloom = new UnrealBloomPass(size, b.strength, b.radius, b.threshold);
+    this.bloom.enabled = b.strength > 0;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader);

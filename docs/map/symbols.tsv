@@ -380,6 +380,7 @@ headingFromYaw	function	apps/web/src/explorer/pose.ts
 FadeAwareGTAOPass	class	apps/web/src/explorer/postfx.ts
 GradeShader	const	apps/web/src/explorer/postfx.ts
 POSTFX_HIGH	const	apps/web/src/explorer/postfx.ts
+POSTFX_SHINJUKU_V2	const	apps/web/src/explorer/postfx.ts
 PostFx	class	apps/web/src/explorer/postfx.ts
 PostFxSettings	interface	apps/web/src/explorer/postfx.ts
 qaPostFxSettings	function	apps/web/src/explorer/postfx.ts
@@ -438,6 +439,7 @@ stairwellRegions	function	apps/web/src/explorer/stairwellCut.ts
 stairwellWells	function	apps/web/src/explorer/stairwellCut.ts
 wellRails	function	apps/web/src/explorer/stairwellCut.ts
 wellsSha256	function	apps/web/src/explorer/stairwellCut.ts
+resolveStationLook	function	apps/web/src/explorer/station-look.ts
 StationCaches	class	apps/web/src/explorer/stationCaches.ts
 shouldRelease	function	apps/web/src/explorer/stationCaches.ts
 STREET	const	apps/web/src/explorer/streetBackdrop.ts
@@ -929,6 +931,7 @@ NavmeshPaths	interface	packages/scene-api/src/index.ts
 SCENE_API_VERSION	const	packages/scene-api/src/index.ts
 SceneContext	interface	packages/scene-api/src/index.ts
 SpawnPoint	interface	packages/scene-api/src/index.ts
+StationLook	type	packages/scene-api/src/index.ts
 StationScene	interface	packages/scene-api/src/index.ts
 StationSceneModule	interface	packages/scene-api/src/index.ts
 WALKER_BODY	const	packages/scene-api/src/index.ts
@@ -1122,6 +1125,7 @@ readDepatoFloors	function	stations/ikebukuro/scene/depato/layout.ts
 buildPilotScene	function	stations/ikebukuro/scene/depato/pilot.ts
 ikebukuroDepatoLayouts	const	stations/ikebukuro/scene/depato/pilot.ts
 previewBundle	function	stations/ikebukuro/scene/depato/pilot.ts
+buildTobuInterior	function	stations/ikebukuro/scene/depato/tobu-interior.ts
 AccessFences	interface	stations/ikebukuro/scene/fences.ts
 buildAccessFences	function	stations/ikebukuro/scene/fences.ts
 buildFenceCollider	function	stations/ikebukuro/scene/fences.ts
@@ -1273,7 +1277,7 @@ dressN02Overlay	function	stations/ikebukuro/scene/n02_overlay.ts
 loadN02Overlay	function	stations/ikebukuro/scene/n02_overlay.ts
 buildRailScene	function	stations/ikebukuro/scene/rail.ts
 railBundle	function	stations/ikebukuro/scene/rail.ts
-buildYamanote	function	stations/ikebukuro/scene/rail/jr-yamanote.ts
+buildJr	function	stations/ikebukuro/scene/rail/jr.ts
 assembleCollision	function	stations/ikebukuro/scene/scene.ts
 buildScene	function	stations/ikebukuro/scene/scene.ts
 generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
@@ -1442,6 +1446,7 @@ buildDepartmentStores	function	stations/shinjuku/scene/department-stores.ts
 attachDepatoPreview	function	stations/shinjuku/scene/depato.ts
 depatoPreviewBundle	function	stations/shinjuku/scene/depato.ts
 layouts	const	stations/shinjuku/scene/depato.ts
+loadExitLook	function	stations/shinjuku/scene/exit-look.ts
 ACCESS_WORDING	const	stations/shinjuku/scene/fare-fence.ts
 FareProtection	interface	stations/shinjuku/scene/fare-fence.ts
 Fence	interface	stations/shinjuku/scene/fare-fence.ts
@@ -1709,6 +1714,8 @@ signTexture	function	stations/shinjuku/scene/textures.ts
 tactileTexture	function	stations/shinjuku/scene/textures.ts
 tileTextures	function	stations/shinjuku/scene/textures.ts
 wallTexture	function	stations/shinjuku/scene/textures.ts
+UndergroundEmitter	interface	stations/shinjuku/scene/underground-look.ts
+undergroundLook	function	stations/shinjuku/scene/underground-look.ts
 AuditResult	interface	stations/shinjuku/test/fare-boundary-audit.ts
 BodySweep	class	stations/shinjuku/test/fare-boundary-audit.ts
 Leak	interface	stations/shinjuku/test/fare-boundary-audit.ts
