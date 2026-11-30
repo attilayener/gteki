@@ -227,6 +227,7 @@ export function clearWalkElevation(low: number, high: number, clear: (elevation:
 
 export class Explorer {
   readonly renderer: THREE.WebGLRenderer;
+  private readonly gl: WebGL2RenderingContext;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV.overview, 1, 0.05, CAMERA_FAR_M);
   private readonly labels = new CSS2DRenderer();
@@ -442,6 +443,7 @@ export class Explorer {
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
   private openingOrigin: string | null = null;
+  private openingFrameFence: WebGLSync | null = null;
   private cameraOpeningHold = false;
   private openingElapsed = 0;
   private openingRelease: { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number } | null = null;
@@ -555,6 +557,8 @@ export class Explorer {
       };
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    // Three's renderer requires WebGL 2, though getContext() is typed for both versions.
+    this.gl = this.renderer.getContext() as WebGL2RenderingContext;
     // High-tier DPR 2 measured 33 ms on M2 Pro (#42); the 1.5 cap measured 16.7 ms median.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, options.maxPixelRatio ?? 1.5));
     // Set before any material compiles. The high tier's OutputPass reads it; the low tier tone-maps in the material shaders.
@@ -590,7 +594,7 @@ export class Explorer {
       this.removeAudioUnlock();
     };
     for (const type of AUDIO_UNLOCK_EVENTS) window.addEventListener(type, this.audioUnlock, { capture: true });
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.renderer.setAnimationLoop(this.animate);
   }
 
   get currentMode(): ExplorerMode {
@@ -642,7 +646,7 @@ export class Explorer {
 
   /** QA-only: stop automatic frames while a capture explicitly renders its camera. */
   holdFrames(hold: boolean): void {
-    this.renderer.setAnimationLoop(hold ? null : () => this.frame());
+    this.renderer.setAnimationLoop(hold ? null : this.animate);
   }
 
   /** QA-only: render exactly one displayed frame while automatic frames are held. */
@@ -3431,6 +3435,19 @@ export class Explorer {
     }
   }
 
+  private readonly animate = (): void => {
+    // Keep the phone opening view from queuing draws faster than WebGL can present them.
+    const limitOpening = this.quality === "low" && this.coldOpenStreet && this.openingState === "active";
+    const gl = this.gl;
+    if (this.openingFrameFence) {
+      if (limitOpening && gl.clientWaitSync(this.openingFrameFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+      gl.deleteSync(this.openingFrameFence);
+      this.openingFrameFence = null;
+    }
+    this.frame();
+    if (limitOpening) this.openingFrameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  };
+
   private frame(): void {
     if (this.disposed) return;
     this.timer.update();
@@ -4266,6 +4283,7 @@ export class Explorer {
     void this.audio?.context.close();
     this.audio = null;
     this.renderer.setAnimationLoop(null);
+    if (this.openingFrameFence) this.gl.deleteSync(this.openingFrameFence);
     this.releaseStationCaches(null);
     this.clearStation(true);
     this.input.dispose();
