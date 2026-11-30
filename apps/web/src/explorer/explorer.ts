@@ -1525,6 +1525,7 @@ export class Explorer {
   phase = "idle";
 
   private loadGeneration = 0;
+  private exitWarmupGeneration: number | null = null;
 
   /** The station module whose retained caches must be dropped when the explorer leaves it (see StationCaches). */
   private readonly stationCaches = new StationCaches();
@@ -2332,6 +2333,44 @@ export class Explorer {
     if (!n) return false;
     const z = nodeDisplayZ(n, bundle.floors.find((f) => f.id === n.floorId)).z;
     return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
+  }
+
+  /** Warm the programs first exposed by the Exit 1 descent after the opening view has rendered. */
+  async warmExitDescent(bootLifted: Promise<void>): Promise<void> {
+    const stationScene = this.stationScene;
+    if (!stationScene) return;
+    const generation = this.loadGeneration;
+    const { camera, renderer, scene } = this;
+    this.exitWarmupGeneration = generation;
+    try {
+      await bootLifted;
+      // Paint the uncovered opening view before issuing GL work, including on drivers
+      // without KHR_parallel_shader_compile.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (generation !== this.loadGeneration || this.disposed) return;
+      const programs = new Set(renderer.info.programs);
+      const target = renderer.getRenderTarget();
+      const compiles: Promise<unknown>[] = [];
+      try {
+        if (this.composer) renderer.setRenderTarget(this.composer.composer.readBuffer);
+        // Low-tier floor culling changes the light count in the shader key. Compile the
+        // scene with the opening view's lights, then with the full set used on the stair.
+        if (stationScene.beforeRender) {
+          stationScene.beforeRender(null, camera);
+          try { compiles.push(renderer.compileAsync(scene, camera)); }
+          finally { stationScene.afterRender?.(); }
+        }
+        compiles.push(renderer.compileAsync(scene, camera));
+      } finally {
+        renderer.setRenderTarget(target);
+      }
+      await Promise.all(compiles);
+      if (generation !== this.loadGeneration || this.disposed) return;
+      // compileAsync links the shaders. First use still reads diagnostics and uniform locations.
+      for (const program of renderer.info.programs!) if (!programs.has(program)) program.getUniforms();
+    } finally {
+      if (this.exitWarmupGeneration === generation) this.exitWarmupGeneration = null;
+    }
   }
 
   /** QA-only: place the walker and snap the follow camera to an absolute heading. */
@@ -3497,9 +3536,9 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
+    if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
-    if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // Overview looks down on the underground model: Shinjuku's street surface layer (shown from any camera at
     // or above street level) would cover it with buildings and haze. The layer re-checks its own visibility on
     // every render pass, so veto it through its suppressed flag rather than setting visible once.
@@ -3514,9 +3553,11 @@ export class Explorer {
       }
     }
 
-    if (this.mode === "walk") this.stepWalk(dt);
-    else if (this.mode === "guide") this.stepGuide(dt);
-    else this.orbit.update();
+    if (this.mode === "overview") this.orbit.update();
+    else if (this.exitWarmupGeneration !== this.loadGeneration) {
+      if (this.mode === "walk") this.stepWalk(dt);
+      else this.stepGuide(dt);
+    }
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateGreyboxLegend();
 
@@ -3574,6 +3615,19 @@ export class Explorer {
   get interaction(): InteractionState { return this.interactionController.state; }
 
   interact(): void {
+    const near = this.interactionController.state.nearId;
+    const lift = this.stationScene?.interactables?.find(spec => spec.id === near)?.lift;
+    if (lift) {
+      const { x, y, z } = lift.arrival;
+      this.pos.set(x, y, z);
+      this.lastAvatarPos.copy(this.pos);
+      this.yaw = this.bodyYaw = 0;
+      this.pitch = 0;
+      this.camDistance = Math.min(this.camDistance, FOLLOW_CAT_NEXT.distance);
+      this.teleported = true;
+      this.publishInteraction(this.interactionController.update(0, { position: this.pos, moving: false, mode: this.mode }));
+      return;
+    }
     const state = this.interactionController.start();
     this.publishInteraction(state);
     // Near a usable interactable the interaction wins; anywhere else E meows.
