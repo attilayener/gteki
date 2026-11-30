@@ -1124,6 +1124,7 @@ PlanPoint	type	stations/ikebukuro/scene/depato/layout.ts
 depatoBundle	function	stations/ikebukuro/scene/depato/layout.ts
 depatoLayout	function	stations/ikebukuro/scene/depato/layout.ts
 readDepatoFloors	function	stations/ikebukuro/scene/depato/layout.ts
+guardDepatoLoad	function	stations/ikebukuro/scene/depato/load-interior.ts
 buildPilotScene	function	stations/ikebukuro/scene/depato/pilot.ts
 ikebukuroDepatoLayouts	const	stations/ikebukuro/scene/depato/pilot.ts
 previewBundle	function	stations/ikebukuro/scene/depato/pilot.ts
