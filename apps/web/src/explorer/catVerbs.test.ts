@@ -59,7 +59,11 @@ it("a rub makes a nearby passer-by turn and pause, then resume walking", () => {
     crowd.update(0.4, 0.4);
     expect(feet().distanceTo(start)).toBeLessThan(0.001);
     expect(matrix.equals(before)).toBe(false);
-    crowd.update(1.6, 2);
+    crowd.update(1.5, 1.9);
+    expect(feet().distanceTo(start)).toBeLessThan(0.001);
+    expect(person.geometry.getAttribute("catReaction").getX(0)).toBeGreaterThan(0.7);
+    expect(person.geometry.getAttribute("catReaction").getY(0)).toBeGreaterThan(0.8);
+    crowd.update(1.2, 3.1);
     expect(feet().distanceTo(start)).toBeGreaterThan(0.1);
   } finally {
     crowd.dispose();

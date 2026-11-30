@@ -3743,9 +3743,11 @@ export class Explorer {
     this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side);
     if (pose?.rub && pose.toward) {
       const { seconds, toward, rub: { yaw, side } } = pose;
-      const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.35) * (1 - THREE.MathUtils.smoothstep(seconds, 1.25, 1.65));
-      const along = THREE.MathUtils.lerp(-0.27, 0.27, THREE.MathUtils.smoothstep(seconds, 0.45, 1.25));
-      const clearance = side * (0.16 + 0.05 * Math.cos(along * 8) ** 2);
+      const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.42) * (1 - THREE.MathUtils.smoothstep(seconds, 2.24, 2.65));
+      const arc = THREE.MathUtils.smoothstep(seconds, 0.82, 1.98);
+      // The nose passes the near shin first, followed by the shoulder and flank.
+      const along = THREE.MathUtils.lerp(-0.18, 0.23, arc);
+      const clearance = side * (0.105 + 0.045 * (1 - arc) ** 2);
       this.avatar.position.x = THREE.MathUtils.lerp(this.pos.x, toward.x - Math.sin(yaw) * along - Math.cos(yaw) * clearance, blend);
       this.avatar.position.z = THREE.MathUtils.lerp(this.pos.z, toward.z - Math.cos(yaw) * along + Math.sin(yaw) * clearance, blend);
       this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, yaw) * blend;
@@ -4074,7 +4076,7 @@ export class Explorer {
       const range = person ? (portrait ? 1.8 : 1.95) + 0.35 * cat.distanceTo(person) : portrait ? 1.43 : 1.08;
       const facing = verb.rub?.yaw ?? this.bodyYaw;
       const sidePosition = (side: number) => {
-        const angle = facing + side * (verb.kind === "meow" ? 2.22 : 2.05);
+        const angle = facing + side * (verb.rub ? Math.PI / 2 : verb.kind === "meow" ? 2.22 : 2.05);
         return cat.clone().add(new THREE.Vector3(Math.sin(angle) * range, 0.30, Math.cos(angle) * range));
       };
       if (verb.cameraSide === undefined) {
@@ -4083,7 +4085,10 @@ export class Explorer {
           const span = this.sweepCatCamera(end);
           return span - (person ? 0.5 * Math.max(0, end.distanceTo(cat) - end.distanceTo(person)) : 0);
         };
-        verb.cameraSide = clearance(-1) >= clearance(1) ? -1 : 1;
+        if (verb.rub) {
+          const nearCat = -verb.rub.side;
+          verb.cameraSide = this.sweepCatCamera(sidePosition(nearCat)) + 0.35 >= this.sweepCatCamera(sidePosition(-nearCat)) ? nearCat : -nearCat;
+        } else verb.cameraSide = clearance(-1) >= clearance(1) ? -1 : 1;
       }
       desired.lerp(sidePosition(verb.cameraSide), verbWeight);
     }

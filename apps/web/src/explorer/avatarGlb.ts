@@ -245,13 +245,13 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         const t = poseSeconds;
         const idle = catPose === "idle";
         const smooth = THREE.MathUtils.smoothstep;
-        const meow = catPose === "meow" ? smooth(t, 0.18, 0.48) * (1 - smooth(t, 2.05, 2.45)) : 0;
+        const meow = catPose === "meow" ? smooth(t, 0.14, 0.44) * (1 - smooth(t, 2.12, 2.45)) : 0;
         const groom = catPose === "sit" ? smooth(t, 1.80, 2.08) * (1 - smooth(t, 2.66, 2.95)) : 0;
         const sniff = catPose === "sniff" ? smooth(t, 0, 0.28) * (1 - smooth(t, 1.6, 2.25)) : 0;
         const dip = (-0.72 + 0.08 * Math.sin(t * 28)) * sniff - 0.5 * groom;
         const glance = idle ? 0.65 * Math.sin(t * 2.6) * Math.min(1, t / 0.25) : 0.27 * groom;
-        const rub = catPose === "rub" ? smooth(t, 0.18, 0.48) * (1 - smooth(t, 1.17, 1.55)) : 0;
-        const cheek = rub * (1 - smooth(t, 0.55, 0.95));
+        const rub = catPose === "rub" ? smooth(t, 0.12, 0.42) * (1 - smooth(t, 2.24, 2.65)) : 0;
+        const cheek = rub * (1 - smooth(t, 0.82, 1.53));
         muzzle?.open(meow);
         // Nothing to overlay: leave the bones untouched, so an idle cat costs nothing per frame.
         if (lift < 0.001 && !pose && turn === 0 && !catPose) return;
@@ -260,17 +260,18 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         for (const { name, bone } of bones) {
           if (!bone) continue;
           if (name === "head") {
-            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0) + 0.70 * meow + dip * 0.6 - 0.17 * cheek);
-            rotateAbout(bone, up, turn * 0.65 + glance - 0.7 * cheek * rubSide);
-            rotateAbout(bone, forward, 0.45 * cheek * rubSide);
+            rotateAbout(bone, lateral, lift * 0.7 + (pose?.head ?? 0) + 0.64 * meow + dip * 0.6 - 0.24 * cheek);
+            rotateAbout(bone, up, turn * 0.65 + glance - 0.46 * cheek * rubSide);
+            rotateAbout(bone, forward, 0.56 * cheek * rubSide);
           } else if (name === "neck") {
             rotateAbout(bone, lateral, lift * 0.3 + dip * 0.4 + 0.22 * meow);
             rotateAbout(bone, up, turn * 0.35 + glance * 0.35 - 0.3 * cheek * rubSide);
           } else if (name === "spine_02") {
-            rotateAbout(bone, forward, 0.42 * rub * rubSide);
+            rotateAbout(bone, lateral, 0.26 * meow);
+            rotateAbout(bone, forward, (0.18 * rub + 0.34 * (rub - cheek)) * rubSide);
           } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, (pose?.ears ?? 0) + 0.74 * meow);
           else if (name.startsWith("tail_")) {
-            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + rub * 1.8) * TAIL_WEIGHTS[name]!);
+            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + 2.25 * meow + 1.8 * rub) * TAIL_WEIGHTS[name]!);
             if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25 + (idle ? 0.35 * Math.min(1, t / 0.25) * Math.sin(t * 7) : 0));
             else if (name === "tail_02") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.15);
           }
