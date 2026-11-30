@@ -124,7 +124,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           materials.add(material);
           const light = opts.catLight;
           if (light) {
-            material.customProgramCacheKey = () => "avatar-dither-rim";
+            const texturedFur = material instanceof THREE.MeshStandardMaterial && Boolean(material.normalMap);
+            material.customProgramCacheKey = () => texturedFur ? "avatar-dither-fur-rim" : "avatar-dither-rim";
             material.onBeforeCompile = (shader) => {
               patchAvatarDither(shader, fade);
               shader.uniforms.catRim = light.rim;
@@ -135,11 +136,21 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
                 catPaleFur = max(smoothstep(0.35, 0.85, -normal.y), smoothstep(0.45, 0.95, -normal.z));
               `);
               shader.fragmentShader = `uniform vec3 catRim;\nuniform float catFurValue;\nvarying float catPaleFur;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
-                float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.4);
-                float backlight = smoothstep(-0.55, 0.8, dot(normal, vec3(-0.58, 0.77, -0.27)));
+                vec3 rimNormal = ${texturedFur ? "normalize(mix(nonPerturbedNormal, normal, 0.22))" : "normal"};
+                float grazing = pow(1.0 - clamp(dot(rimNormal, normalize(vViewPosition)), 0.0, 1.0), 3.4);
+                float backlight = smoothstep(-0.55, 0.8, dot(rimNormal, vec3(-0.58, 0.77, -0.27)));
                 float furValue = mix(catFurValue, sqrt(catFurValue), catPaleFur);
                 vec3 slate = mix(vec3(0.85, 0.93, 1.0), vec3(1.0), catFurValue);
+                ${texturedFur ? `
+                  // Preserve the baked coat contrast on dark treads and soften the grazing edge.
+                  furValue = mix(furValue, 1.0, 0.34);
+                  vec3 velvet = diffuseColor.rgb * grazing * (0.05 + 0.1 * backlight)
+                    * roughnessFactor * (1.0 - metalnessFactor);
+                  outgoingLight = outgoingLight * furValue * slate
+                    + (catRim * 0.62) * grazing * backlight + velvet;
+                ` : `
                 outgoingLight = outgoingLight * furValue * slate + catRim * grazing * backlight;
+                `}
                 #include <opaque_fragment>
               `);
             };
