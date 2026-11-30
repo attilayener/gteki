@@ -2336,18 +2336,13 @@ export class Explorer {
   }
 
   /** Warm the programs first exposed by the Exit 1 descent after the opening view has rendered. */
-  async warmExitDescent(bootLifted: Promise<void>): Promise<void> {
+  async warmExitDescent(): Promise<void> {
     const stationScene = this.stationScene;
     if (!stationScene) return;
     const generation = this.loadGeneration;
     const { camera, renderer, scene } = this;
     this.exitWarmupGeneration = generation;
     try {
-      await bootLifted;
-      // Paint the uncovered opening view before issuing GL work, including on drivers
-      // without KHR_parallel_shader_compile.
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      if (generation !== this.loadGeneration || this.disposed) return;
       const programs = new Set(renderer.info.programs);
       const target = renderer.getRenderTarget();
       const compiles: Promise<unknown>[] = [];
