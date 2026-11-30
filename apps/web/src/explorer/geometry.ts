@@ -70,10 +70,11 @@ export function routeSegmentProfile(a: THREE.Vector3, b: THREE.Vector3, groundHe
   return steppedProfile(samples);
 }
 
-/** Split a polyline outside arc-length spans, leaving a half-metre gap at each end. */
-export function routeRunsOutsideSpans(points: readonly THREE.Vector3[], spans: readonly { fromS: number; toS: number }[]): THREE.Vector3[][] {
-  const cuts = spans.map((span) => ({ fromS: Math.max(0, span.fromS - 0.5), toS: span.toS + 0.5 })).sort((a, b) => a.fromS - b.fromS);
+/** Split a polyline outside arc-length spans, with half a metre of padding by default. */
+export function routeRunsOutsideSpans(points: readonly THREE.Vector3[], spans: readonly { fromS: number; toS: number }[], padding = 0.5, profile?: (run: THREE.Vector3[], fromS: number) => THREE.Vector3[]): THREE.Vector3[][] {
+  const cuts = spans.map((span) => ({ fromS: Math.max(0, span.fromS - padding), toS: span.toS + padding })).sort((a, b) => a.fromS - b.fromS);
   const runs: THREE.Vector3[][] = [];
+  const starts: number[] = [];
   let distance = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!, b = points[i]!;
@@ -89,11 +90,14 @@ export function routeRunsOutsideSpans(points: readonly THREE.Vector3[], spans: r
       const finish = to === end ? b.clone() : a.clone().lerp(b, (to - distance) / length);
       const previous = runs.at(-1);
       if (previous && previous.at(-1)!.equals(start)) previous.push(finish);
-      else runs.push([start, finish]);
+      else {
+        runs.push([start, finish]);
+        starts.push(from);
+      }
     }
     distance = end;
   }
-  return runs;
+  return profile ? runs.map((run, i) => profile(run, starts[i]!)) : runs;
 }
 
 export function ribbonGeometry(points: readonly THREE.Vector3[], width: number, lift = 0, uScale = 1): THREE.BufferGeometry {
