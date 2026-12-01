@@ -503,6 +503,8 @@ export class Explorer {
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
   private declutterVerbDock?: DOMRect;
+  private subjectLabelTime = 0;
+  private subjectLabelHold?: Map<string, number>;
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -2981,7 +2983,7 @@ export class Explorer {
    * are budgeted per frame (count and time): a sweep runs when the camera moves, and otherwise once
    * every LABEL_RECHECK_MS.
    */
-  private updateLabels(): void {
+  private updateLabels(dt: number): void {
     const labels = this.poiLabels;
     if (labels.length === 0) return;
     const cam = this.camera;
@@ -3021,7 +3023,7 @@ export class Explorer {
       l.obj.element.classList.toggle("occluded", state === "faded");
       this.declutterDirty = true;
     }
-    this.updateDeclutter();
+    this.updateDeclutter(dt);
     for (const l of labels) {
       const shown = l.state !== "hidden" && !l.decluttered;
       if (l.obj.visible !== shown) l.obj.visible = shown;
@@ -3080,24 +3082,121 @@ export class Explorer {
     }
   }
 
+  private poiSubjects(): { kind: "cat" | "commuter"; instance: number; box: ScreenRect }[] {
+    const { w, h } = this.viewSize;
+    const camera = this.camera;
+    const point = new THREE.Vector3();
+    const world = new THREE.Vector3();
+    const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
+    const sphere = new THREE.Sphere(new THREE.Vector3(), 0.85);
+    const torso = new THREE.Box3();
+    const project = (p: THREE.Vector3) => {
+      point.copy(p).applyMatrix4(viewProjection);
+      if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: p.clone() };
+    };
+    const clear = (p: THREE.Vector3) =>
+      this.labelOccluded({ obj: { getWorldPosition: target => target.copy(p) }, occluded: "none" }, { segmentOnly: true, visualOnly: true }) === "none";
+    type Vertex = NonNullable<ReturnType<typeof project>>;
+    // Most edges need one ray. If an edge is hidden, work inward to the first visible posed vertex.
+    const visibleBounds = (vertices: Vertex[]): ScreenRect | null => {
+      if (!vertices.length) return null;
+      const checked = new Map<Vertex, boolean>();
+      const visible = (p: Vertex) => {
+        if (!checked.has(p)) checked.set(p, clear(p.world));
+        return checked.get(p);
+      };
+      const edge = (axis: "x" | "y", direction: number, limit: number) => {
+        const first = vertices.reduce((a, b) => direction * a[axis] < direction * b[axis] ? a : b);
+        const clamp = (n: number) => Math.max(0, Math.min(limit, n));
+        if (visible(first)) return clamp(first[axis]);
+        vertices.sort((a, b) => direction * (a[axis] - b[axis]));
+        const nearest = vertices.find(visible);
+        return nearest && clamp(nearest[axis]);
+      };
+      const x0 = edge("x", 1, w), x1 = edge("x", -1, w);
+      const y0 = edge("y", 1, h), y1 = edge("y", -1, h);
+      return x0 !== undefined && x1 !== undefined && y0 !== undefined && y1 !== undefined ? { x0, x1, y0, y1 } : null;
+    };
+    const subjects: ReturnType<Explorer["poiSubjects"]> = [];
+    const view = { x0: 0, y0: 0, x1: w, y1: h };
+    const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[]) => {
+      const box = visibleBounds(vertices);
+      if (box && intersectsRect(view, box)) subjects.push({ kind, instance, box });
+    };
+    this.stationScene?.forEachCommuterTorso?.((vertices, matrix, instance) => {
+      // Reject off-screen instances using a sphere that contains the whole jacket from its first vertex.
+      sphere.center.copy(vertices[0]!).applyMatrix4(matrix);
+      if (!frustum.intersectsSphere(sphere)) return;
+      const points: Vertex[] = [];
+      for (const vertex of vertices) {
+        const p = project(world.copy(vertex).applyMatrix4(matrix));
+        if (p) points.push(p);
+      }
+      const inView = points.filter(p => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
+      if (!points.length) return;
+      if (!inView.length) {
+        // A jacket can cross an edge of the viewport with every vertex outside it.
+        torso.makeEmpty();
+        for (const vertex of vertices) torso.expandByPoint(vertex);
+        const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const x of [torso.min.x, torso.max.x]) for (const y of [torso.min.y, torso.max.y]) for (const z of [torso.min.z, torso.max.z]) {
+          world.set(x, y, z).applyMatrix4(matrix).applyMatrix4(camera.matrixWorldInverse);
+          world.z = Math.min(world.z, -camera.near);
+          world.applyMatrix4(camera.projectionMatrix);
+          const px = (1 + world.x) * w / 2, py = (1 - world.y) * h / 2;
+          box.x0 = Math.min(box.x0, px); box.x1 = Math.max(box.x1, px);
+          box.y0 = Math.min(box.y0, py); box.y1 = Math.max(box.y1, py);
+        }
+        if (!intersectsRect(view, box)) return;
+      }
+      const samples = inView.length ? inView : points;
+      const centre = world.set(0, 0, 0);
+      for (const p of samples) centre.add(p.world);
+      centre.multiplyScalar(1 / samples.length);
+      // Fully hidden people are common behind the hall walls. Check the chest and four edges first.
+      const silhouette = [samples.reduce((a, b) => a.x < b.x ? a : b), samples.reduce((a, b) => a.x > b.x ? a : b),
+        samples.reduce((a, b) => a.y < b.y ? a : b), samples.reduce((a, b) => a.y > b.y ? a : b)];
+      if (clear(centre) || silhouette.some(p => clear(p.world))) add("commuter", instance, points);
+    });
+    const cat: Vertex[] = [];
+    this.avatar.traverseVisible(object => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
+      for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
+        const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld));
+        if (p) cat.push(p);
+      }
+    });
+    add("cat", -1, cat);
+    return subjects;
+  }
+
   /**
    * Keep labels within the viewport and clear of higher-priority labels after floor and occlusion checks.
    * CSS2D moves the chips every frame with the camera, so their layout follows the same view matrix.
    * Label boxes are measured once in a batched read and cached.
    */
-  private updateDeclutter(): void {
+  private updateDeclutter(dt: number): void {
     const labels = this.poiLabels;
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
     const bar = this.catVerbBar;
     const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
       ? bar.getBoundingClientRect() : undefined;
+    const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
+      ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
+    const hold = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y)
+      ? (this.subjectLabelHold ??= new Map()) : undefined;
+    this.subjectLabelHold = hold;
+    if (hold) this.subjectLabelTime += dt;
     const lastDock = this.declutterVerbDock;
     if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
       this.declutterDirty = true;
       this.declutterVerbDock = dock;
     }
-    if (!this.declutterDirty && this.declutterView?.equals(view)) return;
+    // A paused camera can still have people walking through its frame.
+    if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
     (this.declutterView ??= new THREE.Matrix4()).copy(view);
     // Measure labels the browser has laid out and not yet measured: reads only, so one layout at most.
@@ -3119,6 +3218,7 @@ export class Explorer {
         .map((el) => el.getBoundingClientRect());
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
     }
+    const subjects = hold ? this.poiSubjects().map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
     for (const l of labels) {
@@ -3140,8 +3240,35 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    for (const item of items) {
+      if (!subjects.length) break;
+      const { x, y, w, h } = item;
+      const rect = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+      if (!subjects.some(r => intersectsRect(r, rect))) continue;
+      const { hidden, offsetY } = protectIdentityChip(rect, false, subjects, vh);
+      const available = (dx: number, dy: number) => {
+        const moved = { x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy };
+        return !blocked.some(r => intersectsRect(r, moved)) && !this.identityRegions.some(r => intersectsRect(r, moved));
+      };
+      if (!hidden && offsetY && available(0, offsetY)) {
+        item.y += offsetY;
+      } else {
+        const transpose = (r: ScreenRect) => ({ x0: r.y0, x1: r.y1, y0: r.x0, y1: r.x1 });
+        const sideways = protectIdentityChip(transpose(rect), false, subjects.map(transpose).sort((a, b) => a.y0 - b.y0), vw);
+        if (!sideways.hidden && sideways.offsetY && available(sideways.offsetY, 0)) item.x += sideways.offsetY;
+      }
+    }
+    blocked.push(...subjects);
     this.separateEndpointLabels(items, vw, vh, blocked);
-    const keep = declutter(items, { blocked });
+    const available = hold ? items.filter(item => {
+      const { x, y, w, h, id } = item;
+      if (subjects.some(box => intersectsRect(box, { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))) {
+        // A short clear interval between crossing subjects must not flash the pill back on.
+        hold.set(id, this.subjectLabelTime + 0.55);
+      }
+      return (hold.get(id) ?? 0) <= this.subjectLabelTime;
+    }) : items;
+    const keep = declutter(available, { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
       label.decluttered = !keep.has(id);
@@ -3192,7 +3319,7 @@ export class Explorer {
    * else "none". Identity probes only the name rect (`identityOccluded`), stopping at its visible face,
    * and ignores all faces of the same board.
    */
-  private labelOccluded(label: { obj: Pick<THREE.Object3D, "getWorldPosition">; occluded: LabelOcclusion }, options: { ignore?: readonly THREE.Object3D[]; segmentOnly?: boolean } = {}): LabelOcclusion {
+  private labelOccluded(label: { obj: Pick<THREE.Object3D, "getWorldPosition">; occluded: LabelOcclusion }, options: { ignore?: readonly THREE.Object3D[]; segmentOnly?: boolean; visualOnly?: boolean } = {}): LabelOcclusion {
     if (this.occluders.length === 0) return "none";
     const at = label.obj.getWorldPosition(new THREE.Vector3());
     // Labels behind the camera or past its far plane are hidden by the CSS2D renderer; keep their last
@@ -3241,7 +3368,7 @@ export class Explorer {
         if (!o.box.containsPoint(from) && !(ray.intersectBox(o.box, entry) && entry.distanceTo(from) <= far)) continue;
         // Proxies always count, as for the walker (they need not hang under the station root); visual meshes only
         // while drawn under this scene.
-        const proxy = this.proxies.has(o.mesh);
+        const proxy = !options.visualOnly && this.proxies.has(o.mesh);
         if (deforming(o.mesh) || (!proxy && (!inScene(o.mesh, this.scene) || !meshDrawn(o.mesh, this.camera)))) continue;
         const inst = o.mesh as THREE.InstancedMesh;
         if (o.mesh.geometry !== o.geometry || (inst.isInstancedMesh && !o.instanceBoxes)) continue;
@@ -3569,7 +3696,7 @@ export class Explorer {
     }
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
-    this.updateLabels();
+    this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }
 
