@@ -115,6 +115,10 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
+    forEachCommuterUpperBody(visit: Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0]) {
+      scene.forEachCommuterUpperBody?.(visit);
+      episode?.forEachCommuterUpperBody(visit);
+    },
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
