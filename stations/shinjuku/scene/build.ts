@@ -65,6 +65,7 @@ export interface BuiltStation {
   /** Present only when the optional Lane E kit swap ran (Issue #94). */
   kitSwap?: KitSwapReport;
   interior?: ReturnType<NonNullable<BuildOptions["exitLook"]>["underground"]>;
+  approach?(position: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -73,7 +74,7 @@ export interface BuildOptions {
   previewLook?: {
     opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
     doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
-    shaft: Awaited<ReturnType<typeof loadShaftLook>>;
+    shaft: () => ReturnType<typeof loadShaftLook>;
   };
   quality: "low" | "high";
   previewNext?: boolean;
@@ -1019,8 +1020,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     root.add(mesh);
   }
   const escalators: BuiltStation["escalators"] = [];
-  const shaftLook = opts.exitLook?.escalator ?? (opts.previewLook && track(opts.previewLook.shaft).root);
-  const dressedEscalators = shaftLook ? new Set([
+  const shaftLook = opts.exitLook?.escalator;
+  const loadShaft = opts.previewLook?.shaft;
+  const dressedEscalators = shaftLook || loadShaft ? new Set([
     "e:ac906cd95e89401b9b11858e02f20895",
     "e:2768d162a2d648cf9df2fc76ca89257f",
     "e:fc787100b15241da8b07d38622acbfd7",
@@ -1113,7 +1115,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         }
       } else {
         if (dressedEscalators?.has(r.edgeId)) {
-          const model = shaftLook!.clone();
+          const model = shaftLook ? shaftLook.clone() : new THREE.Group();
           model.position.copy(v3(lo));
           model.rotation.y = Math.atan2(-dx, dy);
           model.scale.set(1, dz / 19.13, L / 35.55);
@@ -1926,6 +1928,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   track(surface);
   disposeRetiredGeometries(root, disposables);
 
+  let shaftRequested = false;
+  let disposed = false;
   const built: BuiltStation = {
     root,
     layout,
@@ -1937,6 +1941,23 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     levelGroups,
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
+    ...(loadShaft ? {
+      approach(position: THREE.Vector3) {
+        // Give the download a head start before the existing 24 m visibility range.
+        if (shaftRequested || !escalatorLooks.some(({ bounds }) => bounds.distanceToPoint(position) < 36)) return;
+        shaftRequested = true;
+        void loadShaft().then((shaft) => {
+          if (disposed) { shaft.dispose(); return; }
+          track(shaft);
+          for (const { model } of escalatorLooks) {
+            const clone = shaft.root.clone();
+            model.name = clone.name;
+            model.userData = clone.userData;
+            model.add(...clone.children.slice());
+          }
+        });
+      },
+    } : {}),
     setViewer(position) {
       surface.setViewer(position);
       kitSwap?.lod?.update(position);
@@ -1950,6 +1971,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     ...(interior ? { interior } : {}),
     ...(kitSwap ? { kitSwap } : {}),
     dispose() {
+      disposed = true;
       for (const d of disposables) d.dispose();
       root.traverse((o) => {
         if (o instanceof THREE.InstancedMesh) o.dispose(); // frees instance buffers

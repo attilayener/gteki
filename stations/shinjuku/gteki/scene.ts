@@ -307,12 +307,11 @@ export const buildScene: BuildScene = (ctx) => {
   const look = ctx.previewNext ? undefined : ctx.look;
   const exit = look ? import("../scene/exit-look.ts").then((module) => module.loadExitLook(ctx, look)) : null;
   const hero = ctx.previewNext ? import("../scene/exit-look.ts").then(async ({ loadExitOpening, loadArrivalDoors, loadShaftLook }) => {
-    const [opening, doors, shaft] = await Promise.all([
+    const [opening, doors] = await Promise.all([
       loadExitOpening(ctx, currentTimeBand(search, new Date()) === "evening" ? "night" : "day"),
       loadArrivalDoors(ctx),
-      loadShaftLook(ctx),
     ]);
-    return { opening, doors, shaft };
+    return { opening, doors, shaft: () => loadShaftLook(ctx) };
   }) : null;
   return Promise.all([markedSwap, shops, layoutBake, rail, exit, hero]).then(async ([kit, shopKit, layoutBakeText, registry, exitLook, previewLook]) => {
     markScene("assemble-start");
@@ -362,7 +361,26 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}) });
+  let envTarget: THREE.WebGLRenderTarget | null = null;
+  const applyEnvironment = (root: THREE.Object3D, tex: THREE.Texture) => {
+    root.traverse((o) => {
+      for (const m of [(o as THREE.Mesh).material].flat()) {
+        if (m instanceof T.MeshStandardMaterial && !m.envMap) {
+          m.envMap = tex;
+          m.envMapIntensity = m.userData.exitLook ? .25 : 0.55;
+          m.needsUpdate = true;
+        }
+      }
+    });
+  };
+  const previewLook = options.previewLook;
+  const built = buildStation(sceneBundle, plan as unknown as Plan, { ...options, quality: ctx.quality, previewNext: ctx.previewNext, reuseLayout: true, verifyRestrictedInput: true, sceneQuery, ...(timeBand ? { timeBand } : {}), ...(cameraKit ? { kit: cameraKit } : {}),
+    ...(previewLook ? { previewLook: { ...previewLook, async shaft() {
+      const shaft = await previewLook.shaft();
+      if (envTarget) applyEnvironment(shaft.root, envTarget.texture);
+      return shaft;
+    } } } : {}),
+  });
   if (sceneQuery) for (const [floorId, group] of built.levelGroups) group.userData.floorId = floorId;
   if (!options.exitLook) installLightPreset(built.root, parseLightPreset(typeof location === "undefined" ? "" : location.search));
   const { layout } = built;
@@ -593,7 +611,6 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const hemi = new T.HemisphereLight("#fff6ea", "#4a4642", 0.85);
   hemi.name = "station hemisphere";
   built.root.add(hemi);
-  let envTarget: THREE.WebGLRenderTarget | null = null;
   if (ctx.renderer) {
     markScene("pmrem-start");
     const pmrem = new T.PMREMGenerator(ctx.renderer);
@@ -602,34 +619,26 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     pmrem.dispose();
     room.dispose(); // the capture scene's geometry/materials are throwaway
     markScene("pmrem-end");
-    const tex = envTarget.texture;
-    built.root.traverse((o) => {
-      for (const m of [(o as THREE.Mesh).material].flat()) {
-        if (m instanceof T.MeshStandardMaterial && !m.envMap) {
-          m.envMap = tex;
-          m.envMapIntensity = m.userData.exitLook ? .25 : 0.55;
-          m.needsUpdate = true;
-        }
-      }
-    });
+    applyEnvironment(built.root, envTarget.texture);
   }
   const nodes = new Map(ctx.bundle.nodes.map((n) => [n.id, n]));
   // Commuters (#938): the shared instanced crowd over Shinjuku's verified walk ways. Not the standalone
   // createCrowd, which builds one object per agent. Its materials take the scene's environment map, so a
   // headless build (no renderer, no env map) gets none; nothing renders there anyway.
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
+  const interior = built.interior;
+  const crowdInterior = ctx.previewNext ? undefined : interior;
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], options.exitLook && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext)
+      timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext)
     : null;
-  const interior = built.interior;
   if (crowd) {
-    if (options.exitLook && interior) {
+    if (crowdInterior) {
       const materials = new Set<THREE.MeshStandardMaterial>();
       crowd.group.traverse((o) => {
         if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) materials.add(o.material);
       });
-      for (const material of materials) interior.shade(material, "pedestrian");
+      for (const material of materials) crowdInterior.shade(material, "pedestrian");
     }
     built.root.add(crowd.group);
   }
@@ -708,6 +717,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
+    ...(built.approach ? { approach: built.approach } : {}),
     ...(built.beforeRender ? { beforeRender: built.beforeRender } : {}),
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),
     ...(crowd ? {
