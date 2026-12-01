@@ -3882,6 +3882,11 @@ export class Explorer {
       const turn = Math.atan2(this.pos.x - x, this.pos.z - z);
       const reach = THREE.MathUtils.smoothstep(pose.seconds, 0, 0.17) * (1 - THREE.MathUtils.smoothstep(pose.seconds, 0.50, 0.65));
       this.avatar.rotation.y += angleDelta(this.bodyYaw, turn) * reach;
+      const spring = THREE.MathUtils.smoothstep(pose.seconds, 0.08, 0.24) *
+        (1 - THREE.MathUtils.smoothstep(pose.seconds, 0.24, 0.52));
+      const step = pose.toward.clone().sub(this.pos).setY(0).multiplyScalar(0.73);
+      this.avatar.position.addScaledVector(step, spring);
+      this.avatar.position.y += 0.065 * spring;
     }
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
