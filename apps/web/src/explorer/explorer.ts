@@ -79,7 +79,6 @@ export interface ExplorerOptions {
   catGait?: CatGaitChoice;
   /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
   previewNext?: boolean;
-  darkLighting?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
 }
@@ -386,7 +385,6 @@ export class Explorer {
   private readonly zoneAt = new THREE.Vector3(Infinity, 0, 0);
   private previewShaft: THREE.Line3 | undefined;
   private readonly shaftPoint = new THREE.Vector3();
-  private readonly darkLighting: boolean;
   /** The station's own fog object, mutated in place; its authored colour and near/far are kept for restores. */
   private zoneFog: THREE.Fog | null = null;
   private readonly zoneFogBase = new THREE.Color();
@@ -554,7 +552,6 @@ export class Explorer {
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
-    this.darkLighting = this.previewNext && options.darkLighting === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
@@ -1364,8 +1361,8 @@ export class Explorer {
       ? 1 - THREE.MathUtils.smoothstep(this.pos.y, -41, -39)
       : 0;
     const desktop = this.quality === "high";
-    const shaftExposure = this.darkLighting ? (desktop ? .338 : .356) : (desktop ? .439 : .473);
-    const platformExposure = this.darkLighting ? (desktop ? .52 : .63) : (desktop ? .69 : .87);
+    const shaftExposure = desktop ? .439 : .473;
+    const platformExposure = desktop ? .69 : .87;
     const exposure = THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
       * THREE.MathUtils.lerp(1, platformExposure, platformWeight);
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
