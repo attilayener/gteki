@@ -72,9 +72,9 @@ describe("follow camera", () => {
     const nav = (await navmeshPaths())!;
     const polyline = routePolyline(bundle, route, undefined, nav.edges, nav.joins);
     const spans = guidePaceSpans(polyline, route.steps, describeRoute(bundle, route, "en", platform, exit));
-    // Exit 1 has two descending flights separated by a level landing.
-    const stepIndexes = route.steps.flatMap((step, index) => step.mode === "stairs" ? [index] : []).slice(0, 2);
-    expect(stepIndexes).toHaveLength(2);
+    // Exit 1 has three descending flights before the B1 concourse.
+    const stepIndexes = route.steps.flatMap((step, index) => step.mode === "stairs" ? [index] : []).slice(0, 3);
+    expect(stepIndexes).toHaveLength(3);
     const routePoints = polyline.map((point) => new THREE.Vector3(point.x, point.z, -point.y));
     const distances = cumulativeLengths(routePoints);
     const flights = stepIndexes.map((index) => {
@@ -102,8 +102,9 @@ describe("follow camera", () => {
     // The CPU replay uses the real guide and camera solvers without rendered geometry or UI.
     explorer.startGuide(polyline, 0, [], spans, route.nodeIds, platform.id);
     explorer.placeCamera(0, true);
+    const end = flights.at(-1)!.toS;
     let peak = 0;
-    for (let frame = 0; frame < 60 * 60 && explorer.guide.s < flights[1]!.toS; frame++) {
+    for (let frame = 0; frame < 60 * 60 && explorer.guide.s < end; frame++) {
       explorer.stepGuide(1 / 60);
       explorer.placeCamera(1 / 60);
       const flight = flights.find(({ fromS, toS }) => explorer.guide.s >= fromS && explorer.guide.s < toS);
@@ -111,7 +112,7 @@ describe("follow camera", () => {
       const look = camera.getWorldDirection(new THREE.Vector3());
       peak = Math.max(peak, Math.abs(angleDelta(flight.heading, Math.atan2(-look.x, -look.z))));
     }
-    expect(explorer.guide.s).toBeGreaterThanOrEqual(flights[1]!.toS);
+    expect(explorer.guide.s).toBeGreaterThanOrEqual(end);
     // A 30-degree bound keeps the descent near the center of the desktop view.
     expect(THREE.MathUtils.radToDeg(peak)).toBeLessThanOrEqual(30);
   });
