@@ -132,6 +132,13 @@ for (const [width, height] of [[390, 844], [824, 1678]]) {
             qa.seekGuide(distance);
             explorer.subjectLabelHold?.clear();
             explorer.simulate(warmUp ? 1 : 0.25);
+            // Finish the normal label sightline sweep at this fixed pose, independent of the frame budget.
+            while (explorer.labelSweep.pending) {
+              const label = explorer.poiLabels[explorer.labelSweep.take(explorer.poiLabels.length)];
+              label.occluded = label.selected ? "none" : explorer.labelOccluded(label);
+            }
+            explorer.labelSweepDoneAt = performance.now();
+            explorer.subjectLabelHold?.clear();
             explorer.simulate(0);
             const pixels = mask();
             const labels = visible();
