@@ -3886,7 +3886,7 @@ export class Explorer {
         (1 - THREE.MathUtils.smoothstep(pose.seconds, 0.24, 0.52));
       const step = pose.toward.clone().sub(this.pos).setY(0).multiplyScalar(0.73);
       this.avatar.position.addScaledVector(step, spring);
-      this.avatar.position.y += 0.065 * spring;
+      this.avatar.position.y += 0.235 * spring;
     }
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
