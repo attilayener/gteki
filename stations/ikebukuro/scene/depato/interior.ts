@@ -5,6 +5,7 @@ import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/g
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
 import type { DepatoLayout } from "./layout.ts";
+import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
@@ -297,7 +298,6 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const limit=()=>page===sharedAtlas&&y+h>directoryTop?(luminePreview?0:directoryLeft):atlasPx;
         if(x+w>limit()){x=0;y+=lineHeight;lineHeight=0;}
         if(y+h>atlasPx||w>limit()){
-          if(!fullIsetan)throw new Error(`Department-store board atlas exceeds 1024px: ${plan.input.store.id}`);
           page=newPage();paint=page.paint;
           if(paint){paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);}
           x=y=lineHeight=0;
@@ -657,6 +657,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       capacity:levels.map(({floor,counters})=>({level:floor.level,listings:floor.tenants.length,bays:counters.length,gap:Math.max(0,floor.tenants.length-counters.length)}))};
   };
   const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
     plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
@@ -667,7 +668,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};
       const near=occupies(p) || entranceDistance(p)<40;
       if(!near){if(loaded)unload();return;}
-      if(!loaded){loaded=true;load();}
+      if(!loaded){loaded=loadVisuals();if(!loaded)return;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       if(sunshine){

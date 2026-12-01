@@ -5,6 +5,7 @@ import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnect
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
 import type { DepatoLayout, PlanPoint } from "./layout.ts";
+import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** Tobu’s accepted tower plates, transfer and directory rendering (2026-11-28 JST). */
@@ -131,6 +132,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shells:T.Mesh[][]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
   let avatar:{x:number;y:number;z:number}|null=null;
+  const atlasPx=2048;
   let crowds:ReturnType<typeof buildCrowd>[]=[];
   const retain=<G extends T.BufferGeometry>(g:G)=>{geometries.push(g);return g;};
   const basic=(color:string)=>{const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,fog:false});materials.push(m);return m;};
@@ -169,8 +171,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const storeRows=levels.map((_,i)=>levels.slice(0,i).reduce((n,l)=>n+l.floor.tenants.length+1,0));
     const parcoB1Row=plan.input.store.id==="ikebukuro-parco" ? storeRows[levels.findIndex(l=>l.floor.level==="B1")] : -1;
     if(canvas){
-      canvas.width=canvas.height=1024;const paint=canvas.getContext("2d")!;
-      paint.fillStyle="#EFE9DD";paint.fillRect(0,0,1024,1024);paint.textAlign="center";
+      canvas.width=canvas.height=atlasPx;const paint=canvas.getContext("2d")!;
+      paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);paint.textAlign="center";
       let x=0,y=0,lineHeight=0;
       boards.forEach((b,i)=>{
         const nameBoard=storeRows.includes(i), large=i===parcoB1Row || (!lift&&nameBoard&&boards.length>100);
@@ -178,9 +180,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         const px=large?36:directory?18:fontPx, height=large?80:directory?40:rowHeight;
         paint.font=`600 ${px}px "GTEki Sign JP"`;const ja=paint.measureText(b.ja).width;
         paint.font=`600 ${px*LANDMARK_SIGN.enScale}px "GTEki Sign JP"`;const en=paint.measureText(b.en).width;
-        const width=Math.min(1024,Math.ceil(Math.max(ja,en))+rowHeight*0.3);
-        if(x+width>1024){x=0;y+=lineHeight;lineHeight=0;}
-        if(y+height>1024)throw new Error(`Department-store board atlas exceeds 1024px: ${plan.input.store.id}`);
+        const width=Math.min(atlasPx,Math.ceil(Math.max(ja,en))+rowHeight*0.3);
+        if(x+width>atlasPx){x=0;y+=lineHeight;lineHeight=0;}
+        if(y+height>atlasPx)throw new Error(`Department-store board atlas exceeds ${atlasPx}px: ${plan.input.store.id}`);
         slots.push({x,y,width,height});lineHeight=Math.max(lineHeight,height);const door=nameBoard;
         paint.fillStyle=door?LANDMARK_SIGN.band:"#EFE9DD";paint.fillRect(x,y,width,height);paint.fillStyle=door?LANDMARK_SIGN.letters:LANDMARK_SIGN.band;
         paint.font=`600 ${px}px "GTEki Sign JP"`;paint.fillText(b.ja,x+width/2,y+height/2,width-rowHeight*0.3);
@@ -271,8 +273,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
           const text=face!==0;
           const g=new THREE.PlaneGeometry(text?labelWidth*scale:width,text?labelHeight*scale:height).toNonIndexed(),uv=g.getAttribute("uv");
           for(let i=0;i<uv.count;i++){
-            uv.setX(i,(slot.x+(text?uv.getX(i)*slot.width:1))/1024);
-            uv.setY(i,1-(slot.y+(text?(1-uv.getY(i))*slot.height:1))/1024);
+            uv.setX(i,(slot.x+(text?uv.getX(i)*slot.width:1))/atlasPx);
+            uv.setY(i,1-(slot.y+(text?(1-uv.getY(i))*slot.height:1))/atlasPx);
           }
           g.rotateY(yaw+(face<0?Math.PI:0));g.translate(x+Math.sin(yaw)*face*0.002,y,z+Math.cos(yaw)*face*0.002);signs.push(g);
         }
@@ -406,9 +408,10 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       group.add(finishMesh,new THREE.Mesh(glassG,glassMat));
     }
     bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
-    root.userData.depato={atlasPx:1024,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15};
+    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15};
   };
   const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({x,y,z}:NonNullable<typeof avatar>) =>
     plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear;
   const entranceDistance = ({x,y,z}:NonNullable<typeof avatar>) =>
@@ -419,7 +422,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};
       const near=(plan.contains([p.x,p.z]) && p.y>=levels[0]!.y-1 && p.y<=levels.at(-1)!.y+levels.at(-1)!.clear) || plan.input.entrances.some(e=>Math.hypot(p.x-e.point[0],p.z-e.point[1],p.y-plan.height(e.level))<40);
       if(!near){if(loaded)unload();return;}
-      if(!loaded){loaded=true;load();}
+      if(!loaded){loaded=loadVisuals();if(!loaded)return;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
       groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]!.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       const riding=p.y>levels[floor]!.y+0.25 && floor+1<levels.length;

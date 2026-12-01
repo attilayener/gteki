@@ -116,6 +116,14 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/32-walk-hud.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
 
+      - name: Yamanote 14 guide arrival (desktop + phone)
+        if: matrix.group == 'walk-hud'
+        timeout-minutes: 15
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+        run: pnpm exec playwright test specs/34-yamanote-14-guide.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+
       - name: Boot card (desktop + phone)
         if: matrix.group == 'boot-card'
         timeout-minutes: 18  # 4 tests passed in 11.4 min and the step still hit 12 (#1376)
