@@ -460,11 +460,14 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const x35Daylight = new THREE.Mesh(skyGeometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.86, 0.92, 1.0) }));
   x35Daylight.name = "ikebukuro-x35-daylight";
 
-  // x39: a soffit over the upper switchback, open toward the street and the lower flight.
+  // x39: enclose the upper switchback up to the open street mouth at the east end.
   const x39 = (x: number, y: number, height = 35.05) => toRenderer(x, y, height);
   panel(x39(168.1, -177), x39(175.3, -177), x39(175.3, -182.55), x39(168.1, -182.55), roof);
   panel(x39(168.1, -177, 29.3), x39(168.1, -182.55, 29.3), x39(168.1, -182.55), x39(168.1, -177), wall);
   panel(x39(168.1, -182.55, 29.3), x39(175.3, -182.55, 29.3), x39(175.3, -182.55), x39(168.1, -182.55), wall);
+  // The north side follows the upper stair edge and meets the surveyed ceiling
+  // of the lower flight at 31.84 m, leaving the passage below it clear.
+  panel(x39(168.1, -178.31, 31.84), x39(175.3, -178.31, 31.84), x39(175.3, -178.31), x39(168.1, -178.31), wall);
   for (const y of [-178.4, -181.25]) {
     panel(x39(169.2, y, 35.025), x39(173.6, y, 35.025), x39(173.6, y + 0.09, 35.025), x39(169.2, y + 0.09, 35.025), lamp);
   }
