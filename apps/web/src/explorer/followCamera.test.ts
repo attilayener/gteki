@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline } from "@gteki/navigation";
+import { parseStationFiles } from "@gteki/schema";
+import shinjukuGraph from "../../../../stations/shinjuku/gteki/graph.json";
+import shinjukuPois from "../../../../stations/shinjuku/gteki/pois.json";
+import shinjukuStation from "../../../../stations/shinjuku/gteki/station.json";
+import { navmeshPaths, previewBundle } from "../../../../stations/shinjuku/gteki/scene.ts";
 import { buildCrowd } from "../../../../stations/ikebukuro/scene/crowd.ts";
+import { Explorer } from "./explorer.ts";
+import { guidePaceSpans } from "./guidePace.ts";
 import { castAll } from "./raycast.ts";
+import { angleDelta, cumulativeLengths } from "./walker.ts";
+import { CAT_SCALE } from "./followCamera.ts";
 import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
 
 describe("guided yaw easing (#1331)", () => {
@@ -51,6 +61,61 @@ describe("guided yaw easing (#1331)", () => {
 });
 
 describe("follow camera", () => {
+  it("looks down Shinjuku Exit 1's guided descent in Stray mode (#1775)", async () => {
+    const parsed = parseStationFiles(shinjukuStation, shinjukuGraph, shinjukuPois);
+    if (!parsed.ok) throw new Error("Shinjuku station data failed validation");
+    const bundle = await previewBundle(parsed.bundle);
+    const exit = bundle.pois.find((poi) => poi.id === "poi:exit:1")!;
+    const platform = bundle.pois.find((poi) => poi.id === "poi:platform:oedo")!;
+    const route = routeBetween(createRouter(bundle), { kind: "poi", poi: exit }, platform, DEFAULT_PROFILE);
+    if (!route.ok) throw new Error(route.message);
+    const nav = (await navmeshPaths())!;
+    const polyline = routePolyline(bundle, route, undefined, nav.edges, nav.joins);
+    const spans = guidePaceSpans(polyline, route.steps, describeRoute(bundle, route, "en", platform, exit));
+    // Exit 1 has two descending flights separated by a level landing.
+    const stepIndexes = route.steps.flatMap((step, index) => step.mode === "stairs" ? [index] : []).slice(0, 2);
+    expect(stepIndexes).toHaveLength(2);
+    const routePoints = polyline.map((point) => new THREE.Vector3(point.x, point.z, -point.y));
+    const distances = cumulativeLengths(routePoints);
+    const flights = stepIndexes.map((index) => {
+      const first = polyline.findIndex((point) => point.stepIndex === index) - 1;
+      const last = polyline.findLastIndex((point) => point.stepIndex === index);
+      const a = routePoints[first]!, b = routePoints[last]!;
+      return { fromS: distances[first]!, toS: distances[last]!, heading: Math.atan2(a.x - b.x, a.z - b.z) };
+    });
+    const camera = new THREE.PerspectiveCamera(60, 2880 / 1800, 0.05);
+    const explorer = Object.assign(Object.create(Explorer.prototype) as {
+      startGuide: Explorer["startGuide"];
+      stepGuide(dt: number): void;
+      placeCamera(dt: number, snap?: boolean): void;
+      guide: { s: number };
+    }, {
+      camera, pos: new THREE.Vector3(), lastAvatarPos: new THREE.Vector3(), ray: new THREE.Raycaster(),
+      cameraSides: new Set(), cameraTargets: [], escalatorAxis: new THREE.Vector3(),
+      catAvatar: true, previewNext: true, mode: "guide", tier: "run", qaCamera: {},
+      slope: NO_SLOPE, slopeY: 0, descentDrop: 0, escalatorProgress: 0, stairsFraming: { progress: 0 },
+      pitch: CAT_SCALE.pitch, camDistance: CAT_SCALE.distance, events: {},
+      input: { consumeLook: () => ({ dx: 0, dy: 0, zoom: 0 }), move: () => ({ x: 0, y: 0 }) },
+      ensureAudio() {}, setOpeningShot() {}, setMode() {}, frameInitialIdentity() { return false; },
+      setCameraFocus() {}, applyAvatarFade() {},
+    });
+    // The CPU replay uses the real guide and camera solvers without rendered geometry or UI.
+    explorer.startGuide(polyline, 0, [], spans, route.nodeIds, platform.id);
+    explorer.placeCamera(0, true);
+    let peak = 0;
+    for (let frame = 0; frame < 60 * 60 && explorer.guide.s < flights[1]!.toS; frame++) {
+      explorer.stepGuide(1 / 60);
+      explorer.placeCamera(1 / 60);
+      const flight = flights.find(({ fromS, toS }) => explorer.guide.s >= fromS && explorer.guide.s < toS);
+      if (!flight) continue;
+      const look = camera.getWorldDirection(new THREE.Vector3());
+      peak = Math.max(peak, Math.abs(angleDelta(flight.heading, Math.atan2(-look.x, -look.z))));
+    }
+    expect(explorer.guide.s).toBeGreaterThanOrEqual(flights[1]!.toS);
+    // A 30-degree bound keeps the descent near the center of the desktop view.
+    expect(THREE.MathUtils.radToDeg(peak)).toBeLessThanOrEqual(30);
+  });
+
   it("keeps the phone camera clear of commuters at Shinjuku's 74.48 m landing", () => {
     const crowd = buildCrowd(THREE, [{
       id: "e:b56c4b8d15ec46118120e3430388d9f0", from: "west", to: "east", verification: "verified",
