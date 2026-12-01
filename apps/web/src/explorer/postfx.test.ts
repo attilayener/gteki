@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { FadeAwareGTAOPass, POSTFX_HIGH, qaPostFxSettings } from "./postfx.ts";
+import { FadeAwareGTAOPass, POSTFX_HIGH, PostFx, qaPostFxSettings } from "./postfx.ts";
 import { AVATAR_DITHER_DISCARD } from "./avatarDither.ts";
 import { createAvatarRig } from "./avatarSelection.ts";
 import { fadeUniform, skinnedAvatarFixture } from "./avatarGlb.fixture.ts";
@@ -11,6 +11,44 @@ describe("FadeAwareGTAOPass", () => {
 
   const args = [null, null, null] as unknown as Parameters<GTAOPass["render"]>;
   const makePass = () => new FadeAwareGTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 8, 8);
+
+  it("excludes the avatar ring and contact shadow from GTAO and restores their visibility", () => {
+    const scene = new THREE.Scene();
+    const routes = new THREE.Group(), markers = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(), new THREE.MeshBasicMaterial({ transparent: true }));
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    ring.name = "avatar-ring";
+    shadow.name = "contact-shadow";
+    tread.name = "tread";
+    markers.add(ring, shadow);
+    scene.add(tread, routes, markers);
+
+    const normalDraws: string[] = [];
+    const renderer = {
+      getSize: (size: THREE.Vector2) => size.set(8, 8),
+      getPixelRatio: () => 1,
+      getClearColor: (color: THREE.Color) => color,
+      getClearAlpha: () => 1,
+      setClearColor() {},
+      setClearAlpha() {},
+      setRenderTarget() {},
+      clear() {},
+      render(root: THREE.Object3D) {
+        if (!(scene.overrideMaterial instanceof THREE.MeshNormalMaterial)) return;
+        root.traverseVisible((object) => { if (object instanceof THREE.Mesh) normalDraws.push(object.name); });
+      },
+    } as unknown as THREE.WebGLRenderer;
+    const fx = new PostFx(renderer, scene, new THREE.PerspectiveCamera());
+    fx.setOcclusionExcluded(routes, markers);
+    const gtao = fx.passes.find((pass) => pass instanceof GTAOPass)!;
+    gtao.render(renderer, fx.composer.writeBuffer, fx.composer.readBuffer, 0, false);
+
+    expect(normalDraws).toEqual(["tread"]);
+    expect(markers.visible).toBe(true);
+    fx.dispose();
+  });
+
   it("uses lazy matte-floor twins while loaded, restores the main material and releases unloaded entries", () => {
     const root = new THREE.Group(), mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
     const original = mesh.material;
