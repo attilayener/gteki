@@ -34,6 +34,7 @@ export const GATE_HOLD_S = 4;
 export const QUEUE_MAX = 6;
 /** A queueing walker settles onto a planted gait within this long (s). */
 const PLANT_EASE_S = 0.3;
+const REPLY_CLEARANCE_M = 0.72;
 
 /* ------------------------------------------------------------------------------------------ */
 /* appearance palettes (sRGB hex; albedos kept realistic so nothing washes out to grey)        */
@@ -107,6 +108,8 @@ const HEAD_PIVOT_DY = 0.44; // head pivot above the chest pivot
 const HEAD_SCALE = 1.08;
 const TORSO_DEPTH = 0.72; // z radius / x radius of the torso section
 const TAIL_TOP = 0.99; // waist line where a long coat / skirt starts
+const RUB_DROP = 0.36;
+const RUB_HIP_BACK = 0.13;
 
 /* ------------------------------------------------------------------------------------------ */
 /* walk cycle (foot trajectory after the player avatar: stance is linear so planted feet do not */
@@ -550,6 +553,7 @@ export function buildCrowd(
     sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
   }[] = [],
   catReactions = false,
+  walkSeed = 7,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -605,7 +609,7 @@ export function buildCrowd(
     a.through = false;
   }
 
-  const rand = rng(7);
+  const rand = rng(walkSeed);
   const total = paths.reduce((s, p) => s + p.length, 0);
   const agents: Agent[] = [];
   for (let i = 0; i < ambientCount; i++) {
@@ -786,7 +790,7 @@ export function buildCrowd(
     for (const side of [1, -1]) {
       const hip = HIPS_Y + THIGH_DY, shoulder = CHEST_Y + SHOULDER_DY;
       add(geo.thigh, 5, 0, side * THIGH_X, hip, 1, hip, side * 0.32);
-      add(geo.shin, 5, 0, side * THIGH_X, hip - L_THIGH, 1, hip, side * 0.32);
+      add(geo.shin, 5, catReactions ? -1 : 0, side * THIGH_X, hip - L_THIGH, 1, hip, side * 0.32);
       add(geo.shoe, 6, 0, side * THIGH_X, ANKLE_H, 1, hip, side * 0.32);
       add(geo.upperArm, 0, 0, side * SHOULDER_X, shoulder, 1, shoulder, -side * 0.25);
       add(geo.foreArm, 0, 0, side * SHOULDER_X, shoulder - L_UPPER_ARM, 1, shoulder, -side * 0.25);
@@ -815,9 +819,21 @@ export function buildCrowd(
         attribute vec4 part, palette0, palette1, look;
         attribute float phase, stride;
         ${catReactions ? "attribute vec2 catReaction;" : ""}
+        ${catReactions ? `
+        // Two-bone bend in the sagittal plane, with the ankle fixed at its rest position.
+        vec2 crowdKneeAngles() {
+          float rise = ${HIPS_Y + THIGH_DY - ANKLE_H} - ${RUB_DROP} * catReaction.y;
+          float back = ${RUB_HIP_BACK} * catReaction.y;
+          float lengthSq = rise * rise + back * back;
+          float distance = sqrt(lengthSq);
+          float tilt = atan(back, rise);
+          float thigh = acos(clamp((lengthSq + ${L_THIGH ** 2 - L_SHIN ** 2}) / (${2 * L_THIGH} * distance), -1.0, 1.0));
+          float shin = acos(clamp((lengthSq + ${L_SHIN ** 2 - L_THIGH ** 2}) / (${2 * L_SHIN} * distance), -1.0, 1.0));
+          return vec2(-tilt - thigh, shin - tilt);
+        }` : ""}
         float crowdLegPhase() { return mod(phase + (part.w < 0.0 ? ${Math.PI} : 0.0), ${TAU}); }
         float crowdFootForward() {
-          ${catReactions ? "if (catReaction.y > 0.0) return 0.0;" : ""}
+          ${catReactions ? "if (catReaction.x > 0.0) return 0.0;" : ""}
           float p = crowdLegPhase() / ${TAU};
           // Phase advances by speed / (stride * body width): world stance velocity is exactly -speed.
           if (p >= 0.5) return stride * (0.75 - p);
@@ -826,7 +842,14 @@ export function buildCrowd(
         }
         float crowdAngle() {
           ${catReactions ? `if (part.z < 0.0) return catReaction.x;
-          if (catReaction.y > 0.0) return 0.0;` : ""}
+          if (catReaction.y > 0.0) {
+            if (part.x == 5.0) {
+              vec2 angles = crowdKneeAngles();
+              return part.y < 0.0 ? angles.y : angles.x;
+            }
+            if (part.w > 0.0 && part.z > ${HIPS_Y}) return -0.30 * catReaction.y;
+          }
+          if (catReaction.x > 0.0) return 0.0;` : ""}
           if (part.x == 6.0) return 0.0; // a flat sole has a fixed contact vertex throughout stance
           if (part.x == 5.0) return -asin(crowdFootForward() / (${HIPS_Y + THIGH_DY - ANKLE_H}));
           return sin(phase) * part.w;
@@ -836,7 +859,7 @@ export function buildCrowd(
           return vec3(v.x, cos(a) * v.y - sin(a) * v.z, sin(a) * v.y + cos(a) * v.z);
         }
         float crowdLegOffset() {
-          ${catReactions ? "if (catReaction.y > 0.0) return 0.0;" : ""}
+          ${catReactions ? "if (catReaction.x > 0.0) return 0.0;" : ""}
           if (part.x != 5.0 && part.x != 6.0) return 0.0;
           float a = crowdAngle();
           float low = 1e9;
@@ -856,21 +879,31 @@ export function buildCrowd(
         objectNormal = crowdSwing(objectNormal);
       `).replace("#include <begin_vertex>", `#include <begin_vertex>
         float tag = part.y;
-        bool shown = tag == 0.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
+        bool shown = tag <= 0.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
           || (tag >= 3.0 && tag <= 5.0 && tag - 3.0 == look.z)
           || (tag == 6.0 && look.w == 1.0) || (tag == 7.0 && abs(look.w) == 2.0);
         if (tag == 2.0 && look.y == 1.0) transformed.y = ${TAIL_TOP} + (transformed.y - ${TAIL_TOP}) * 0.62;
         if (tag == 7.0 && look.w < 0.0) transformed.xz *= -1.0;
-        transformed.y -= abs(part.z);
+        float pivot = abs(part.z);
+        ${catReactions ? `if (tag < 0.0 && catReaction.y > 0.0) pivot -= ${L_THIGH};` : ""}
+        transformed.y -= pivot;
         transformed = crowdSwing(transformed);
-        transformed.y += abs(part.z);
+        transformed.y += pivot;
         // Ground the flat sole and align its rigid leg's ankle; only the swing side lifts.
         transformed.y += crowdLegOffset();
         if (part.x == 6.0) transformed.z += crowdFootForward();
         ${catReactions ? `
-          float bend = smoothstep(${HIPS_Y}, ${CHEST_Y + 0.28}, transformed.y);
-          transformed.z += 0.30 * catReaction.y * bend;
-          transformed.y -= 0.25 * catReaction.y * smoothstep(0.24, ${HIPS_Y}, transformed.y);
+          if (catReaction.y > 0.0 && part.x != 6.0) {
+            if (tag < 0.0) {
+              float shin = crowdKneeAngles().y;
+              transformed.y += ${ANKLE_H} + ${L_SHIN} * cos(shin) - pivot;
+              transformed.z += ${L_SHIN} * sin(shin);
+            } else {
+              transformed.y -= ${RUB_DROP} * catReaction.y;
+              float lean = part.x == 5.0 ? 0.0 : clamp((transformed.y + ${RUB_DROP} * catReaction.y - ${HIPS_Y}) * 0.43, 0.0, 0.28);
+              transformed.z += (lean - ${RUB_HIP_BACK}) * catReaction.y;
+            }
+          }
         ` : ""}
         if (!shown) transformed = vec3(0.0);
       `);
@@ -936,6 +969,10 @@ export function buildCrowd(
 
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
   const catTargets = catReactions ? Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0)) : null;
+  const replyOffsets = catReactions ? new Float64Array(ambientCount) : null;
+  const walkerPositions = catReactions && low
+    ? Array.from({ length: ambientCount }, () => new THREE.Vector3(Infinity, 0, 0))
+    : null;
   const catReactionSeconds = 2.70;
   let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean; feet: THREE_NS.Vector3 } | null = null;
   let along = 0; // horizontal distance from the edge start at the last sample()
@@ -1011,6 +1048,55 @@ export function buildCrowd(
     dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
   }
 
+  function sampleWalker(p: Path, a: Agent, s: number, obstacle: Pick<NonNullable<typeof reaction>, "cat" | "feet"> | null, lastOffset: number, dt: number) {
+    sample(p, s);
+    if (!a.forward) dir.negate();
+    side.crossVectors(dir, up);
+    let off = -0.3 + a.offset * 0.4;
+    const gateHere = pathGate[a.path]!;
+    if (gateHere >= 0 && (a.forward ? p.to : p.from) === gateLines[gateHere]!.id) {
+      off *= Math.min(1, (a.forward ? p.length - s : s) / 6);
+    }
+    let min = 0, max = 0;
+    if (p.lane?.left.length) {
+      // Lane bounds use horizontal distance, and leave room for shoulders.
+      const k = Math.min(p.lane.left.length - 1, Math.floor(along / p.lane.stepM));
+      const left = Math.max(0, p.lane.left[k]! - 0.2);
+      const right = Math.max(0, p.lane.right[k]! - 0.2);
+      min = a.forward ? -left : -right;
+      max = a.forward ? right : left;
+    }
+    off = clamp(off, min, max);
+    let desired = off;
+    if (obstacle && Math.abs(pos.y - obstacle.feet.y) < 0.7) {
+      const ax = obstacle.feet.x - pos.x, az = obstacle.feet.z - pos.z;
+      const bx = obstacle.cat.x - pos.x, bz = obstacle.cat.z - pos.z;
+      const aheadA = ax * dir.x + az * dir.z, aheadB = bx * dir.x + bz * dir.z;
+      const acrossA = ax * side.x + az * side.z, acrossB = bx * side.x + bz * side.z;
+      const ahead = Math.max(0, Math.min(aheadA, aheadB), -Math.max(aheadA, aheadB));
+      // Stay on one side of the whole pair as the walker advances along the lane.
+      const left = Math.min(acrossA, acrossB) - 0.76;
+      const right = Math.max(acrossA, acrossB) + 0.76;
+      if (off > left && off < right) {
+        const bypass = left >= min && (right > max || off - left <= right - off) ? left : right <= max ? right
+          : min - left < right - max ? min : max;
+        desired = lerp(off, bypass, 1 - smoothstep(0.72, 1.95, ahead));
+      }
+    }
+    const shift = obstacle ? desired - off : Math.sign(lastOffset) * Math.max(0, Math.abs(lastOffset) - dt * 1.15);
+    const placed = clamp(off + shift, min, max);
+    pos.addScaledVector(side, placed);
+    return placed - off;
+  }
+
+  function replyDistanceSq(walker: THREE_NS.Vector3, feet: THREE_NS.Vector3, cat: THREE_NS.Vector3) {
+    const x = cat.x - feet.x, z = cat.z - feet.z;
+    const dx = walker.x - feet.x, dz = walker.z - feet.z;
+    const lengthSq = x * x + z * z;
+    const t = lengthSq ? clamp((dx * x + dz * z) / lengthSq, 0, 1) : 0;
+    return Math.abs(walker.y - lerp(feet.y, cat.y, t)) < 0.7 ? (dx - t * x) ** 2 + (dz - t * z) ** 2 : Infinity;
+  }
+
   /* ---------------- pose: chained pivot matrices per person ---------------- */
   const eul = new THREE.Euler(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
   const vp = new THREE.Vector3(), vs = new THREE.Vector3(1, 1, 1), vsc = new THREE.Vector3(), axisX = new THREE.Vector3(1, 0, 0);
@@ -1082,13 +1168,13 @@ export function buildCrowd(
 
     // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw
     const hipsY = standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12;
-    loc(mHipsL, 0.012 * stanceSide, hipsY - 0.24 * crouch, -0.10 * crouch, 0.02, -0.075 * fl, 0.035 * stanceSide);
+    loc(mHipsL, 0.012 * stanceSide, hipsY - RUB_DROP * crouch, -RUB_HIP_BACK * crouch, 0.02, -0.075 * fl, 0.035 * stanceSide);
     mHips.multiplyMatrices(bodyBase, mHipsL);
     mHipsInv.copy(mHipsL).invert();
     qHipsL.setFromRotationMatrix(mHipsL);
 
     // chest: lean, counter-twist, counter-roll
-    loc(mT, 0, CHEST_DY, 0, 0.03 + L.stoop + 0.49 * crouch, 0.11 * fl, -0.5 * 0.035 * stanceSide);
+    loc(mT, 0, CHEST_DY, 0, 0.03 + L.stoop + 0.30 * crouch, 0.11 * fl, -0.5 * 0.035 * stanceSide);
     mChest.multiplyMatrices(mHips, mT);
     // head: stabilised against the trunk, a slow look-around, optional phone-down tilt
     const gaze = Math.sin(clock * L.glanceRate * TAU + L.glance);
@@ -1114,11 +1200,12 @@ export function buildCrowd(
       const abduct = bagArm ? 0.05 : 0.035 + 0.015 * Math.abs(fs); // sideways angle: arms hang close to the body (<= 3 deg)
       const fwd = -fs * amp + 0.07;
       const fwdN = bagArm ? 0.3 : clamp(0.5 - 0.5 * fs, 0, 1);
-      eul.set(-fwd - (bagArm ? 0.05 : 0), 0, s * abduct, "XZY");
+      const reach = s === -1 ? crouch : 0;
+      eul.set(-fwd - (bagArm ? 0.05 : 0) - 0.58 * reach, 0, s * abduct, "XZY");
       mT.makeRotationFromEuler(eul).setPosition(s * SHOULDER_X, SHOULDER_DY, 0);
       mA.multiplyMatrices(mChest, mT); // upper arm
       put(P.upperArm, i, sd, mA);
-      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)), 0, 0);
+      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)) * (1 - reach), 0, 0);
       mB.multiplyMatrices(mA, mT); // forearm
       put(P.foreArm, i, sd, mB);
       loc(mT, 0, -L_FOREARM, 0, -0.1, 0, 0);
@@ -1217,7 +1304,9 @@ export function buildCrowd(
       const target = catTargets?.[i];
       if (target) target.x = Infinity;
       const answer = reaction?.index === i ? reaction : null;
-      const paused = answer?.rub === true;
+      const paused = answer !== null;
+      const obstacle = !answer && !person ? reaction : null;
+      const lastOffset = replyOffsets?.[i] ?? 0;
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
         const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
@@ -1231,12 +1320,21 @@ export function buildCrowd(
       const L = looks[i]!;
       // Walk by the distance actually walked: a queued person stands still, and a stand-holding
       // person's feet keep their phase instead of skating.
-      const step = person || paused ? 0 : a.speed * dt * (answer ? 0.30 : 1);
+      const step = person || paused ? 0 : a.speed * dt;
       const gi = lineOf[i]!;
       let move = step;
       if (gi >= 0) {
         const rem = a.forward ? p.length - a.s : a.s;
         if (rem - step < lineLimit[i]!) move = Math.max(0, rem - lineLimit[i]!);
+      }
+      if (obstacle && move > 0) {
+        const next = a.s + (a.forward ? move : -move);
+        sampleWalker(p, a, next, obstacle, lastOffset, dt);
+        const nextDistance = replyDistanceSq(pos, obstacle.feet, obstacle.cat);
+        if (nextDistance < REPLY_CLEARANCE_M ** 2) {
+          sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
+          if (nextDistance <= replyDistanceSq(pos, obstacle.feet, obstacle.cat)) move = 0;
+        }
       }
       a.s += (a.forward ? 1 : -1) * move;
       a.phase += (move * TAU) / (L.stride * L.sw); // gait phase follows distance walked: planted feet do not slide
@@ -1309,50 +1407,43 @@ export function buildCrowd(
           a.s = a.forward ? 0 : p.length;
         }
       }
-      sample(p, a.s);
-      if (!a.forward) dir.negate();
-      side.crossVectors(dir, up);
-      // keep to the left like Tokyo pedestrians tend to, plus personal offset, clamped to the
-      // surveyed walkable lane so nobody stands in a wall or off the floor.
-      let off = -0.3 + a.offset * 0.4;
-      // On a gate's edge heading to it, the line narrows towards the gate.
-      const gateHere = pathGate[a.path]!;
-      if (gateHere >= 0) {
-        const gl = gateLines[gateHere]!;
-        if (a.forward ? p.to === gl.id : p.from === gl.id) {
-          off *= Math.min(1, (a.forward ? p.length - a.s : a.s) / 6);
-        }
-      }
-      if (p.lane?.left.length) {
-        // The interval the walker is in; each value already holds over the whole interval. Lanes are
-        // indexed by horizontal distance, so on stairs the 3D arc length a.s would run ahead of them.
-        const k = Math.min(p.lane.left.length - 1, Math.max(0, Math.floor(along / p.lane.stepM)));
-        // lanes are measured to walkable-cell centres; keep shoulders (~0.3 m) off the walls
-        const left = Math.max(0, p.lane.left[k]! - 0.2);
-        const right = Math.max(0, p.lane.right[k]! - 0.2);
-        const edgeOff = a.forward ? off : -off; // edge frame: + = right of from->to
-        off = (a.forward ? 1 : -1) * Math.min(right, Math.max(-left, edgeOff));
-      } else {
-        off = 0;
-      }
       if (person) {
         if (!person.sample(elapsed, pos, dir)) {
           hide(i);
           continue;
         }
         a.phase = elapsed * person.speed * TAU / (L.stride * L.sw);
-      } else pos.addScaledVector(side, off);
+      } else if (answer) {
+        sample(p, a.s);
+        if (!a.forward) dir.negate();
+        pos.copy(answer.feet);
+      } else {
+        const shift = sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
+        if (replyOffsets) replyOffsets[i] = shift;
+      }
+      const previous = walkerPositions?.[i];
+      if (previous) {
+        // Ease changes in world space: both the reply bypass and path joins can move the lane sideways.
+        const distance = previous.distanceTo(pos);
+        const maxStep = 5.4 * dt;
+        if (a.hiddenUntil < 0 && Number.isFinite(distance) && distance > maxStep) {
+          pos.lerp(previous, 1 - maxStep / distance);
+        }
+        previous.copy(pos);
+      }
       let heading = Math.atan2(dir.x, dir.z);
       let glanceDown = 0;
       let crouch = 0;
       if (answer) {
-        answer.feet.copy(pos);
         const remaining = answer.until - clock;
-        const weight = Math.min(1, (catReactionSeconds - remaining) / 0.32, remaining / 0.42);
+        const elapsedReply = catReactionSeconds - remaining;
+        const weight = Math.min(1, elapsedReply / 0.32, remaining / 0.42);
         const turn = Math.atan2(answer.cat.x - pos.x, answer.cat.z - pos.z) - heading;
-        heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;
-        glanceDown = (paused ? 0.84 : 1.02) * weight;
-        crouch = paused ? weight : 0;
+        const bodyTurn = answer.rub ? weight : Math.min(1, elapsedReply / 0.55, remaining / 0.42);
+        heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * bodyTurn;
+        const nod = Math.sin(Math.PI * clamp((elapsedReply - 0.34) / 0.55, 0, 1));
+        glanceDown = (answer.rub ? 0.84 : 0.64 + 0.32 * nod) * weight;
+        crouch = answer.rub ? weight : 0;
       }
       q.setFromAxisAngle(up, heading);
       base.compose(pos, q, bodyScale.set(L.sw, L.sh, L.sw)); // rendered pose: the feet stand on the true floor
@@ -1372,6 +1463,9 @@ export function buildCrowd(
         else shown = false;
       }
       pos.y = floorY;
+      // A reply can start with a walker already inside the clearance, especially in a narrow lane.
+      // Keep it off screen until its walking path has cleared the pair.
+      const insideReply = obstacle && replyDistanceSq(pos, obstacle.feet, obstacle.cat) < REPLY_CLEARANCE_M ** 2;
       let blocksFocus = false;
       if (cameraFocus && !answer) {
         focusBody.set(pos.x, floorY + 0.9, pos.z).sub(cam);
@@ -1386,7 +1480,7 @@ export function buildCrowd(
       // A leg or shoe can cross the target even when the body's centre is behind it.
       focusBounds.min.set(pos.x - 0.65 * L.sw, floorY, pos.z - 0.65 * L.sw);
       focusBounds.max.set(pos.x + 0.65 * L.sw, floorY + 1.95 * L.sh, pos.z + 0.65 * L.sw);
-      if (!blocksFocus && sign && focusBounds.distanceToPoint(cam) ** 2 < focusSegment.set(sign.x, sign.y, sign.z).distanceToSquared(cam)) {
+      if (!answer && !blocksFocus && sign && focusBounds.distanceToPoint(cam) ** 2 < focusSegment.set(sign.x, sign.y, sign.z).distanceToSquared(cam)) {
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let x = -1; x <= 1; x += 2) for (let y = 0; y <= 1; y++) for (let z = -1; z <= 1; z += 2) {
           projected.set(pos.x + x * 0.65 * L.sw, floorY + y * 1.95 * L.sh, pos.z + z * 0.65 * L.sw).applyMatrix4(viewProj);
@@ -1444,7 +1538,7 @@ export function buildCrowd(
       openingFades[i] = openingFade;
       focusFades[i] = focusFade;
       const hideFocus = blocksFocus && (!softenFocus || focusFade === 0);
-      if (excluded || !shown || hideFocus || nearDistanceSq < hideRadius * hideRadius) {
+      if (excluded || !shown || hideFocus || insideReply || (!answer && nearDistanceSq < hideRadius * hideRadius)) {
         hide(i);
         continue;
       }
@@ -1477,14 +1571,20 @@ export function buildCrowd(
     ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
       let best = verb === "rub" ? 0.8 ** 2 : 2 ** 2;
       let index = -1;
+      let clearIndex = -1, clearDistance = best;
       for (let i = 0; i < ambientCount; i++) {
         const target = catTargets[i]!;
         if (Math.abs(target.y - cat.y) > 0.55) continue;
         const distance = target.distanceToSquared(cat);
-        if (distance >= best || (renders > 0 && !inView(target))) continue;
-        best = distance;
-        index = i;
+        if (distance >= Math.max(best, clearDistance) || (renders > 0 && !inView(target))) continue;
+        if (distance < best) { best = distance; index = i; }
+        if (distance < clearDistance && !catTargets.some((other, j) =>
+          j !== i && replyDistanceSq(other, target, cat) < REPLY_CLEARANCE_M ** 2)) {
+          clearDistance = distance;
+          clearIndex = i;
+        }
       }
+      if (clearIndex >= 0) index = clearIndex;
       if (index < 0) return null;
       const rub = verb === "rub";
       const feet = catTargets[index]!.clone();

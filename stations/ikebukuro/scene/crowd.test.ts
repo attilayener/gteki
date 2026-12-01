@@ -21,6 +21,35 @@ const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
 
 describe("ikebukuro crowd", () => {
+  it("walks past the cat and stopped responder without entering the space between them", () => {
+    const lane = { ...edges[0]!, geometry: [{ x: 0, y: 0, z: 0 }, { x: 14, y: 0, z: 0 }] };
+    const crowd = buildCrowd(THREE, [lane], toRenderer, 7, new THREE.Texture(),
+      { e1: { stepM: 14, left: [1.2], right: [1.2] } }, undefined, [], undefined, [], true);
+    const mesh = named(crowd, "torso");
+    const matrix = new THREE.Matrix4();
+    const centre = (index: number) => {
+      mesh.getMatrixAt(index, matrix);
+      return new THREE.Vector3().setFromMatrixPosition(matrix);
+    };
+    const responder = centre(6);
+    const cat = responder.clone().setX(responder.x + 1);
+    expect(crowd.reactToCat!("meow", cat)!.distanceTo(responder)).toBeLessThan(1e-5);
+    let clearance = Infinity;
+    let previousWalker = centre(5);
+    for (let i = 1; i <= 150; i++) {
+      crowd.update(1 / 60, i / 60);
+      expect(centre(6)).toEqual(responder);
+      const walker = centre(5);
+      expect(walker.distanceTo(previousWalker)).toBeLessThan(0.2);
+      previousWalker = walker;
+      const nearest = responder.clone().setX(Math.min(cat.x, Math.max(responder.x, walker.x)));
+      clearance = Math.min(clearance, walker.distanceTo(nearest));
+    }
+    expect(centre(5).x).toBeGreaterThan(cat.x + 1);
+    expect(clearance).toBeGreaterThanOrEqual(0.72 - 1e-5);
+    crowd.dispose();
+  });
+
   it("scales head-count by time band while preserving the unbanded and morning counts", () => {
     const maxCount = 100;
     for (const [band, expected] of [[undefined, 100], ["morning", 100], ["midday", 60], ["evening", 40]] as const) {
