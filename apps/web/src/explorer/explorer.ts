@@ -4204,7 +4204,7 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = lens + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    const followFov = lens + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
     // Catch up with the walking pose as the wide shaft lens releases.
