@@ -15,7 +15,7 @@ workstreams:
     current_phase: journey
     next_step: Work the earliest failing row (J5); independent art and Owner judgement remains required.
     context:
-      - 'Pass count 2026-12-01 11:33 JST: 10 / 14 default (J1–J6, J8, J12–J14); Stray rows in ?next=1: J16 PASS, J15/J17/J18 not judged.'
+      - 'Pass count 2026-12-01 15:28 JST: 10 / 14 default (J1–J6, J8, J12–J14); Stray rows in ?next=1: J15 PASS, J16 PASS, J17/J18 FAIL.'
     references:
       - label: Visual direction and hero targets
         url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/visual/direction.md
