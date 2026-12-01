@@ -27,6 +27,10 @@ button, input, select { font: inherit; color: inherit; }
 /* --credit-extra: height of the persistent credit strip (excluding the safe-area inset); the sheet and HUD sit above it. */
 .app { position: fixed; inset: 0; --credit-extra: 0px; }
 .app.has-credit { --credit-extra: 30px; }
+.startup-error { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; }
+.startup-error section { width: min(100%, 480px); padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass); }
+.startup-error h1 { margin: 0; font-size: 20px; }
+.startup-error-detail { color: var(--muted); overflow-wrap: anywhere; }
 /* Visually hidden, still read by assistive tech (the polite live region). Takes no layout space. */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 /* Own stacking context: CSS2DRenderer gives each label a z-index, which must stay under the UI layers. */
@@ -46,7 +50,10 @@ button, input, select { font: inherit; color: inherit; }
 .brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .logo { font-weight: 800; letter-spacing: 0.04em; font-size: 20px; color: var(--accent); text-shadow: 0 0 18px rgba(94, 240, 255, 0.45); }
 .private-badge { color: #ffb2b2; border: 1px solid #ff6666; border-radius: 999px; padding: 2px 6px; font-size: 9px; font-weight: 800; letter-spacing: 0.08em; line-height: 1.2; }
-.tagline { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tagline {
+  color: #e0eaf5; background: rgba(11, 16, 24, 0.82); padding: 2px 5px; border-radius: 4px;
+  font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .station-select {
   margin-left: auto; max-width: 46vw; padding: 8px 12px; border-radius: 10px;
   background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(12px);

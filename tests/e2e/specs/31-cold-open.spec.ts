@@ -107,6 +107,19 @@ test("release hygiene (J14) @phone", async ({ page }, info) => {
   await expect(primary).toHaveText(before.primary);
 });
 
+test("localizes the 3D POI labels and greybox badge (J13/J14)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "/?station=shinjuku&lang=en&from=poi%3Aexit%3A5&to=poi%3Aplatform%3Aoedo", info);
+  const labels = page.locator(".gteki-labels .poi-label:visible");
+  await expect(labels.first()).toBeVisible();
+  expect.soft((await labels.allTextContents()).join("\n")).not.toMatch(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u);
+
+  await page.locator("button.lang").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  const badge = page.locator(".greybox-legend");
+  await expect(badge).toHaveText(/非実測/u);
+});
+
 test("no WebGL (J14) @phone", async ({ page }, info) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -115,11 +128,19 @@ test("no WebGL (J14) @phone", async ({ page }, info) => {
       return Reflect.apply(getContext, this, [kind, ...args]);
     };
   });
-  await page.goto("/");
-  const message = page.locator("#app");
-  await expect(message).toBeVisible({ timeout: 30_000 });
-  await expect(message).toHaveText(/^GTEki failed to start:\s*\S[\s\S]*$/, { timeout: 30_000 });
-  recordJ14(info, { noWebGL: { message: (await message.innerText()).trim() } });
+  const messages = [];
+  for (const [lang, title, hint] of [
+    ["en", "GTEki failed to start", "Enable hardware acceleration"],
+    ["ja", "GTEki を起動できませんでした", "ハードウェアアクセラレーション"],
+  ]) {
+    await page.goto(`/?lang=${lang}`);
+    const message = page.getByRole("alert");
+    await expect(message.getByRole("heading")).toHaveText(title!, { timeout: 30_000 });
+    await expect(message.locator("p")).toContainText(hint!);
+    await expect(message.locator(".startup-error-detail")).toContainText("WebGL");
+    messages.push((await message.innerText()).trim());
+  }
+  recordJ14(info, { noWebGL: { message: messages.join("\n") } });
 });
 
 test("Shinjuku episode starts loading after first control @phone", async ({ page }, info) => {
