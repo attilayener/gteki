@@ -416,9 +416,10 @@ export class Explorer {
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
+  private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
@@ -602,6 +603,7 @@ export class Explorer {
         if (event.code === "KeyM") this.catVerb("meow");
         if (event.code === "KeyG") this.catVerb("sit");
         if (event.code === "KeyR") this.catVerb("rub");
+        if (event.code === "KeyF") this.swat();
       }
     } : undefined);
     this.envProbe.visible = false;
@@ -3544,6 +3546,16 @@ export class Explorer {
     const dt = Math.min(0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
+    if (!this.coldOpenStreet) this.startPlayablePresentation();
+  }
+
+  startPlayablePresentation(): void {
+    const station = this.stationScene;
+    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview") {
+      const start = station.startPlayablePresentation;
+      station.startPlayablePresentation = undefined;
+      start();
+    }
   }
 
   private render(dt: number): void {
@@ -3777,6 +3789,7 @@ export class Explorer {
       ["meow", "M", "Meow", "鳴く", "Meow", "鳴く"],
       ["sit", "G", "Sit / groom", "座る・毛づくろい", "Groom", "座る"],
       ["rub", "R", "Rub / sniff", "すり寄る・嗅ぐ", "Rub", "こする"],
+      ["swat", "F", "Swat", "猫パンチ", "Swat", "パンチ"],
     ] as const) {
       const button = document.createElement("button");
       button.type = "button";
@@ -3794,7 +3807,11 @@ export class Explorer {
         compactLabel.setAttribute("aria-hidden", "true");
         button.append(label, compactLabel);
       }
-      button.addEventListener("click", () => this.catVerb(verb));
+      if (verb === "swat") {
+        this.swatButton = button;
+        button.hidden = true;
+      }
+      button.addEventListener("click", () => verb === "swat" ? this.swat() : this.catVerb(verb));
       bar.append(button);
     }
     this.host.append(bar);
@@ -3834,10 +3851,23 @@ export class Explorer {
     if (this.ensureAudio()) playCatGesture(this.audio!.context, this.audio!.master, kind);
   }
 
+  private swat(): void {
+    if (!this.catVerbsActive()) return;
+    const station = this.stationScene;
+    if (!station?.swatTarget) return;
+    const target = station.swatTarget(this.pos);
+    if (!target) return;
+    this.catStillSeconds = 0;
+    const audio = this.ensureAudio() ? this.audio! : null;
+    const swat = station.startSwat!(this.pos, audio ? { context: audio.context, destination: audio.master } : undefined);
+    this.catPose = { kind: "swat", seconds: 0, toward: target, swat };
+  }
+
   private stepCatVerbs(dt: number, speed: number): void {
     const bar = this.catVerbBar!;
     bar.hidden = !this.catVerbsActive();
-    bar.classList.toggle("cat-verbs-shot", !bar.hidden && this.catPose !== null && this.catPose.kind !== "idle");
+    this.swatButton!.hidden = bar.hidden || !this.stationScene?.swatTarget?.(this.pos);
+    bar.classList.toggle("cat-verbs-shot", !bar.hidden && this.catPose !== null && this.catPose.kind !== "idle" && this.catPose.kind !== "swat");
     if (bar.hidden) {
       this.catStillSeconds = 0;
       this.catPose = null;
@@ -3852,7 +3882,9 @@ export class Explorer {
     if (!this.catPose && this.catStillSeconds >= 5) this.catPose = { kind: "idle", seconds: 0 };
     const pose = this.catPose;
     if (pose) pose.seconds += dt;
-    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side);
+    const pawWeight = pose?.swat?.(this.avatar, this.pos, pose.seconds);
+    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side,
+      pose?.kind === "swat" ? pose.toward : undefined, pawWeight);
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
       const { target, blend, heading: arcHeading } = this.catRubFrame(yaw, side, shin, seconds);
@@ -4202,7 +4234,7 @@ export class Explorer {
         if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
       }
     }
-    const verb = this.catPose?.kind !== "idle" ? this.catPose : null;
+    const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;
