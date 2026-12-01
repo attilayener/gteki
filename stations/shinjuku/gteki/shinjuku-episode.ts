@@ -106,7 +106,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c, true);
   owner.root.name = "episode-fruit-owner";
   // Along the south shoulder of the eastbound hall, just past the B1 junction.
-  owner.root.position.set(-41.08, floorY, -194.92);
+  owner.root.position.set(-41.19, floorY, -195.22);
   owner.root.rotation.y = -2.16;
   owner.head.rotation.set(0.22, 0.95, 0, "YXZ");
   const { hand } = owner.limbs[0]!;
@@ -157,7 +157,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   return {
     root: owner.root,
     swatTarget(position: THREE.Vector3) {
-      return elapsed === undefined && position.distanceTo(lip) <= 0.63 ? lip : null;
+      return elapsed === undefined && position.distanceTo(lip) <= 0.52 ? lip : null;
     },
     startSwat(position: THREE.Vector3, output?: SceneContext["audio"]) {
       elapsed = 0;
