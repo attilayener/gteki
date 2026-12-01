@@ -31,7 +31,12 @@ function s2Shaft(layout: Layout) {
   const y0 = Math.min(...corners.map(side)), y1 = Math.max(...corners.map(side));
   const bounds = new THREE.Vector4(x0, y0, x1 - x0, y1 - y0);
   const clearance = soffitHeight(roof, run.a) - run.a.z;
-  return { origin, axis, along, side, bounds, x1, y1, slope, clearance };
+  const down = slope < 0 ? axis : axis.clone().negate();
+  const upper = slope < 0 ? run.a : run.b;
+  // The near end of the third skirt strip meets the guide just after m5.
+  const focal = new THREE.Vector3(upper.x + down.x * 9.35, upper.y + down.y * 9.35,
+    upper.z - Math.abs(slope) * 9.35);
+  return { origin, axis, along, side, bounds, x1, y1, slope, clearance, focal };
 }
 
 function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
@@ -48,7 +53,7 @@ function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
     x: (along(a) + along(b)) / 2, y: (side(a) + side(b)) / 2,
     halfLength: Math.abs(along(a) - along(b)) / 2,
   })));
-  return { texture, axis, origin, bounds, pitch: new THREE.Vector2(slope, clearance) };
+  return { texture, axis, origin, bounds, pitch: new THREE.Vector2(slope, clearance), focal: shaft.focal };
 }
 
 // Pack the two wall elevations, floor and ceiling into one grayscale lightmap.
@@ -237,6 +242,49 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
   const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
+  function shadeShaft(material: THREE.MeshStandardMaterial, part: "step" | "skirt") {
+    if (!s2) return;
+    const patch = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => `${key}-preview-shaft-${part}`;
+    material.onBeforeCompile = (shader, renderer) => {
+      patch.call(material, shader, renderer);
+      shader.uniforms.shaftAxis = { value: s2.axis };
+      shader.uniforms.shaftPitch = { value: s2.pitch.x };
+      shader.uniforms.shaftFocal = { value: s2.focal };
+      shader.uniforms.shaftLanding = { value: s2.pitch.x < 0 ? s2.bounds.x + s2.bounds.z : s2.bounds.x };
+      shader.uniforms.shaftOrigin = { value: s2.origin };
+      shader.vertexShader = `varying vec3 vShaftPoint;\n${shader.vertexShader}`.replace("#include <worldpos_vertex>", `
+        #include <worldpos_vertex>
+        vec4 shaftPoint = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          shaftPoint = instanceMatrix * shaftPoint;
+        #endif
+        vShaftPoint = (modelMatrix * shaftPoint).xzy * vec3(1., -1., 1.);
+      `);
+      shader.fragmentShader = `varying vec3 vShaftPoint;
+        uniform vec2 shaftAxis;
+        uniform vec3 shaftFocal, shaftOrigin;
+        uniform float shaftPitch, shaftLanding;
+        ${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
+        ${part === "step" ? `
+          vec3 offset = vShaftPoint - shaftFocal;
+          float along = dot(offset.xy, shaftAxis);
+          float across = dot(offset.xy, vec2(-shaftAxis.y, shaftAxis.x));
+          float height = offset.z - along * shaftPitch;
+          vec2 pool = vec2(along / .98, across / 1.1);
+          float spill = (1. - smoothstep(.09, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
+          float rubber = 1. - smoothstep(.12, .34, diffuseColor.r);
+          outgoingLight += spill * rubber * diffuseColor.rgb * vec3(3.1, 2.1, 1.15);
+        ` : `
+          float mouth = abs(shaftLanding - dot(vShaftPoint.xy - shaftOrigin.xy, shaftAxis));
+          float spill = 1. - smoothstep(.5, 5., mouth);
+          outgoingLight += spill * diffuseColor.rgb * vec3(.38, .26, .15);
+        `}
+        #include <opaque_fragment>
+      `);
+    };
+  }
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
@@ -421,7 +469,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                outgoingLight += diffuseColor.rgb * (.04 + .86 * light.r) * vec3(.96, 1., 1.05);
+                float trofferPool = smoothstep(.43, .54, light.r);
+                outgoingLight += diffuseColor.rgb * (-.05 + .86 * light.r + .48 * trofferPool) * vec3(.96, 1., 1.05);
                 vec2 landingOffset = vInteriorPoint.xz - vec2(-19.59, -116.48);
                 vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
                 float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.05)));
@@ -465,7 +514,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float nearFloor = 1. - smoothstep(.10, .85, height);
                 float landing = nearFloor * (1. - smoothstep(1., 10., mouth));
                 finish *= ${surface === "tread" ? ".93" : ".94 + .40 * descent"};
-                ${surface === "wall" || surface === "floor" ? "finish += landing * mix(.25, 1., step(.5, atlas.y)) * vec3(.30, .22, .14);" : ""}
+                ${surface === "floor" ? "finish += landing * mix(.25, 1., step(.5, atlas.y)) * vec3(.30, .22, .14);" : ""}
+                ${surface === "wall" ? `
+                  float lowerWall = 1. - smoothstep(.32, 1.5, height);
+                  float opening = 1. - smoothstep(1., 8., mouth);
+                  finish += opening * lowerWall * mix(.57, 1., step(.5, atlas.y)) * vec3(.35, .25, .15);
+                ` : ""}
               ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
@@ -494,5 +548,5 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
       }
     };
   }
-  return { shade, dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };
+  return { shade, shadeShaft, dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };
 }
