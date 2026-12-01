@@ -42,7 +42,7 @@ describe("FadeAwareGTAOPass", () => {
     const fx = new PostFx(renderer, scene, new THREE.PerspectiveCamera());
     fx.setOcclusionExcluded(routes, markers);
     const gtao = fx.passes.find((pass) => pass instanceof GTAOPass)!;
-    gtao.render(renderer, fx.composer.writeBuffer, fx.composer.readBuffer);
+    gtao.render(renderer, fx.composer.writeBuffer, fx.composer.readBuffer, 0, false);
 
     expect(normalDraws).toEqual(["tread"]);
     expect(markers.visible).toBe(true);
