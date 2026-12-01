@@ -14,7 +14,7 @@ type Surface = "floor" | "wall" | "ceiling" | "fitting" | "tread" | "pedestrian"
 const floorRoughness = .35;
 
 // The guided B3–B6 descent identifies the shared three-lane S2 enclosure.
-function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
+function s2Shaft(layout: Layout) {
   const run = layout.runs.find((run) => run.edgeId === "e:ac906cd95e89401b9b11858e02f20895");
   if (!run) return;
   const section = stairShaftGroups(layout.runs).findIndex((group) => group.includes(run));
@@ -31,10 +31,18 @@ function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
   const y0 = Math.min(...corners.map(side)), y1 = Math.max(...corners.map(side));
   const bounds = new THREE.Vector4(x0, y0, x1 - x0, y1 - y0);
   const clearance = soffitHeight(roof, run.a) - run.a.z;
+  return { origin, axis, along, side, bounds, x1, y1, slope, clearance };
+}
+
+function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
+  const shaft = s2Shaft(layout);
+  if (!shaft) return;
+  const { origin, axis, along, side, bounds, x1, y1, slope, clearance } = shaft;
   const fixtures = emitters.filter(({ a, b, strength }) => {
     const x = (along(a) + along(b)) / 2, y = (side(a) + side(b)) / 2;
     const h = (a.z + b.z) / 2 - origin.z - slope * x;
-    return strength === 1 && x >= x0 && x <= x1 && y >= y0 && y <= y1 && Math.abs(h - clearance) < .4;
+    return strength === 1 && x >= bounds.x && x <= x1 &&
+      y >= bounds.y && y <= y1 && Math.abs(h - clearance) < .4;
   });
   const texture = bakeInteriorLightmap(bounds, fixtures.map(({ a, b }) => ({
     x: (along(a) + along(b)) / 2, y: (side(a) + side(b)) / 2,
@@ -135,6 +143,77 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
   texture.needsUpdate = true;
   return { texture, bounds: new THREE.Vector4(x0, y0, width * cell, height * cell),
     height: new THREE.Vector2(level.z, level.ceilingZ - level.z) };
+}
+
+/** Preview light for the long shaft and platform surfaces. */
+export function previewUndergroundLight(
+  layout: Layout, emitters: UndergroundEmitter[], shaftSurfaces: THREE.MeshStandardMaterial[],
+  platformFloor: THREE.MeshStandardMaterial,
+) {
+  const shaft = s2Shaft(layout);
+  const deck = platformLightmap(layout, emitters, true);
+  for (const material of shaftSurfaces) if (shaft) {
+    shadePreview(material, "shaft", {
+      shaftOrigin: { value: shaft.origin }, shaftAxis: { value: shaft.axis },
+      shaftBounds: { value: shaft.bounds },
+      shaftPitch: { value: new THREE.Vector2(shaft.slope, shaft.clearance) },
+    }, "uniform vec3 shaftOrigin; uniform vec2 shaftAxis, shaftPitch; uniform vec4 shaftBounds;", `
+      vec2 offset = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z) - shaftOrigin.xy;
+      vec2 metres = vec2(dot(offset, shaftAxis), dot(offset, vec2(-shaftAxis.y, shaftAxis.x)));
+      vec2 at = metres - shaftBounds.xy;
+      float height = vPreviewLightPoint.y - shaftOrigin.z - metres.x * shaftPitch.x;
+      float mouth = shaftBounds.z - at.x;
+      float extent = smoothstep(-1.5, 1.0, at.x) * smoothstep(-4.0, 0.0, mouth) *
+        smoothstep(-.40, 0., min(at.y, shaftBounds.w - at.y)) *
+        smoothstep(-.55, -.10, height) * (1. - smoothstep(shaftPitch.y + .25, shaftPitch.y + .7, height));
+      // The lower opening lights the last stretch of the incline. The shaft
+      // itself picks up the warmer colour of the strips inside it.
+      float landing = 1. - smoothstep(0., 17., mouth);
+      vec3 warm = vec3(1.07, .96, .80);
+      vec3 lit = outgoingLight * mix(warm * .80, vec3(1.10, 1.22, 1.35), landing);
+      lit += diffuseColor.rgb * mix(.08 * warm, vec3(.39, .46, .54), landing);
+      outgoingLight = mix(outgoingLight, lit, extent);
+    `);
+  }
+  if (deck) shadePreview(platformFloor, "platform", {
+    deckLight: { value: deck.texture }, deckBounds: { value: deck.bounds }, deckHeight: { value: deck.height },
+  }, "uniform sampler2D deckLight; uniform vec4 deckBounds; uniform vec2 deckHeight;", `
+    vec2 at = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z);
+    vec2 uv = (at - deckBounds.xy) / deckBounds.zw;
+    if (abs(vPreviewLightPoint.y - deckHeight.x) < .12) {
+      float pool = texture2D(deckLight, uv).r;
+      vec3 viewDir = normalize(cameraPosition - vPreviewLightPoint);
+      vec2 mirror = at - vec2(viewDir.x, -viewDir.z) * (deckHeight.y - .10) / max(viewDir.y, .08);
+      vec2 reflected = (mirror - deckBounds.xy) / deckBounds.zw;
+      float gloss = texture2D(deckLight, reflected).a * smoothstep(.08, .30, viewDir.y);
+      vec3 spill = vec3(.93, .98, 1.04);
+      outgoingLight = outgoingLight * .95 + diffuseColor.rgb * (.24 + .72 * pool) * spill + .13 * gloss * spill;
+    }
+  `);
+  return { dispose() { deck?.texture.dispose(); } };
+}
+
+function shadePreview(
+  material: THREE.MeshStandardMaterial, key: string, uniforms: Record<string, THREE.IUniform>,
+  declarations: string, light: string,
+) {
+  const patch = material.onBeforeCompile;
+  material.customProgramCacheKey = () => `shinjuku-preview-light-${key}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    patch.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    const varying = "varying vec3 vPreviewLightPoint;\n";
+    shader.vertexShader = varying + shader.vertexShader.replace("#include <worldpos_vertex>", `
+      #include <worldpos_vertex>
+      vec4 previewLightPoint = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        previewLightPoint = instanceMatrix * previewLightPoint;
+      #endif
+      vPreviewLightPoint = (modelMatrix * previewLightPoint).xyz;
+    `);
+    shader.fragmentShader = varying + declarations + "\n" +
+      shader.fragmentShader.replace("#include <opaque_fragment>", light + "\n#include <opaque_fragment>");
+  };
 }
 
 /**

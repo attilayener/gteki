@@ -1722,6 +1722,7 @@ tactileTexture	function	stations/shinjuku/scene/textures.ts
 tileTextures	function	stations/shinjuku/scene/textures.ts
 wallTexture	function	stations/shinjuku/scene/textures.ts
 UndergroundEmitter	interface	stations/shinjuku/scene/underground-look.ts
+previewUndergroundLight	function	stations/shinjuku/scene/underground-look.ts
 undergroundLook	function	stations/shinjuku/scene/underground-look.ts
 AuditResult	interface	stations/shinjuku/test/fare-boundary-audit.ts
 BodySweep	class	stations/shinjuku/test/fare-boundary-audit.ts

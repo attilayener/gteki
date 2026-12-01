@@ -24,7 +24,7 @@ import { buildIdentityBoards } from "./identity.ts";
 import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
-import type { UndergroundEmitter } from "./underground-look.ts";
+import { previewUndergroundLight, type UndergroundEmitter } from "./underground-look.ts";
 import type { loadArrivalDoors, loadExitLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
@@ -904,7 +904,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
   const shell = escalatorShellGeometry(layout, bundle);
   const emitters = opts.exitLook ? [] as UndergroundEmitter[] : undefined;
-  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
+  const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
     m.name = roof.spaceId;
@@ -1457,6 +1457,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // bake `uv1` into every floor mesh, so the merged floor keeps its AO coordinates.
   mergeStaticLevelMeshes(root, "level-B6", track);
   if (!opts.exitLook) bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
+  if (opts.previewNext) track(previewUndergroundLight(layout,
+    fixtures.map(({ a, b, ground }) => ({ a, b, ground, strength: 1 })),
+    [mat.wall, mat.wallRoom, mat.ceiling, mat.floor, mat.floorPaid, mat.escStep, mat.escTruss, mat.stair, mat.riser],
+    mat.floorPlatform));
   // Batch names say what is inside. The steel batch is the stair handrails and brackets, escalator trusses and
   // skirts, fare/access fence rails and posts, lift-portal door finishes and level trim: ~50k triangles in all,
   // of which the portals are only ~650 (#72). The batch used to inherit the name "elevator-portal:finish".
@@ -2426,6 +2430,7 @@ function buildUndergroundLighting(
     groups.get(lv.floorId)!.add(light);
     track(light);
   }
+  return fixtures;
 }
 
 /** Escalators on the guided walk (the Golden Slice m1–m3 bank): their bank gets its level's head fill light. */
