@@ -76,9 +76,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
-      (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i)
-      // Tobu's illustrative counter labels must fit the shared 1024px atlas.
-      .map(f => tobu ? { ...f, tenants: f.tenants.slice(0,40) } : f) } });
+      (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i) } });
   // Keep accepted counter positions when a station entrance tie is skipped.
   if (row.skippedEntrances && !tobu) layout.counters = layout.counters.filter(([,z]) =>
     !row.skippedEntrances.some(e => Math.abs(e.point[1]! - z) < 4));
@@ -98,7 +96,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   return layout;
 });
 
-export const ikebukuroDepatoLayouts = () => [plan(), ...rolloutPlans()];
+export const ikebukuroDepatoLayouts = () => [plan(), ...rolloutPlans(), luminePlan()];
 
 const pparco = rolloutData.stores.find(row => row.id === "ikebukuro-pparco")!;
 const { landing, accessBay, sidewalk, exit: pparcoExit, frontage } = pparco.streetApproach!;
@@ -201,8 +199,8 @@ export function previewBundle(bundle: StationBundle): StationBundle {
 
 /** One station hook: wrap context loading, open the station shell and attach the reusable kit. */
 export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
-  const THREE = ctx.THREE, stationLayouts = ikebukuroDepatoLayouts();
-  const layout = stationLayouts[0]!, layouts = [...stationLayouts, luminePlan()];
+  const THREE = ctx.THREE, layouts = ikebukuroDepatoLayouts();
+  const layout = layouts[0]!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const volume = (left: number, right: number, front: number, back: number, low: number, high: number): CutRegion => ({
     key: {}, bounds: new THREE.Box3(new THREE.Vector3(left, low, front), new THREE.Vector3(right, high, back)), clip: null,
@@ -222,7 +220,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
-  const stationRollout = stationLayouts.slice(1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
+  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
   const rolloutRooms = stationRollout.flatMap(p => {
     const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
     // A street-only tie opens the street shell and leaves the station concourses intact.
