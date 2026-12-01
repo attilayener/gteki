@@ -122,6 +122,34 @@ test("no WebGL (J14) @phone", async ({ page }, info) => {
   recordJ14(info, { noWebGL: { message: (await message.innerText()).trim() } });
 });
 
+test("Shinjuku episode starts loading after first control @phone", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const card = document.querySelector<HTMLElement>(".cold-open");
+      if (!card || card.hidden) return;
+      performance.mark("first-control");
+      observer.disconnect();
+    });
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  });
+  await ready(page, "/?next=1", info);
+  const bytes = await page.evaluate(() => {
+    const control = performance.getEntriesByName("first-control")[0]!.startTime;
+    return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter(entry => entry.responseEnd <= control).reduce((sum, entry) => sum + entry.transferSize, 0);
+  });
+  console.log(`[episode-cold-open] ${info.project.name}: ${bytes} bytes through first control`);
+  const episodeStart = await page.waitForFunction(() => {
+    const request = performance.getEntriesByType("resource")
+      .find(entry => /\/shinjuku-episode(?:-[^/]+)?\.(?:js|ts)$/.test(new URL(entry.name).pathname));
+    const control = performance.getEntriesByName("first-control")[0];
+    return request && control ? { request: request.startTime, control: control.startTime } : null;
+  }, null, { timeout: 10_000 });
+  const { request, control } = await episodeStart.jsonValue();
+  expect(request, "The episode module must be requested after the opening controls appear").toBeGreaterThan(control);
+});
+
 for (const url of ["/", "/?next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });

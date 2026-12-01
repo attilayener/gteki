@@ -392,6 +392,7 @@ export class App {
           const finishLift = () => {
             this.removeBootCard();
             if (this.coldOpen) cold.hidden = false;
+            this.explorer.openingControlsVisible = true;
           };
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishLift();
           else setTimeout(finishLift, poster ? 400 : 250);
