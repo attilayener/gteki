@@ -4241,7 +4241,7 @@ export class Explorer {
       const direction = verbTarget.sub(position);
       if (verb?.toward) {
         const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
-        const catOffset = portrait && verb.rub ? 0.29 : 0.20;
+        const catOffset = phoneMeow ? 0.10 : portrait && verb.rub ? 0.29 : 0.20;
         const azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
         const range = Math.hypot(direction.x, direction.z);
         if (phoneMeow) {
