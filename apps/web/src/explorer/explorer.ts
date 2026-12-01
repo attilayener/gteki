@@ -4203,12 +4203,14 @@ export class Explorer {
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
-    // Keep the cat readable on the portrait walk as the shaft lens eases out.
-    const walkZoom = portrait ? 16 * (1 - downhill) * (1 - arrival) : 0;
-    const followFov = lens - walkZoom + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
+    const followFov = lens + 7 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 18 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
-    this.setFov(THREE.MathUtils.lerp(rideFov, verb?.toward ? (portrait ? 70 : 59) : (portrait ? 59 : 48), verbWeight), snap, dt);
+    // Catch up with the walking pose as the wide shaft lens releases.
+    const walkingRelease = this.camera.fov > rideFov ? portraitWalk * (1 - ride) * (1 - verbWeight) : 0;
+    const verbFov = verb?.toward ? (portrait ? (verb.rub ? 70 : 76) : 59) : (portrait ? 59 : 48);
+    this.setFov(THREE.MathUtils.lerp(rideFov, verbFov, verbWeight), snap, dt * (1 + walkingRelease));
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
@@ -4228,7 +4230,17 @@ export class Explorer {
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
     ), FOLLOW.aim);
-    if (verbTarget) target.lerp(position.clone().addScaledVector(verbTarget.sub(position).normalize(), FOLLOW.aim), verbWeight);
+    if (verbTarget) {
+      const direction = verbTarget.sub(position);
+      if (verb?.toward) {
+        const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
+        const azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(0.20 * tanHalfFov * this.camera.aspect);
+        const range = Math.hypot(direction.x, direction.z);
+        direction.x = -Math.sin(azimuth) * range;
+        direction.z = -Math.cos(azimuth) * range;
+      }
+      target.lerp(position.clone().addScaledVector(direction.normalize(), FOLLOW.aim), verbWeight);
+    }
     this.camera.lookAt(target);
     this.qaSceneTarget?.copy(target);
     const forward = this.camera.getWorldDirection(new THREE.Vector3());

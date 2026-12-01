@@ -1386,7 +1386,7 @@ export function buildCrowd(
         const bodyTurn = answer.rub ? weight : Math.min(1, elapsedReply / 0.55, remaining / 0.42);
         heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * bodyTurn;
         const nod = Math.sin(Math.PI * clamp((elapsedReply - 0.34) / 0.55, 0, 1));
-        glanceDown = (answer.rub ? 0.65 : 0.64 + 0.32 * nod) * weight;
+        glanceDown = (answer.rub ? 0.84 : 0.64 + 0.32 * nod) * weight;
         crouch = answer.rub ? weight : 0;
       }
       q.setFromAxisAngle(up, heading);

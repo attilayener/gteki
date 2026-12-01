@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
 import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 import { clearWalkElevation, Explorer } from "./explorer.ts";
@@ -7,6 +9,8 @@ import { guidePaceSpans, type PaceSpan } from "./guidePace.ts";
 import { samplePolyline } from "./walker.ts";
 import type { IdentityBoard } from "./identityBoards.ts";
 import { explorerTargets } from "./raycast.ts";
+import { loadGlbAvatar } from "./avatarGlb.ts";
+import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
 
 /** Exercise the real camera wiring with CPU raycasts; no renderer or browser is constructed. */
 function cameraStand() {
@@ -678,25 +682,43 @@ describe("Explorer guide stair lens", () => {
     } else expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
 
-  it("keeps the cat large enough one second after a portrait escalator ride", () => {
+  it("keeps the animated cat at walking scale after a portrait escalator ride", async () => {
+    const asset = Uint8Array.from(readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url)));
+    // The Node runner needs the real mesh and animation, with no browser image decoding.
+    const gltf = await new GLTFLoader().register(() => ({ name: "geometry-only", loadTexture: async () => new THREE.Texture() })).parseAsync(asset.buffer, "");
+    const rig = await loadGlbAvatar("cat.glb", { quality: "low", heightM: CAT_AVATAR_HEIGHT_M, cat: true, loader: { loadAsync: async () => gltf } });
     const state = Object.assign(cameraStand(), {
       previewNext: true, catAvatar: true, mode: "guide", camDistance: CAT_SCALE.distance,
-      escalatorProgress: 1, pitch: CAT_SCALE.pitch,
+      escalatorProgress: 1, pitch: CAT_SCALE.pitch, avatarRig: rig, avatar: rig.root,
     });
     state.camera.aspect = 390 / 844;
     state.camera.fov = 105;
     state.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
       (Explorer.prototype as unknown as { setFov(target: number, snap: boolean, dt: number): void }).setFov.call(state, target, snap, dt);
     });
-    for (let i = 0; i < 60; i++) {
-      state.pos.z -= 0.9 / 60;
+    for (let i = 1; i <= 120; i++) {
+      state.pos.z -= 3.4 / 60;
+      state.avatar.position.copy(state.pos);
+      rig.update(1 / 60, 3.4);
       place(state);
+      if (i % 60 !== 0) continue;
+      state.camera.updateMatrixWorld();
+      state.avatar.updateMatrixWorld(true);
+      const vertex = new THREE.Vector3();
+      let top = -Infinity, bottom = Infinity;
+      state.avatar.traverse((object) => {
+        if (!(object instanceof THREE.SkinnedMesh)) return;
+        object.skeleton.update();
+        for (let v = 0; v < object.geometry.getAttribute("position").count; v++) {
+          object.getVertexPosition(v, vertex).applyMatrix4(object.matrixWorld).project(state.camera);
+          top = Math.max(top, vertex.y);
+          bottom = Math.min(bottom, vertex.y);
+        }
+      });
+      expect((top - bottom) / 2, `at ${i / 60} s`).toBeGreaterThanOrEqual(0.14);
+      expect((top - bottom) / 2, `at ${i / 60} s`).toBeLessThanOrEqual(0.20);
     }
-    state.camera.updateMatrixWorld();
-    // Project the cat's floor-to-head height, without counting a raised tail.
-    const feet = state.pos.clone().project(state.camera);
-    const head = state.pos.clone().add(new THREE.Vector3(0, 0.19, 0)).project(state.camera);
-    expect((head.y - feet.y) / 2).toBeGreaterThanOrEqual(0.14);
+    rig.dispose();
   });
 
   it.each(["stairs", "escalator"] as const)("widens on shallow %s and holds across a short landing", (mode) => {
