@@ -6,14 +6,35 @@
     <meta name="theme-color" content="#0b1018" />
     <script>
       const params = new URLSearchParams(location.search);
+      const lang = params.get("lang");
+      document.documentElement.lang = lang === "ja" || lang === "en"
+        ? lang : navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
       if (params.get("open") !== "search" && !params.has("from") && !params.has("to") && (params.get("station") ?? "shinjuku") === "shinjuku") {
         document.documentElement.dataset.coldOpen = "1";
+        const next = params.get("next") === "1";
+        const look = params.get("look");
+        const band = params.get("qaTimeBand");
+        const hour = Number(new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23",
+        }).format(new Date()));
+        // Match the default station look and the preview's Exit 1 light band.
+        const night = next ? band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21))
+          : ["night", "dusk"].includes(look) || (!["day", "anime"].includes(look) &&
+            (["night", "dusk", "evening"].includes(band) || (!["morning", "midday", "day", "afternoon"].includes(band) && (hour < 6 || hour >= 18))));
+        if (next || look !== "legacy") {
+          for (const device of ["desktop", "phone"]) {
+            const variant = next ? "-next" : "";
+            const light = night ? "-night" : "";
+            document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/poster-${device}${variant}${light}.webp")`);
+          }
+        }
       }
     </script>
     <style>
       #cold-open-poster { display: none; position: fixed; inset: 0; z-index: 100; color: #e8eef6; font-family: system-ui, sans-serif; flex-direction: column; align-items: center; justify-content: center; gap: 12px; opacity: 1; transition: opacity 400ms; }
-      html[data-cold-open="1"] #cold-open-poster:not([hidden]) { display: flex; background: linear-gradient(#0b101855, #0b1018bb), url("./cold-open/poster-desktop.webp") center / cover; }
-      #cold-open-poster.lifting { opacity: 0; pointer-events: none; }
+      html[data-cold-open="1"] #cold-open-poster:not([hidden]) { display: flex; background: linear-gradient(#0b101855, #0b1018bb), var(--boot-image, none) center / cover; }
+      #cold-open-poster { --boot-image: var(--boot-desktop, none); }
+      #cold-open-poster.lifting { --boot-image: none; opacity: 0; pointer-events: none; }
       #cold-open-poster .boot-brand { font-weight: 800; letter-spacing: .04em; color: #5ef0ff; }
       #cold-open-poster .boot-title { font-size: 40px; font-weight: 700; }
       #cold-open-poster .boot-sub { font-size: 15px; }
@@ -21,7 +42,7 @@
       #cold-open-poster .boot-fill { height: 100%; width: 4%; background: #5ef0ff; transition: width 300ms; }
       #cold-open-poster .boot-status { font-size: 13px; color: #bcc8d8; }
       @media (orientation: portrait) {
-        html[data-cold-open="1"] #cold-open-poster:not([hidden]) { background-image: linear-gradient(#0b101855, #0b1018bb), url("./cold-open/poster-phone.webp"); }
+        #cold-open-poster { --boot-image: var(--boot-phone, none); }
       }
       @media (max-width: 480px) {
         #cold-open-poster { padding-bottom: 96px; box-sizing: border-box; }
@@ -35,11 +56,20 @@
   <body>
     <div id="cold-open-poster">
       <div class="boot-brand logo">GTEki</div>
-      <div class="boot-title">Shinjuku</div>
-      <div class="boot-sub">Toei Oedo Line</div>
-      <div class="boot-track" role="progressbar" aria-label="Loading…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><div class="boot-fill"></div></div>
-      <div class="boot-status">Loading…</div>
+      <div class="boot-title">新宿</div>
+      <div class="boot-sub">都営大江戸線</div>
+      <div class="boot-track" role="progressbar" aria-label="読み込み中…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4"><div class="boot-fill"></div></div>
+      <div class="boot-status">読み込み中…</div>
     </div>
+    <script>
+      if (document.documentElement.lang === "en") {
+        const poster = document.getElementById("cold-open-poster");
+        poster.querySelector(".boot-title").textContent = "Shinjuku";
+        poster.querySelector(".boot-sub").textContent = "Toei Oedo Line";
+        poster.querySelector(".boot-track").setAttribute("aria-label", "Loading…");
+        poster.querySelector(".boot-status").textContent = "Loading…";
+      }
+    </script>
     <div id="app"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>
