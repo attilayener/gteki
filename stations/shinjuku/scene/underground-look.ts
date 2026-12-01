@@ -33,9 +33,9 @@ function s2Shaft(layout: Layout) {
   const clearance = soffitHeight(roof, run.a) - run.a.z;
   const down = slope < 0 ? axis : axis.clone().negate();
   const upper = slope < 0 ? run.a : run.b;
-  // The near end of the third skirt strip meets the guide just after m5.
-  const focal = new THREE.Vector3(upper.x + down.x * 9.35, upper.y + down.y * 9.35,
-    upper.z - Math.abs(slope) * 9.35);
+  // Cast the skirt strip's warm pool onto the treads below it, clear of the cat at m5.
+  const focal = new THREE.Vector3(upper.x + down.x * 9.52 + down.y * .59,
+    upper.y + down.y * 9.52 - down.x * .59, upper.z - Math.abs(slope) * 9.52);
   return { origin, axis, along, side, bounds, x1, y1, slope, clearance, focal };
 }
 
@@ -107,8 +107,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
   const pixels = new Uint8Array(width * height * 4);
   const stamp = (a: XY, b: XY, reach: number, channel: number, intensity: (across: number, along: number) => number) => {
     const dx = b.x - a.x, dy = b.y - a.y, length = stableHypot(dx, dy);
-    if (length < 1e-6) return;
-    const ux = dx / length, uy = dy / length;
+    const ux = length ? dx / length : 1, uy = length ? dy / length : 0;
     const minX = Math.max(0, Math.floor((Math.min(a.x, b.x) - x0 - reach) / cell));
     const maxX = Math.min(width, Math.ceil((Math.max(a.x, b.x) - x0 + reach) / cell));
     const minY = Math.max(0, Math.floor((Math.min(a.y, b.y) - y0 - reach) / cell));
@@ -121,8 +120,8 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
       pixels[index] = Math.max(pixels[index]!, Math.round(255 * intensity(across, along)));
     }
   };
-  for (const { a, b, ground, strength } of emitters) {
-    if (strength !== 1 || Math.abs(ground.z - level.z) > .18) continue;
+  const troffers = emitters.filter(({ ground, strength }) => strength === 1 && Math.abs(ground.z - level.z) <= .18);
+  for (const { a, b, ground } of troffers) {
     const shorten = (p: XY, q: XY) => ({ x: THREE.MathUtils.lerp(p.x, q.x, .23), y: THREE.MathUtils.lerp(p.y, q.y, .23) });
     stamp(shorten(a, b), shorten(b, a), 4.25, 0, (across, along) =>
       Math.exp(-across * across * (preview ? .39 : .55) - along * along * (preview ? 1.4 : 2.5)) *
@@ -133,6 +132,35 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
       stamp(a, b, spread * 4, 3, (across, along) =>
         Math.exp(-.5 * (across * across + along * along) / (spread * spread)));
     }
+  }
+  let arrivalLight: THREE.SpotLight | undefined;
+  if (preview && troffers.length) {
+    // The guide stops at Oedo's arrival node n:e31954cb. Open the nearest mounted
+    // troffer's beam just enough for its falloff to reach that spot.
+    const stop = new THREE.Vector3(-20.23, level.z, -114.87);
+    const segment = new THREE.Line3();
+    const nearest = new THREE.Vector3();
+    let distance = Infinity;
+    for (const { a, b } of troffers) {
+      segment.start.set(a.x, a.z, -a.y);
+      segment.end.set(b.x, b.z, -b.y);
+      const point = segment.closestPointToPoint(stop, true, new THREE.Vector3());
+      const gap = stop.distanceToSquared(point);
+      if (gap < distance) {
+        nearest.copy(point);
+        distance = gap;
+      }
+    }
+    const radius = Math.hypot(stop.x - nearest.x, stop.z - nearest.z);
+    const heightAboveDeck = nearest.y - stop.y;
+    const angle = Math.atan2(radius * 1.35, heightAboveDeck);
+    arrivalLight = new THREE.SpotLight("#f6f4ee", 48, heightAboveDeck + 4, angle, .46, 2);
+    arrivalLight.name = "arrival-troffer-fill";
+    arrivalLight.position.copy(nearest);
+    arrivalLight.target.position.set(nearest.x, stop.y, nearest.z);
+    const center = { x: nearest.x, y: -nearest.z };
+    stamp(center, center, radius * 3, 0,
+      (across, along) => Math.exp(-.73 * (across * across + along * along) / (radius * radius)));
   }
   const pointKey = ({ x, y }: XY) => `${x.toFixed(3)},${y.toFixed(3)}`;
   const trackEnds = new Set(walls.filter(({ kind }) => kind === "trackside").flatMap(({ a, b }) => [pointKey(a), pointKey(b)]));
@@ -148,7 +176,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return { texture, bounds: new THREE.Vector4(x0, y0, width * cell, height * cell),
-    height: new THREE.Vector2(level.z, level.ceilingZ - level.z) };
+    height: new THREE.Vector2(level.z, level.ceilingZ - level.z), arrivalLight };
 }
 
 /**
@@ -242,18 +270,16 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
   const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
-  function shadeShaft(material: THREE.MeshStandardMaterial, part: "step" | "skirt") {
+  function shadeShaft(material: THREE.MeshStandardMaterial) {
     if (!s2) return;
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => `${key}-preview-shaft-${part}`;
+    material.customProgramCacheKey = () => `${key}-preview-shaft-step`;
     material.onBeforeCompile = (shader, renderer) => {
       patch.call(material, shader, renderer);
       shader.uniforms.shaftAxis = { value: s2.axis };
       shader.uniforms.shaftPitch = { value: s2.pitch.x };
       shader.uniforms.shaftFocal = { value: s2.focal };
-      shader.uniforms.shaftLanding = { value: s2.pitch.x < 0 ? s2.bounds.x + s2.bounds.z : s2.bounds.x };
-      shader.uniforms.shaftOrigin = { value: s2.origin };
       shader.vertexShader = `varying vec3 vShaftPoint;\n${shader.vertexShader}`.replace("#include <worldpos_vertex>", `
         #include <worldpos_vertex>
         vec4 shaftPoint = vec4(transformed, 1.);
@@ -264,23 +290,17 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
       `);
       shader.fragmentShader = `varying vec3 vShaftPoint;
         uniform vec2 shaftAxis;
-        uniform vec3 shaftFocal, shaftOrigin;
-        uniform float shaftPitch, shaftLanding;
+        uniform vec3 shaftFocal;
+        uniform float shaftPitch;
         ${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
-        ${part === "step" ? `
           vec3 offset = vShaftPoint - shaftFocal;
           float along = dot(offset.xy, shaftAxis);
           float across = dot(offset.xy, vec2(-shaftAxis.y, shaftAxis.x));
           float height = offset.z - along * shaftPitch;
-          vec2 pool = vec2(along / 1.12, across / 1.22);
-          float spill = (1. - smoothstep(.23, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
+          vec2 pool = vec2(along / .94, across / .92);
+          float spill = (1. - smoothstep(.10, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
           float rubber = 1. - smoothstep(.12, .34, diffuseColor.r);
           outgoingLight += spill * rubber * diffuseColor.rgb * vec3(5.9, 3.9, 1.95);
-        ` : `
-          float mouth = abs(shaftLanding - dot(vShaftPoint.xy - shaftOrigin.xy, shaftAxis));
-          float spill = 1. - smoothstep(.5, 5., mouth);
-          outgoingLight += spill * diffuseColor.rgb * vec3(.38, .26, .15);
-        `}
         #include <opaque_fragment>
       `);
     };
@@ -514,12 +534,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float nearFloor = 1. - smoothstep(.10, .85, height);
                 float landing = nearFloor * (1. - smoothstep(1., 10., mouth));
                 finish *= ${surface === "tread" ? ".93" : ".94 + .40 * descent"};
-                ${surface === "floor" ? "finish += landing * mix(.25, 1., step(.5, atlas.y)) * vec3(.30, .22, .14);" : ""}
-                ${surface === "wall" ? `
-                  float lowerWall = 1. - smoothstep(.32, 1.5, height);
-                  float opening = 1. - smoothstep(1., 8., mouth);
-                  finish += opening * lowerWall * mix(.57, 1., step(.5, atlas.y)) * vec3(.35, .25, .15);
-                ` : ""}
+                ${surface === "wall" || surface === "floor" ? "finish += landing * mix(.25, 1., step(.5, atlas.y)) * vec3(.30, .22, .14);" : ""}
               ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
@@ -548,5 +563,6 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
       }
     };
   }
-  return { shade, shadeShaft, dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };
+  return { shade, shadeShaft, arrivalLight: s3?.arrivalLight,
+    dispose() { lamps.dispose(); joints.dispose(); s2?.texture.dispose(); s3?.texture.dispose(); } };
 }
