@@ -364,10 +364,9 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     const hasOtherFaces = () => {
       const clipPlanes = first.clip!.map(plane => (p: THREE.Vector3) => -plane.distanceToPoint(p));
       for (let i = 0; i + 2 < count; i += 3) {
-        const points = [0, 1, 2].map(j => readWorld(i + j, new THREE.Vector3()));
-        const normal = points[1]!.clone().sub(points[0]!).cross(points[2]!.clone().sub(points[0]!)).normalize();
-        if (first.accepts(normal)) continue;
-        let poly = points.map(world => ({ world }));
+        for (let j = 0; j < 3; j++) readWorld(i + j, vertices[j]!);
+        if (first.accepts(readNormal())) continue;
+        let poly = vertices.map(world => ({ world }));
         for (const plane of clipPlanes) { poly = split(poly, plane)[0]; if (poly.length < 3) break; }
         if (poly.length >= 3) return true;
       }

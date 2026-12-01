@@ -118,28 +118,29 @@ export class TriangleBvh {
     const stack: [number, number, number][] = [[root, 0, n]];
     while (stack.length) {
       const [node, start, end] = stack.pop()!;
-      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      nodes[node * 3 + 1] = start;
+      nodes[node * 3 + 2] = end - start;
+      if (end - start <= LEAF) {
+        const at = node * 6;
+        bounds[at] = bounds[at + 1] = bounds[at + 2] = Infinity;
+        bounds[at + 3] = bounds[at + 4] = bounds[at + 5] = -Infinity;
+        for (let i = start; i < end; i++) {
+          const from = order[i]! * 6;
+          for (let axis = 0; axis < 3; axis++) {
+            if (triangleBounds[from + axis]! < bounds[at + axis]!) bounds[at + axis] = triangleBounds[from + axis]!;
+            if (triangleBounds[from + axis + 3]! > bounds[at + axis + 3]!) bounds[at + axis + 3] = triangleBounds[from + axis + 3]!;
+          }
+        }
+        continue;
+      }
       let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
       for (let i = start; i < end; i++) {
-        const t = order[i]!;
-        const at = t * 6;
-        if (triangleBounds[at]! < x0) x0 = triangleBounds[at]!;
-        if (triangleBounds[at + 1]! < y0) y0 = triangleBounds[at + 1]!;
-        if (triangleBounds[at + 2]! < z0) z0 = triangleBounds[at + 2]!;
-        if (triangleBounds[at + 3]! > x1) x1 = triangleBounds[at + 3]!;
-        if (triangleBounds[at + 4]! > y1) y1 = triangleBounds[at + 4]!;
-        if (triangleBounds[at + 5]! > z1) z1 = triangleBounds[at + 5]!;
-        const cx = cent[t * 3]!, cy = cent[t * 3 + 1]!, cz = cent[t * 3 + 2]!;
+        const at = order[i]! * 3;
+        const cx = cent[at]!, cy = cent[at + 1]!, cz = cent[at + 2]!;
         if (cx < cx0) cx0 = cx; if (cx > cx1) cx1 = cx;
         if (cy < cy0) cy0 = cy; if (cy > cy1) cy1 = cy;
         if (cz < cz0) cz0 = cz; if (cz > cz1) cz1 = cz;
       }
-      const at = node * 6;
-      bounds[at] = x0; bounds[at + 1] = y0; bounds[at + 2] = z0;
-      bounds[at + 3] = x1; bounds[at + 4] = y1; bounds[at + 5] = z1;
-      nodes[node * 3 + 1] = start;
-      nodes[node * 3 + 2] = end - start;
-      if (end - start <= LEAF) continue;
       // Split at the middle of the longest centroid extent; fall back to halves if that separates nothing.
       const ex = cx1 - cx0, ey = cy1 - cy0, ez = cz1 - cz0;
       const axis = ex >= ey && ex >= ez ? 0 : ey >= ez ? 1 : 2;
@@ -153,6 +154,17 @@ export class TriangleBvh {
       addNode();
       nodes[node * 3] = left;
       stack.push([left, start, split], [left + 1, split, end]);
+    }
+
+    // Children are allocated after their parent. Union their bounds instead of scanning every triangle again.
+    for (let node = nodes.length / 3 - 1; node >= 0; node--) {
+      const child = nodes[node * 3]!;
+      if (child < 0) continue;
+      const at = node * 6, left = child * 6, right = left + 6;
+      for (let axis = 0; axis < 3; axis++) {
+        bounds[at + axis] = Math.min(bounds[left + axis]!, bounds[right + axis]!);
+        bounds[at + axis + 3] = Math.max(bounds[left + axis + 3]!, bounds[right + axis + 3]!);
+      }
     }
 
     const tris = new Float32Array(n * 9);
