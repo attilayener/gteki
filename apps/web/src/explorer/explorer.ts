@@ -49,7 +49,7 @@ import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
-import { catTapHit, type CatPose } from "./catMeow.ts";
+import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
 import { contactShadow, placePawShadows } from "./contactShadow.ts";
@@ -412,7 +412,7 @@ export class Explorer {
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3 } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
@@ -591,7 +591,7 @@ export class Explorer {
       if (this.catPose?.kind === "idle") this.catPose = null;
       if (event instanceof KeyboardEvent && event.type === "keydown" && !event.repeat &&
           !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey &&
-          takesWalkKey(event.target as HTMLElement | null, event.code)) {
+          (takesWalkKey(event.target as HTMLElement | null, event.code) || this.catVerbBar?.contains(event.target as Node))) {
         if (event.code === "KeyM") this.catVerb("meow");
         if (event.code === "KeyG") this.catVerb("sit");
         if (event.code === "KeyR") this.catVerb("rub");
@@ -2349,6 +2349,7 @@ export class Explorer {
     // The avatar appears at the new spot facing the new heading (no run blend from the old one).
     this.lastAvatarPos.copy(this.pos);
     this.bodyYaw = this.yaw;
+    this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
     this.frameInitialIdentity();
@@ -3645,11 +3646,24 @@ export class Explorer {
     this.stepCatTap();
     if (this.catAvatar) this.avatarRig?.setTurnLead?.(this.mode !== "overview" && motion.speed > 0 && dt > 0 ? angleDelta(previousYaw, motion.yaw) / (dt * CAT_TURN_RATE) : 0);
     if (this.catAvatar) this.avatarRig?.setLookPitch?.(this.mode === "overview" ? 0 : this.pitch);
-    this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
     this.stepPaws(dt, motion.speed);
     this.avatar.position.copy(this.pos);
     this.avatar.rotation.y = this.bodyYaw;
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
+    this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
+    const bar = this.catVerbBar;
+    if (bar && !bar.hidden) {
+      const cat = this.catScreenBox();
+      const controls = bar.getBoundingClientRect();
+      const phone = innerWidth <= 720;
+      const previousY = phone ? parseFloat(bar.style.getPropertyValue("--cat-verbs-y")) || 0 : 0;
+      const top = controls.top - previousY;
+      const bottom = controls.bottom - previousY;
+      const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < bottom && cat.bottom > top;
+      const y = phone && overlaps ? Math.floor(cat.top - bottom - 4) : 0;
+      if (y !== previousY) bar.style.setProperty("--cat-verbs-y", `${y}px`);
+      bar.classList.toggle("cat-verbs-covered", !phone && overlaps);
+    }
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
@@ -3740,22 +3754,41 @@ export class Explorer {
 
   private catVerbsActive(): boolean {
     return this.previewNext && this.catAvatar && this.station?.key === "shinjuku" &&
-      this.phase === "ready" && this.mode !== "overview" && this.openingState !== "active" && !this.catRidingEscalator();
+      this.phase === "ready" && this.mode === "walk" && this.openingState !== "active";
   }
 
   private catVerb(verb: "meow" | "sit" | "rub"): void {
     if (!this.catVerbsActive()) return;
     this.catStillSeconds = 0;
-    if (verb === "meow") { this.catPose = null; this.meow(); return; }
-    const toward = verb === "rub" ? this.stationScene?.reactToCat?.("rub", this.pos) : null;
-    const kind = verb === "sit" ? "sit" : toward ? "rub" : "sniff";
-    this.catPose = { kind, seconds: 0, toward: toward ?? undefined };
+    const toward = verb === "sit" ? undefined : this.stationScene?.reactToCat?.(verb, this.pos) ?? undefined;
+    const kind = verb === "rub" && !toward ? "sniff" : verb;
+    const pose: NonNullable<Explorer["catPose"]> = { kind, seconds: 0, toward };
+    this.catPose = pose;
+    if (kind === "rub" && toward) {
+      const dx = toward.x - this.pos.x, dz = toward.z - this.pos.z;
+      const yaw = Math.atan2(-dz, dx) + Math.PI;
+      const rubSide = (heading: number, side: number) => ({
+        yaw: heading, side,
+        shin: toward.clone().addScaledVector(new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading)), 0.095),
+        inPlace: false,
+      });
+      const usual = rubSide(yaw, -1);
+      const opposite = rubSide(yaw + Math.PI, 1);
+      const clear = (rub: typeof usual) => [0.42, 0.82, 1.2, 1.6, 1.98].every((seconds) =>
+        this.catRubClear(this.catRubFrame(rub.yaw, rub.side, rub.shin, seconds).target));
+      pose.rub = clear(usual) ? usual : clear(opposite) ? opposite : { ...usual, inPlace: true };
+    }
+    if (kind === "meow") {
+      if (this.catMeowSound && this.ensureAudio()) this.catMeowSound(this.audio!.context, this.audio!.master);
+      return;
+    }
     if (this.ensureAudio()) playCatGesture(this.audio!.context, this.audio!.master, kind);
   }
 
   private stepCatVerbs(dt: number, speed: number): void {
     const bar = this.catVerbBar!;
     bar.hidden = !this.catVerbsActive();
+    bar.classList.toggle("cat-verbs-shot", !bar.hidden && this.catPose !== null && this.catPose.kind !== "idle");
     if (bar.hidden) {
       this.catStillSeconds = 0;
       this.catPose = null;
@@ -3766,28 +3799,54 @@ export class Explorer {
     if (speed > 0.05 || motion.x || motion.y) this.catStillSeconds = 0;
     else this.catStillSeconds += dt;
     if (this.catPose?.kind === "idle" && this.catStillSeconds < 5) this.catPose = null;
-    if (this.catPose && this.catPose.kind !== "idle" && this.catPose.seconds >= 1.6) this.catPose = null;
+    if (this.catPose && this.catPose.kind !== "idle" && this.catPose.seconds >= CAT_VERB_SECONDS) this.catPose = null;
     if (!this.catPose && this.catStillSeconds >= 5) this.catPose = { kind: "idle", seconds: 0 };
     const pose = this.catPose;
     if (pose) pose.seconds += dt;
-    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0);
-    if (pose?.toward && speed < 0.05) {
-      const dx = pose.toward.x - this.pos.x, dz = pose.toward.z - this.pos.z;
-      const distance = Math.hypot(dx, dz);
-      const blend = Math.max(0, Math.min(1, pose.seconds / 0.25, (1.6 - pose.seconds) / 0.35));
-      if (distance > 0.28) {
-        const approach = (distance - 0.28) * blend / distance;
-        this.avatar.position.x += dx * approach;
-        this.avatar.position.z += dz * approach;
+    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side);
+    if (pose?.rub) {
+      const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
+      const { target, blend, heading: arcHeading } = this.catRubFrame(yaw, side, shin, seconds);
+      let heading = arcHeading;
+      if (!inPlace && this.catRubClear(target)) {
+        this.avatar.position.copy(target);
+      } else {
+        // Turn the cheek toward the shin while keeping the paws at the walk position.
+        heading = Math.atan2(shin.x - this.pos.x, shin.z - this.pos.z) + side * 0.46;
       }
-      const tangent = Math.atan2(-dx, -dz) + Math.PI / 2;
-      const along = angleDelta(this.bodyYaw, tangent);
-      this.avatar.rotation.y += (Math.abs(along) <= Math.PI / 2 ? along : angleDelta(this.bodyYaw, tangent + Math.PI)) * blend;
+      this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, heading) * blend;
     }
     this.catScreen.copy(this.avatar.position);
     this.catScreen.y += 0.2;
     this.catScreen.project(this.camera);
-    bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
+    if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15) {
+      bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
+    }
+  }
+
+  private catRubFrame(yaw: number, side: number, shin: THREE.Vector3, seconds: number) {
+    const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.42) * (1 - THREE.MathUtils.smoothstep(seconds, 2.24, 2.65));
+    const arc = THREE.MathUtils.smoothstep(seconds, 0.82, 1.98);
+    // Hold the cheek against one shin, then slide the flank around that same leg.
+    const heading = yaw - side * arc * 0.90;
+    const along = THREE.MathUtils.lerp(-0.23, 0.08, arc);
+    const clearance = side * THREE.MathUtils.lerp(0.20, 0.16, THREE.MathUtils.smoothstep(seconds, 0.42, 0.76));
+    const target = this.pos.clone();
+    target.x = THREE.MathUtils.lerp(this.pos.x, shin.x - Math.sin(heading) * along - Math.cos(heading) * clearance, blend);
+    target.z = THREE.MathUtils.lerp(this.pos.z, shin.z - Math.cos(heading) * along + Math.sin(heading) * clearance, blend);
+    return { target, blend, heading };
+  }
+
+  private catRubClear(target: THREE.Vector3): boolean {
+    // Sample the path as well as the endpoint so a lean cannot cross a thin model wall.
+    const samples = Math.ceil(this.pos.distanceTo(target) / RADIUS);
+    for (let i = 1; i <= samples; i++) {
+      const x = THREE.MathUtils.lerp(this.pos.x, target.x, i / samples);
+      const z = THREE.MathUtils.lerp(this.pos.z, target.z, i / samples);
+      const clear = resolveWalls(x, z, RADIUS, this.pos.y, WALKER_BODY.bodyTopM, this.walls);
+      if (clear.x !== x || clear.z !== z) return false;
+    }
+    return !this.blockedByColliders(this.pos, target);
   }
 
   /**
@@ -3806,12 +3865,11 @@ export class Explorer {
   /** Start the cat's meow overlay, with its synth when the station audio work has supplied one. */
   private meow(): void {
     const nextShinjuku = this.previewNext && this.station?.key === "shinjuku";
-    if (nextShinjuku && !this.catVerbsActive()) return;
-    if (!this.avatarRig?.meow?.()) return;
     if (nextShinjuku) {
-      this.catStillSeconds = 0;
-      this.stationScene?.reactToCat?.("meow", this.pos);
+      this.catVerb("meow");
+      return;
     }
+    if (!this.avatarRig?.meow?.()) return;
     if (this.catMeowSound && this.ensureAudio()) this.catMeowSound(this.audio!.context, this.audio!.master);
   }
 
@@ -3850,7 +3908,7 @@ export class Explorer {
     this.yaw -= look.dx * 0.0042;
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.dy * 0.0032, LOOK_PITCH.min, LOOK_PITCH.max);
     this.camDistance = THREE.MathUtils.clamp(this.camDistance + look.zoom * 0.004, this.previewNext && this.catAvatar ? 0.8 : 1.8, 9);
-    const moving = mv.x !== 0 || mv.y !== 0;
+    const moving = (mv.x !== 0 || mv.y !== 0) && (!this.catPose || this.catPose.kind === "idle");
     if (moving && !this.moving) this.events?.onWalkStart?.();
     this.moving = moving;
     this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving, mode: this.mode }));
@@ -4093,10 +4151,39 @@ export class Explorer {
         if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
       }
     }
+    const verb = this.mode === "walk" && this.catPose?.kind !== "idle" ? this.catPose : null;
+    const verbWeight = verb
+      ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
+      : 0;
+    let verbTarget: THREE.Vector3 | undefined;
+    if (verb && verbWeight > 0) {
+      const cat = verb.rub ? this.avatar.position : this.pos;
+      const person = verb.toward;
+      if (person) {
+        const between = person.clone().sub(this.pos).setY(0);
+        const gap = between.length();
+        const bearing = Math.atan2(-between.z, between.x);
+        const angle = bearing - (verb.rub ? 0.55 : 0.18);
+        const range = verb.rub ? 2.05 : (portrait ? 2.65 + 0.70 * gap : 2.15 + 0.45 * gap);
+        // Look across the pair, with room for the responder's shoulders as they move.
+        verbTarget = verb.rub ? cat.clone().lerp(person, 0.48) : this.pos.clone().addScaledVector(between.normalize(), Math.max(0.43 * gap, 0.10 * range));
+        verbTarget.y += verb.rub ? 0.69 : 0.86;
+        desired.lerp(verbTarget.clone().setY(cat.y + 0.36).add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
+      } else {
+        verbTarget = cat.clone().add(new THREE.Vector3(0, 0.18, 0));
+        const range = portrait ? 1.43 : 1.08;
+        const sidePosition = (side: number) => {
+          const angle = this.bodyYaw + side * (verb.kind === "meow" ? 2.22 : 2.05);
+          return cat.clone().add(new THREE.Vector3(Math.sin(angle) * range, 0.30, Math.cos(angle) * range));
+        };
+        verb.cameraSide ??= this.sweepCatCamera(sidePosition(-1)) >= this.sweepCatCamera(sidePosition(1)) ? -1 : 1;
+        desired.lerp(sidePosition(verb.cameraSide), verbWeight);
+      }
+    }
     position.lerp(desired, snap || this.reducedMotion ? 1 : 1 - Math.exp(-dt * 14));
     position.y = desired.y;
     // Follow the cat through a turn without extending the boom as the pivot moves forward.
-    const back = position.clone().sub(this.pos).setY(0).clampLength(0, Math.hypot(boom, shoulder));
+    const back = position.clone().sub(this.pos).setY(0).clampLength(0, Math.max(Math.hypot(boom, shoulder), Math.hypot(desired.x - this.pos.x, desired.z - this.pos.z)));
     position.x = this.pos.x + back.x;
     position.z = this.pos.z + back.z;
     this.boomActual = this.sweepCatCamera(position);
@@ -4105,7 +4192,8 @@ export class Explorer {
     this.squeezed = this.boomActual < boom - 0.02;
     const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
-    this.setFov(THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, shaftLook), snap, dt);
+    const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, shaftLook);
+    this.setFov(THREE.MathUtils.lerp(rideFov, verb?.toward ? (portrait ? 70 : 59) : (portrait ? 59 : 48), verbWeight), snap, dt);
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
@@ -4123,6 +4211,7 @@ export class Explorer {
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
     ), FOLLOW.aim);
+    if (verbTarget) target.lerp(position.clone().addScaledVector(verbTarget.sub(position).normalize(), FOLLOW.aim), verbWeight);
     this.camera.lookAt(target);
     this.qaSceneTarget?.copy(target);
     const forward = this.camera.getWorldDirection(new THREE.Vector3());

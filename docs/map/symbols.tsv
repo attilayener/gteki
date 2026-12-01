@@ -83,6 +83,7 @@ pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
+CAT_VERB_SECONDS	const	apps/web/src/explorer/catMeow.ts
 CatPose	type	apps/web/src/explorer/catMeow.ts
 MEOW_SECONDS	const	apps/web/src/explorer/catMeow.ts
 MeowPose	interface	apps/web/src/explorer/catMeow.ts
@@ -1125,6 +1126,7 @@ PlanPoint	type	stations/ikebukuro/scene/depato/layout.ts
 depatoBundle	function	stations/ikebukuro/scene/depato/layout.ts
 depatoLayout	function	stations/ikebukuro/scene/depato/layout.ts
 readDepatoFloors	function	stations/ikebukuro/scene/depato/layout.ts
+guardDepatoLoad	function	stations/ikebukuro/scene/depato/load-interior.ts
 buildPilotScene	function	stations/ikebukuro/scene/depato/pilot.ts
 ikebukuroDepatoLayouts	const	stations/ikebukuro/scene/depato/pilot.ts
 previewBundle	function	stations/ikebukuro/scene/depato/pilot.ts
