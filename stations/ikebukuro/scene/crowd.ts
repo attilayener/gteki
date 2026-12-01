@@ -553,6 +553,7 @@ export function buildCrowd(
     sample(time: number, position: THREE_NS.Vector3, direction: THREE_NS.Vector3): boolean;
   }[] = [],
   catReactions = false,
+  walkSeed = 7,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -608,7 +609,7 @@ export function buildCrowd(
     a.through = false;
   }
 
-  const rand = rng(7);
+  const rand = rng(walkSeed);
   const total = paths.reduce((s, p) => s + p.length, 0);
   const agents: Agent[] = [];
   for (let i = 0; i < ambientCount; i++) {
@@ -1044,7 +1045,7 @@ export function buildCrowd(
     dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
   }
 
-  function sampleWalker(p: Path, a: Agent, s: number, obstacle: THREE_NS.Vector3 | null, lastOffset: number, dt: number) {
+  function sampleWalker(p: Path, a: Agent, s: number, obstacle: Pick<NonNullable<typeof reaction>, "cat" | "feet"> | null, lastOffset: number, dt: number) {
     sample(p, s);
     if (!a.forward) dir.negate();
     side.crossVectors(dir, up);
@@ -1064,13 +1065,17 @@ export function buildCrowd(
     }
     off = clamp(off, min, max);
     let desired = off;
-    if (obstacle && Math.abs(pos.y - obstacle.y) < 0.7) {
-      const dx = obstacle.x - pos.x, dz = obstacle.z - pos.z;
-      const ahead = Math.abs(dx * dir.x + dz * dir.z);
-      const across = dx * side.x + dz * side.z;
-      const left = across - 0.76, right = across + 0.76;
-      if (Math.abs(off - across) < 0.76) {
-        const bypass = left >= min && (right > max || off <= across) ? left : right <= max ? right : off;
+    if (obstacle && Math.abs(pos.y - obstacle.feet.y) < 0.7) {
+      const ax = obstacle.feet.x - pos.x, az = obstacle.feet.z - pos.z;
+      const bx = obstacle.cat.x - pos.x, bz = obstacle.cat.z - pos.z;
+      const aheadA = ax * dir.x + az * dir.z, aheadB = bx * dir.x + bz * dir.z;
+      const acrossA = ax * side.x + az * side.z, acrossB = bx * side.x + bz * side.z;
+      const ahead = Math.max(0, Math.min(aheadA, aheadB), -Math.max(aheadA, aheadB));
+      // Stay on one side of the whole pair as the walker advances along the lane.
+      const left = Math.min(acrossA, acrossB) - 0.76;
+      const right = Math.max(acrossA, acrossB) + 0.76;
+      if (off > left && off < right) {
+        const bypass = left >= min && (right > max || off - left <= right - off) ? left : right <= max ? right : off;
         desired = lerp(off, bypass, 1 - smoothstep(0.72, 1.95, ahead));
       }
     }
@@ -1080,8 +1085,12 @@ export function buildCrowd(
     return placed - off;
   }
 
-  function replyDistanceSq(feet: THREE_NS.Vector3, other: THREE_NS.Vector3) {
-    return Math.abs(feet.y - other.y) < 0.7 ? (feet.x - other.x) ** 2 + (feet.z - other.z) ** 2 : Infinity;
+  function replyDistanceSq(walker: THREE_NS.Vector3, feet: THREE_NS.Vector3, cat: THREE_NS.Vector3) {
+    const x = cat.x - feet.x, z = cat.z - feet.z;
+    const dx = walker.x - feet.x, dz = walker.z - feet.z;
+    const lengthSq = x * x + z * z;
+    const t = lengthSq ? clamp((dx * x + dz * z) / lengthSq, 0, 1) : 0;
+    return Math.abs(walker.y - lerp(feet.y, cat.y, t)) < 0.7 ? (dx - t * x) ** 2 + (dz - t * z) ** 2 : Infinity;
   }
 
   /* ---------------- pose: chained pivot matrices per person ---------------- */
@@ -1292,7 +1301,7 @@ export function buildCrowd(
       if (target) target.x = Infinity;
       const answer = reaction?.index === i ? reaction : null;
       const paused = answer !== null;
-      const obstacle = !answer && !person ? reaction?.feet ?? null : null;
+      const obstacle = !answer && !person ? reaction : null;
       const lastOffset = replyOffsets?.[i] ?? 0;
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
@@ -1317,10 +1326,10 @@ export function buildCrowd(
       if (obstacle && move > 0) {
         const next = a.s + (a.forward ? move : -move);
         sampleWalker(p, a, next, obstacle, lastOffset, dt);
-        const nextDistance = replyDistanceSq(pos, obstacle);
+        const nextDistance = replyDistanceSq(pos, obstacle.feet, obstacle.cat);
         if (nextDistance < REPLY_CLEARANCE_M ** 2) {
           sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
-          if (nextDistance <= replyDistanceSq(pos, obstacle)) move = 0;
+          if (nextDistance <= replyDistanceSq(pos, obstacle.feet, obstacle.cat)) move = 0;
         }
       }
       a.s += (a.forward ? 1 : -1) * move;
@@ -1552,7 +1561,8 @@ export function buildCrowd(
         const distance = target.distanceToSquared(cat);
         if (distance >= Math.max(best, clearDistance) || (renders > 0 && !inView(target))) continue;
         if (distance < best) { best = distance; index = i; }
-        if (distance < clearDistance && !catTargets.some((other, j) => j !== i && replyDistanceSq(target, other) < REPLY_CLEARANCE_M ** 2)) {
+        if (distance < clearDistance && !catTargets.some((other, j) =>
+          j !== i && replyDistanceSq(other, target, cat) < REPLY_CLEARANCE_M ** 2)) {
           clearDistance = distance;
           clearIndex = i;
         }

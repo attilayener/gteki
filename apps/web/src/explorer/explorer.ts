@@ -4262,7 +4262,7 @@ export class Explorer {
     const sign = this.mode === "guide" && this.guide
       ? this.guideSigns?.find(({ s, anchor }) => s >= this.guide!.s && guideSignInView(this.pos, position, forward, anchor))?.anchor ?? null
       : null;
-    this.setCameraFocus(target, arrival > 0 ? this.cameraFacingCatAnchor() : sign);
+    this.setCameraFocus(target, verb?.toward || arrival > 0 ? this.cameraFacingCatAnchor() : sign);
     this.applyAvatarFade(dt, snap);
   }
 
