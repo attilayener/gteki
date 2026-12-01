@@ -4215,7 +4215,7 @@ export class Explorer {
     // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
     const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
       * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
-    const verbFov = verb?.toward ? (portrait && verb.rub ? 70 : 59) : (portrait ? 59 : 48);
+    const verbFov = verb?.toward ? (portrait && verb.rub ? 62 : 59) : (portrait ? 59 : 48);
     this.setFov(THREE.MathUtils.lerp(rideFov + 21 * landing, verbFov, verbWeight), snap,
       dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
