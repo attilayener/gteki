@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 // Loaded by cold-open-posters.mjs inside the ego-browser Node runtime.
 const { mkdir, writeFile } = await import("node:fs/promises");
-const { out, profiles, mode } = settings;
+const { out, profiles, mode, cdpPort } = settings;
 const task = await taskSpace(`GTEki cold-open ${mode}`);
 const page = task.page("p1");
 const receipts = [];
@@ -63,37 +63,42 @@ try {
 
     const dir = `${out}/${name}-transition`;
     await mkdir(dir, { recursive: true });
-    await page.cdp("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: width * 2, maxHeight: height * 2 });
-    const navigation = page.goto(url, { timeout: 30_000 });
+    // The Ego wrapper reserves sessionId for routing; screencast ACK uses it as a frame number.
+    const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+    const socket = new WebSocket(targets.find(({ id }) => id === page.targetId).webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
     const frames = [];
-    const collect = async () => {
-      for (const event of await page.events()) {
-        if (event.method !== "Page.screencastFrame") continue;
-        const { sessionId, data, metadata } = event.params;
-        await page.cdp("Page.screencastFrameAck", { sessionId });
-        frames.push({ time: metadata.timestamp * 1000, data });
-      }
-    };
-    await navigation;
-    const lift = await (async () => {
-      const deadline = Date.now() + 120_000;
-      while (Date.now() < deadline) {
-        await collect();
-        const mark = await page.evaluate(() => {
-          const lift = performance.getEntriesByName("boot-lift")[0];
-          return lift ? performance.timeOrigin + lift.startTime : null;
-        });
-        if (mark && frames.at(-1)?.time >= mark + 1050) return mark;
-        while (frames.length > 1 && frames[0].time < Date.now() - 1700) frames.shift();
-      }
-      throw new Error(`${name}: no screencast spanning boot-lift`);
-    })();
-    await page.cdp("Page.stopScreencast");
+    let id = 0;
+    const send = (method, params) => socket.send(JSON.stringify({ id: ++id, method, params }));
+    socket.addEventListener("message", ({ data: message }) => {
+      const { method, params } = JSON.parse(message);
+      if (method !== "Page.screencastFrame") return;
+      const { sessionId, data, metadata } = params;
+      send("Page.screencastFrameAck", { sessionId });
+      const time = metadata.timestamp * 1000;
+      frames.push({ time, data });
+      while (frames[0].time < time - 2200) frames.shift();
+    });
+    let lift;
+    try {
+      send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: width * 2, maxHeight: height * 2 });
+      await page.goto(url, { timeout: 30_000 });
+      await page.waitForFunction(() => performance.now() >= (performance.getEntriesByName("boot-lift")[0]?.startTime ?? Infinity) + 1250,
+        undefined, { timeout: 120_000 });
+      lift = await page.evaluate(() => performance.timeOrigin + performance.getEntriesByName("boot-lift")[0].startTime);
+    } finally {
+      socket.close();
+    }
+    if (!frames.length) throw new Error(`${name}: no screencast frames`);
 
     const nearest = (ms) => frames.reduce((a, b) => Math.abs(a.time - lift - ms) <= Math.abs(b.time - lift - ms) ? a : b);
     const samples = [];
     for (const ms of [0, 250, 500, 1000]) {
       const frame = nearest(ms);
+      if (Math.abs(frame.time - lift - ms) > 100) throw new Error(`${name}: no frame within 100 ms of ${ms}ms`);
       await writeFile(`${dir}/${ms}ms.jpg`, Buffer.from(frame.data, "base64"));
       samples.push({ requestedMs: ms, capturedMs: Math.round(frame.time - lift) });
     }

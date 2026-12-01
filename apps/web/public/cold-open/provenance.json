@@ -1,12 +1,41 @@
 {
-  "what": "Cold-open posters: the accepted Shinjuku opening pose (exit 1 mouth, PR #1279), shown from first paint under ?next=1",
-  "capturedBy": "gteki-visual (art director)",
-  "capturedAt": "2026-11-14 13:15 JST",
-  "how": "Live GPU capture in ego-lite of production /?next=1 after PR #1279 (main 7ce9c0ad), held opening pose, UI hidden",
+  "what": "Shinjuku Exit 1 live opening frames at boot-lift, without UI",
+  "sourceCommit": "edb8b5eb20d6df66fbd73b55ec1ec75eeff3e921",
+  "encodedAt": "2026-12-02 02:05:33 JST",
+  "how": "tools/qa/cold-open-posters.mjs (ego-lite GPU, DPR 2, cwebp per-device byte cap)",
+  "budget": "Desktop at most 49,096 bytes, phone at most 36,620 bytes per response (J2: 6 MB to ready)",
   "files": {
-    "poster-desktop.webp": { "source": "poster-desktop.png, 1440x900, sha256 c47182296482a241…", "encode": "cwebp -q 85", "bytes": 49096 },
-    "poster-phone.webp": { "source": "poster-phone@2x.png, 824x1678, sha256 b1b6fbaa251d7fa2…", "encode": "cwebp -q 92", "bytes": 36620 }
-  },
-  "encodedBy": "gteki-lead, 2026-11-14 14:05 JST",
-  "budget": "each file at most 50 KB (journey row J2: 6 MB to ready)"
+    "poster-desktop.webp": {
+      "source": "poster-desktop.png",
+      "bytes": 47192
+    },
+    "poster-desktop-night.webp": {
+      "source": "poster-desktop-night.png",
+      "bytes": 47428
+    },
+    "poster-desktop-next.webp": {
+      "source": "poster-desktop-next.png",
+      "bytes": 47488
+    },
+    "poster-desktop-next-night.webp": {
+      "source": "poster-desktop-next-night.png",
+      "bytes": 47212
+    },
+    "poster-phone.webp": {
+      "source": "poster-phone.png",
+      "bytes": 35812
+    },
+    "poster-phone-night.webp": {
+      "source": "poster-phone-night.png",
+      "bytes": 36242
+    },
+    "poster-phone-next.webp": {
+      "source": "poster-phone-next.png",
+      "bytes": 35590
+    },
+    "poster-phone-next-night.webp": {
+      "source": "poster-phone-next-night.png",
+      "bytes": 36090
+    }
+  }
 }
