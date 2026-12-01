@@ -620,11 +620,11 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], built.interior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext)
+      timeBand, [], options.exitLook && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext)
     : null;
   const interior = built.interior;
   if (crowd) {
-    if (interior) {
+    if (options.exitLook && interior) {
       const materials = new Set<THREE.MeshStandardMaterial>();
       crowd.group.traverse((o) => {
         if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) materials.add(o.material);

@@ -24,7 +24,7 @@ import { buildIdentityBoards } from "./identity.ts";
 import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
-import { previewUndergroundLight, type UndergroundEmitter } from "./underground-look.ts";
+import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
 import type { loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
@@ -904,7 +904,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // ---- underground fixtures, kept in a separate helper for the surface lane's hook
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
   const shell = escalatorShellGeometry(layout, bundle);
-  const emitters = opts.exitLook ? [] as UndergroundEmitter[] : undefined;
+  const emitters = opts.exitLook || opts.previewNext ? [] as UndergroundEmitter[] : undefined;
   const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
@@ -1416,7 +1416,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // ---- wayfinding signs from the verified graph and original station identity
   const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
   let interior: BuiltStation["interior"];
-  if (opts.exitLook && emitters) {
+  if (emitters) {
     for (const sign of signs) {
       const { x, y: z, z: south } = sign.position;
       if (z >= -.5) continue;
@@ -1424,7 +1424,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       emitters.push({ a: { x: x - dx, y: -south - dy, z }, b: { x: x + dx, y: -south + dy, z },
         ground: { x, y: -south, z: z - 3.3 }, strength: .23 });
     }
-    const finish = interior = track(opts.exitLook.underground(layout, emitters, opts.quality === "high"));
+    const finish = interior = track(opts.exitLook
+      ? opts.exitLook.underground(layout, emitters, opts.quality === "high")
+      : undergroundLook(layout, emitters, opts.quality === "high", true));
     for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform]) finish.shade(m, "floor");
     for (const m of [mat.wall, mat.wallRoom]) finish.shade(m, "wall");
     finish.shade(mat.ceiling, "ceiling");
@@ -1433,6 +1435,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     finish.shade(mat.glass, "fitting", "guard");
     for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
       mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
+  }
+  if (opts.exitLook) {
     root.traverse((object) => {
       if (!(object instanceof THREE.Mesh) || !object.name.startsWith("sign-faces:") ||
           !(object.material instanceof THREE.MeshStandardMaterial)) return;
@@ -1459,10 +1463,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // bake `uv1` into every floor mesh, so the merged floor keeps its AO coordinates.
   mergeStaticLevelMeshes(root, "level-B6", track);
   if (!opts.exitLook) bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
-  if (opts.previewNext) track(previewUndergroundLight(layout,
-    fixtures.map(({ a, b, ground }) => ({ a, b, ground, strength: 1 })),
-    [mat.wall, mat.wallRoom, mat.ceiling], [mat.floor, mat.floorPaid, mat.escStep, mat.escTruss, mat.stair, mat.riser],
-    mat.floorPlatform));
   // Batch names say what is inside. The steel batch is the stair handrails and brackets, escalator trusses and
   // skirts, fare/access fence rails and posts, lift-portal door finishes and level trim: ~50k triangles in all,
   // of which the portals are only ~650 (#72). The batch used to inherit the name "elevator-portal:finish".

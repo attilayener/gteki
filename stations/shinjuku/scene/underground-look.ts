@@ -145,100 +145,13 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
     height: new THREE.Vector2(level.z, level.ceilingZ - level.z) };
 }
 
-/** Preview light for the long shaft and platform surfaces. */
-export function previewUndergroundLight(
-  layout: Layout, emitters: UndergroundEmitter[],
-  cladding: THREE.MeshStandardMaterial[], shaftFloors: THREE.MeshStandardMaterial[],
-  platformFloor: THREE.MeshStandardMaterial,
-) {
-  const shaft = s2Shaft(layout);
-  const deck = platformLightmap(layout, emitters, true);
-  const shaftUniforms = shaft && {
-    shaftOrigin: { value: shaft.origin }, shaftAxis: { value: shaft.axis },
-    shaftBounds: { value: shaft.bounds },
-    shaftPitch: { value: new THREE.Vector2(shaft.slope, shaft.clearance) },
-  };
-  const shaftDecl = shaft ? "uniform vec3 shaftOrigin; uniform vec2 shaftAxis, shaftPitch; uniform vec4 shaftBounds;" : "";
-  const deckUniforms = deck && {
-    deckLight: { value: deck.texture }, deckBounds: { value: deck.bounds }, deckHeight: { value: deck.height },
-  };
-  const deckDecl = "uniform vec4 deckBounds; uniform vec2 deckHeight;";
-  const shaftLight = (scatter: string, reflected: string) => shaft ? `{
-      vec2 offset = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z) - shaftOrigin.xy;
-      vec2 metres = vec2(dot(offset, shaftAxis), dot(offset, vec2(-shaftAxis.y, shaftAxis.x)));
-      vec2 at = metres - shaftBounds.xy;
-      float height = vPreviewLightPoint.y - shaftOrigin.z - metres.x * shaftPitch.x;
-      float mouth = shaftBounds.z - at.x;
-      float extent = smoothstep(-1.5, 1.0, at.x) * smoothstep(-4.0, 0.0, mouth) *
-        smoothstep(-.40, 0., min(at.y, shaftBounds.w - at.y)) *
-        smoothstep(-.55, -.10, height) * (1. - smoothstep(shaftPitch.y + .25, shaftPitch.y + .7, height));
-      // The lower opening lights the last stretch of the incline. The shaft
-      // itself picks up the warmer colour of the strips inside it.
-      float landing = 1. - smoothstep(0., 23., mouth);
-      vec3 tint = mix(vec3(1.08, .99, .87), vec3(.98, 1.05, 1.14), landing);
-      vec3 lit = diffuseColor.rgb * (${scatter}) * tint + ${reflected} * outgoingLight;
-      outgoingLight = mix(outgoingLight, lit, extent);
-    }` : "";
-  for (const material of cladding) {
-    shadePreview(material, `cladding-${!!shaft}-${!!deck}`, { ...shaftUniforms, ...deckUniforms },
-      shaftDecl + (deck ? deckDecl : ""), shaftLight("2.15 + 1.15 * landing", ".06") + (deck ? `{
-      vec2 at = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z) - deckBounds.xy;
-      float deckY = vPreviewLightPoint.y - deckHeight.x;
-      if (deckY > -.12 && deckY < deckHeight.y + .15 && all(greaterThan(at, vec2(0.))) &&
-          all(lessThan(at, deckBounds.zw))) {
-        outgoingLight += diffuseColor.rgb * .47 * vec3(.96, .99, 1.02);
-      }
-    }` : ""));
-  }
-  if (shaftUniforms) for (const material of shaftFloors) {
-    shadePreview(material, "shaft-floor", shaftUniforms, shaftDecl, shaftLight(".57 + .90 * landing", ".55"));
-  }
-  if (deckUniforms) shadePreview(platformFloor, "platform", deckUniforms, "uniform sampler2D deckLight;" + deckDecl, `
-    vec2 at = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z);
-    vec2 uv = (at - deckBounds.xy) / deckBounds.zw;
-    if (abs(vPreviewLightPoint.y - deckHeight.x) < .12) {
-      float pool = texture2D(deckLight, uv).r;
-      vec3 viewDir = normalize(cameraPosition - vPreviewLightPoint);
-      vec2 mirror = at - vec2(viewDir.x, -viewDir.z) * (deckHeight.y - .10) / max(viewDir.y, .08);
-      vec2 reflected = (mirror - deckBounds.xy) / deckBounds.zw;
-      float gloss = texture2D(deckLight, reflected).a * smoothstep(.08, .30, viewDir.y);
-      vec3 spill = vec3(.93, .98, 1.04);
-      outgoingLight = outgoingLight * .95 + diffuseColor.rgb * (.35 + .72 * pool) * spill + .13 * gloss * spill;
-    }
-  `);
-  return { dispose() { deck?.texture.dispose(); } };
-}
-
-function shadePreview(
-  material: THREE.MeshStandardMaterial, key: string, uniforms: Record<string, THREE.IUniform>,
-  declarations: string, light: string,
-) {
-  const patch = material.onBeforeCompile;
-  material.customProgramCacheKey = () => `shinjuku-preview-light-${key}`;
-  material.onBeforeCompile = (shader, renderer) => {
-    patch.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
-    const varying = "varying vec3 vPreviewLightPoint;\n";
-    shader.vertexShader = varying + shader.vertexShader.replace("#include <worldpos_vertex>", `
-      #include <worldpos_vertex>
-      vec4 previewLightPoint = vec4(transformed, 1.);
-      #ifdef USE_INSTANCING
-        previewLightPoint = instanceMatrix * previewLightPoint;
-      #endif
-      vPreviewLightPoint = (modelMatrix * previewLightPoint).xyz;
-    `);
-    shader.fragmentShader = varying + declarations + "\n" +
-      shader.fragmentShader.replace("#include <opaque_fragment>", light + "\n#include <opaque_fragment>");
-  };
-}
-
 /**
  * Rasterize the mounted luminaires and the actual cladding planes in station metres.
  * Keep fixture fill and wall contacts at the height of each stair and pitched roof.
  * Contact cells store the closest wall and its direction so the shader can recover
  * the crease in metres, even though the field itself uses a coarser grid.
  */
-export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean) {
+export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean, preview = false) {
   const spacing = .85, heightStep = .8, reach = 4.8;
   const x0 = layout.bounds.min.x - 5, y0 = layout.bounds.min.y - 5;
   const z0 = layout.levels.at(-1)!.z - 2;
@@ -318,7 +231,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   lamps.minFilter = lamps.magFilter = THREE.LinearFilter;
   lamps.needsUpdate = joints.needsUpdate = true;
   const s2 = s2Lightmap(layout, emitters);
-  const s3 = platformLightmap(layout, emitters, reflections);
+  const s3 = platformLightmap(layout, emitters, reflections || preview);
   const concourse = reflections ? layout.levels.find(({ label }) => label === "B1") : undefined;
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
@@ -326,11 +239,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    const pilot = surface === "pedestrian" || surface === "fitting" ? undefined : s2;
-    const platform = surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
-    const reflectFloor = reflections && surface === "floor";
-    const reflectConcourse = reflectFloor && concourseHeight;
-    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}`;
+    const previewShell = preview && landingTrim === "shell";
+    const pilot = previewShell || (surface !== "pedestrian" && surface !== "fitting") ? s2 : undefined;
+    const platform = previewShell || surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
+    const reflectFloor = (reflections || preview) && surface === "floor";
+    const reflectConcourse = !preview && reflectFloor && concourseHeight;
+    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}${preview ? "-preview" : ""}`;
     material.onBeforeCompile = (s, renderer) => {
       patch.call(material, s, renderer);
       s.uniforms.trofferField = { value: lamps };
@@ -423,7 +337,25 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
         }
         ${s.fragmentShader}`.replace("#include <opaque_fragment>", `
         ${surface === "wall" ? "float stripeCoverage = 0.;" : ""}
-        if (vInteriorPoint.y < -.9) {
+        ${preview ? `
+          bool inShaft = false, onPlatform = false;
+          ${pilot ? `
+            vec2 offset = vec2(vInteriorPoint.x, -vInteriorPoint.z) - s2Origin.xy;
+            vec2 shaftPoint = vec2(dot(offset, s2Axis), dot(offset, vec2(-s2Axis.y, s2Axis.x)));
+            vec2 shaftLocal = shaftPoint - s2Bounds.xy;
+            float shaftHeight = vInteriorPoint.y - s2Origin.z - shaftPoint.x * s2Pitch.x;
+            inShaft = shaftLocal.x > 0. && shaftLocal.x < s2Bounds.z &&
+              shaftLocal.y > -.32 && shaftLocal.y < s2Bounds.w + .32 &&
+              shaftHeight > -.55 && shaftHeight < s2Pitch.y + .55;
+          ` : ""}
+          ${platform ? `
+            vec2 platformLocal = vec2(vInteriorPoint.x, -vInteriorPoint.z) - platformBounds.xy;
+            float platformY = vInteriorPoint.y - platformHeight.x;
+            onPlatform = platformY > -.12 && platformY < platformHeight.y + .16 &&
+              all(greaterThan(platformLocal, vec2(0.))) && all(lessThan(platformLocal, platformBounds.zw));
+          ` : ""}
+        ` : ""}
+        if (${preview ? "inShaft || onPlatform" : "vInteriorPoint.y < -.9"}) {
           vec3 uvw = (vec3(vInteriorPoint.x, -vInteriorPoint.z, vInteriorPoint.y) - fieldBase) * fieldScale;
           vec3 N = inverseTransformDirection(normal, viewMatrix);
           vec3 V = normalize(cameraPosition - vInteriorPoint);
@@ -487,11 +419,14 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "floor" ? "finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
+              ${preview && surface === "floor" ? `
+                outgoingLight += diffuseColor.rgb * (.13 + .31 * light.r) * vec3(.96, 1., 1.05);
+              ` : ""}
               ${reflectFloor ? `
                 if (abs(deckHeight) < .02 && flatFloor) {
                   vec2 reflected = (reflectedCeiling(V, platformHeight.y - .1) - platformBounds.xy) / platformBounds.zw;
                   float lamp = texture2D(platformLightmap, reflected).a;
-                  outgoingLight += vec3(1., .96, .86) * lamp * floorGloss(V) * (1. - seam);
+                  outgoingLight += vec3(1., .96, .86) * lamp * floorGloss(V) * (1. - seam) ${preview ? "* 1.4" : ""};
                 }
               ` : ""}
             }${pilot ? " else " : ""}
@@ -519,6 +454,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 ${surface === "floor" ? "finish *= vec3(1.15, 1.08, .98) * light.b * (1. - seam);" : ""}
                 ${surface === "tread" ? "finish *= vec3(1.03, 1., .97) * light.b;" : ""}
               `}
+              ${preview ? `
+                float mouth = (s2Pitch.x < 0. ? 1. - atlas.x : atlas.x) * s2Bounds.z;
+                float landing = 1. - smoothstep(0., 20., mouth);
+                finish *= mix(vec3(1.13, 1.05, .96), vec3(1.44, 1.48, 1.50), landing);
+              ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
             }
