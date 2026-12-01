@@ -346,6 +346,7 @@ export class Explorer {
   private overlayResidual: number | null = null;
 
   private readonly avatar = new THREE.Group();
+  private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
   /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
@@ -414,7 +415,7 @@ export class Explorer {
   private readonly catVerbBar: HTMLElement | null;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3 }; cameraSide?: number } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
@@ -602,6 +603,7 @@ export class Explorer {
     this.envProbe.visible = false;
     this.scene.add(this.world, this.overlays, this.avatar, this.street.group, this.envProbe);
     this.overlays.add(this.routeGroup, this.poiGroup);
+    this.avatar.add(this.avatarMarkerGroup);
     this.buildAvatar(options);
     this.defaultEnvironment();
     this.applyLighting();
@@ -1491,7 +1493,8 @@ export class Explorer {
     this.composer?.dispose();
     this.composerV2 = v2;
     this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, v2 ? POSTFX_SHINJUKU_V2 : undefined));
-    this.composer.setOcclusionExcluded(this.routeGroup);
+    // The GTAO override would render the transparent marker and shadow planes as solid geometry.
+    this.composer.setOcclusionExcluded(this.routeGroup, this.avatarMarkerGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here
     // on the first load; later loads register them in the scene step.
     if (this.catAvatar) this.composer.setDepthTwins(this.stationScene?.root ?? null);
@@ -1532,7 +1535,7 @@ export class Explorer {
         shadow.material.map!.offset.x = -0.175;
       }
       this.avatarMarker = [shadow, ring, ...this.pawShadows];
-      this.avatar.add(...this.avatarMarker);
+      this.avatarMarkerGroup.add(...this.avatarMarker);
     }
   }
 
@@ -3768,8 +3771,16 @@ export class Explorer {
     if (kind === "rub" && toward) {
       const dx = toward.x - this.pos.x, dz = toward.z - this.pos.z;
       const yaw = Math.atan2(-dz, dx) + Math.PI;
-      const shin = toward.clone().addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.095);
-      pose.rub = { yaw, side: -1, shin };
+      const rubSide = (heading: number, side: number) => ({
+        yaw: heading, side,
+        shin: toward.clone().addScaledVector(new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading)), 0.095),
+        inPlace: false,
+      });
+      const usual = rubSide(yaw, -1);
+      const opposite = rubSide(yaw + Math.PI, 1);
+      const clear = (rub: typeof usual) => [0.42, 0.82, 1.2, 1.6, 1.98].every((seconds) =>
+        this.catRubClear(this.catRubFrame(rub.yaw, rub.side, rub.shin, seconds).target));
+      pose.rub = clear(usual) ? usual : clear(opposite) ? opposite : { ...usual, inPlace: true };
     }
     if (kind === "meow") {
       if (this.catMeowSound && this.ensureAudio()) this.catMeowSound(this.audio!.context, this.audio!.master);
@@ -3798,15 +3809,15 @@ export class Explorer {
     if (pose) pose.seconds += dt;
     this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side);
     if (pose?.rub) {
-      const { seconds, rub: { yaw, side, shin } } = pose;
-      const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.42) * (1 - THREE.MathUtils.smoothstep(seconds, 2.24, 2.65));
-      const arc = THREE.MathUtils.smoothstep(seconds, 0.82, 1.98);
-      // Hold the cheek against one shin, then slide the flank around that same leg.
-      const heading = yaw - side * arc * 0.90;
-      const along = THREE.MathUtils.lerp(-0.23, 0.08, arc);
-      const clearance = side * THREE.MathUtils.lerp(0.20, 0.16, THREE.MathUtils.smoothstep(seconds, 0.42, 0.76));
-      this.avatar.position.x = THREE.MathUtils.lerp(this.pos.x, shin.x - Math.sin(heading) * along - Math.cos(heading) * clearance, blend);
-      this.avatar.position.z = THREE.MathUtils.lerp(this.pos.z, shin.z - Math.cos(heading) * along + Math.sin(heading) * clearance, blend);
+      const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
+      const { target, blend, heading: arcHeading } = this.catRubFrame(yaw, side, shin, seconds);
+      let heading = arcHeading;
+      if (!inPlace && this.catRubClear(target)) {
+        this.avatar.position.copy(target);
+      } else {
+        // Turn the cheek toward the shin while keeping the paws at the walk position.
+        heading = Math.atan2(shin.x - this.pos.x, shin.z - this.pos.z) + side * 0.46;
+      }
       this.avatar.rotation.y = this.bodyYaw + angleDelta(this.bodyYaw, heading) * blend;
     }
     this.catScreen.copy(this.avatar.position);
@@ -3815,6 +3826,31 @@ export class Explorer {
     if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15 && !this.catVerbPhone.matches) {
       bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
     }
+  }
+
+  private catRubFrame(yaw: number, side: number, shin: THREE.Vector3, seconds: number) {
+    const blend = THREE.MathUtils.smoothstep(seconds, 0, 0.42) * (1 - THREE.MathUtils.smoothstep(seconds, 2.24, 2.65));
+    const arc = THREE.MathUtils.smoothstep(seconds, 0.82, 1.98);
+    // Hold the cheek against one shin, then slide the flank around that same leg.
+    const heading = yaw - side * arc * 0.90;
+    const along = THREE.MathUtils.lerp(-0.23, 0.08, arc);
+    const clearance = side * THREE.MathUtils.lerp(0.20, 0.16, THREE.MathUtils.smoothstep(seconds, 0.42, 0.76));
+    const target = this.pos.clone();
+    target.x = THREE.MathUtils.lerp(this.pos.x, shin.x - Math.sin(heading) * along - Math.cos(heading) * clearance, blend);
+    target.z = THREE.MathUtils.lerp(this.pos.z, shin.z - Math.cos(heading) * along + Math.sin(heading) * clearance, blend);
+    return { target, blend, heading };
+  }
+
+  private catRubClear(target: THREE.Vector3): boolean {
+    // Sample the path as well as the endpoint so a lean cannot cross a thin model wall.
+    const samples = Math.ceil(this.pos.distanceTo(target) / RADIUS);
+    for (let i = 1; i <= samples; i++) {
+      const x = THREE.MathUtils.lerp(this.pos.x, target.x, i / samples);
+      const z = THREE.MathUtils.lerp(this.pos.z, target.z, i / samples);
+      const clear = resolveWalls(x, z, RADIUS, this.pos.y, WALKER_BODY.bodyTopM, this.walls);
+      if (clear.x !== x || clear.z !== z) return false;
+    }
+    return !this.blockedByColliders(this.pos, target);
   }
 
   /**

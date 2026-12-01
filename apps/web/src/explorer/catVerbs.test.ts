@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { buildCrowd } from "../../../../stations/ikebukuro/scene/crowd.ts";
 import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
@@ -68,5 +68,45 @@ it("a rub makes a nearby passer-by turn and pause, then resume walking", () => {
   } finally {
     crowd.dispose();
     texture.dispose();
+  }
+});
+
+it.each(["pillar", "side wall"])("a rub blocked by a %s still triggers the commuter reply", (obstacle) => {
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2, 1), new THREE.MeshBasicMaterial());
+  pillar.position.set(0.44, 1, 0);
+  pillar.updateMatrixWorld();
+  const reactToCat = vi.fn(() => new THREE.Vector3(0.75, 0, 0));
+  const explorer = Object.assign(Object.create(Explorer.prototype), {
+    previewNext: true, catAvatar: true, station: { key: "shinjuku" }, phase: "ready", mode: "walk",
+    stationScene: { reactToCat },
+    pos: new THREE.Vector3(), bodyYaw: 0, avatar: new THREE.Group(), camera: new THREE.PerspectiveCamera(),
+    catScreen: new THREE.Vector3(), catVerbBar: { classList: { toggle() {} } },
+    input: { move: () => ({ x: 0, y: 0 }) }, ensureAudio: () => false,
+    colliders: obstacle === "pillar" ? [pillar] : [], colliderTargets: [pillar],
+    walls: obstacle === "side wall" ? [{ ax: -1, az: -0.45, bx: 2, bz: -0.45, yMin: 0, yMax: 2 }] : [],
+    ray: new THREE.Raycaster(), greyboxOpenings: [],
+  });
+  try {
+    explorer.catVerb("rub");
+    explorer.stepCatVerbs(0.5, 0);
+    expect(reactToCat).toHaveBeenCalledExactlyOnceWith("rub", explorer.pos);
+    expect(explorer.catPose.kind).toBe("rub");
+    if (obstacle === "pillar") {
+      expect(explorer.avatar.position.x).toBe(0);
+      expect(explorer.avatar.rotation.y).not.toBe(0);
+    } else {
+      expect(explorer.avatar.position.z).toBeGreaterThan(0);
+      expect(explorer.avatar.position.x).toBeGreaterThan(0.35);
+    }
+
+    explorer.colliders = [];
+    explorer.walls = [];
+    explorer.catVerb("rub");
+    explorer.stepCatVerbs(0.5, 0);
+    expect(explorer.avatar.position.x).toBeGreaterThan(0.35);
+    expect(explorer.avatar.position.z).toBeLessThan(0);
+  } finally {
+    pillar.geometry.dispose();
+    pillar.material.dispose();
   }
 });
