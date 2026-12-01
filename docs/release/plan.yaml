@@ -15,7 +15,7 @@ workstreams:
     current_phase: journey
     next_step: Work the earliest failing row (J5); independent art and Owner judgement remains required.
     context:
-      - 'Pass count 2026-12-01 11:33 JST: 10 / 14 default (J1–J6, J8, J12–J14); Stray rows in ?next=1: J16 PASS, J15/J17/J18 not judged.'
+      - 'Pass count 2026-12-01 15:28 JST: 10 / 14 default (J1–J6, J8, J12–J14); Stray rows in ?next=1: J15 PASS, J16 PASS, J17/J18 FAIL.'
     references:
       - label: Visual direction and hero targets
         url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/visual/direction.md
@@ -233,39 +233,49 @@ workstreams:
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J15
-        requirement: 'A close view of a cat at phone scale: cat ≥ 1/5 frame height, camera ~0.3–0.6 m, overhead structure in the top third (AD #1)'
+        requirement: 'On phone, camera ~0.3–0.6 m, cat ≥ 1/5 frame height, overhead structure in the top third (AD #1).'
         judge: art director
-        status: NOT JUDGED
+        status: PASS
         context: phone, close to the cat
-        status_detail: '`?next=1`; P2 #1727 merged with AD ACCEPT, but #1729 escalator-end snap is still needed before it counts'
+        status_detail: 'AD ACCEPT on PR #1754 at 3c7eb5b (2026-12-01 13:25 JST, board hero-shots-1128): "J15 = PASS"; camera at cat scale from #1727, escalator-end ease from #1754.'
+        verified_at: 2026-12-01 13:25 JST
+        verified_sha: 1a5e35d49af0009308f8c83e531b52c22e1218bc
         evidence:
           - label: 'PR #1727'
             url: https://github.com/nurockplayer/gteki/pull/1727
+          - label: 'PR #1754'
+            url: https://github.com/nurockplayer/gteki/pull/1754
+          - label: 'Issue #1729'
+            url: https://github.com/nurockplayer/gteki/issues/1729
       - id: J16
-        requirement: Three or more thumb verbs (meow, sit/groom, rub/sniff) and an unprompted idle after 5 s; each answered visibly and audibly (AD #4, research #4/#8/#11)
+        requirement: '≥ 3 thumb verbs on phone (meow, sit/groom, rub/sniff) + an unprompted idle after 5 s; each answered visibly and audibly (AD #4, research #4/#8/#11).'
         judge: art director
         status: PASS
         context: phone interaction
-        status_detail: '`?next=1`; blind viewer named all three verbs (#1736 r3); AD ACCEPT of #1736 at 5fbc5e6 (2026-12-01 07:47 JST: verbs read on look) and #1742 at fc47415 (2026-12-01 10:16 JST: “J16 = PASS”, rub beside a wall reads, commuter reply). Main fa4d83f. Follow-ups: #1741, #1747 (merging via #1748), #1749, #1750'
+        status_detail: 'AD ACCEPT on PR #1742 at fc47415 (2026-12-01 10:16 JST): "J16 = PASS" (meow, sit/groom, rub with commuter replies; verbs in guide mode restored by #1752).'
         verified_at: 2026-12-01 10:16 JST
-        verified_sha: fc47415
+        verified_sha: 18edb01150e951262edaeb4a4310f7eb5125121c
         evidence:
+          - label: 'PR #1723'
+            url: https://github.com/nurockplayer/gteki/pull/1723
           - label: 'PR #1736'
             url: https://github.com/nurockplayer/gteki/pull/1736
           - label: 'PR #1742'
             url: https://github.com/nurockplayer/gteki/pull/1742
+          - label: 'PR #1752'
+            url: https://github.com/nurockplayer/gteki/pull/1752
       - id: J17
-        requirement: Something a cat would stop for at least every ~15 s, with ≥ 1 optional detour and 1 comic chain (swat → reaction) (AD #2, research #5/#6)
+        requirement: 'Along the default walk, something a cat would stop for at least every ~15 s, with ≥ 1 optional detour and 1 comic chain (swat → reaction) (AD #2, research #5/#6).'
         judge: art director
-        status: NOT JUDGED
+        status: FAIL
         context: along the default walk
-        status_detail: '`?next=1`; design doc only, [episode Shinjuku](../design/episode-shinjuku.md)'
+        status_detail: 'Not built yet; plan in [episode Shinjuku](../design/episode-shinjuku.md).'
       - id: J18
-        requirement: A new player can say why they are going down; the platform resolves it (research #1)
+        requirement: 'A new player can say why they are going down; the platform resolves it (research #1).'
         judge: art director
-        status: NOT JUDGED
+        status: FAIL
         context: journey purpose and arrival
-        status_detail: '`?next=1`; design doc only, [episode Shinjuku](../design/episode-shinjuku.md)'
+        status_detail: 'Not built yet; plan in [episode Shinjuku](../design/episode-shinjuku.md).'
   - id: STATIONS
     title: Reusable station acceptance
     outcome: The long-term goal is to reconstruct **Ikebukuro and Shinjuku** as genuinely searchable, reliably navigable, compelling 3D environments, expanding toward validated publicly traversable passages, POIs, exits, levels and access conditions. Both stations have **independent acceptance records**.
