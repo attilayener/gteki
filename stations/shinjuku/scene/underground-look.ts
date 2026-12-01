@@ -244,7 +244,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
     const platform = previewShell || surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
     const reflectFloor = (reflections || preview) && surface === "floor";
     const reflectConcourse = !preview && reflectFloor && concourseHeight;
-    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}${preview ? "-preview" : ""}`;
+    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}${preview ? `-preview-${reflections}` : ""}`;
     material.onBeforeCompile = (s, renderer) => {
       patch.call(material, s, renderer);
       s.uniforms.trofferField = { value: lamps };
@@ -457,7 +457,15 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${preview ? `
                 float mouth = (s2Pitch.x < 0. ? 1. - atlas.x : atlas.x) * s2Bounds.z;
                 float landing = 1. - smoothstep(0., 20., mouth);
-                finish *= mix(vec3(2.85, 2.65, 2.42), vec3(3.95, 3.86, 3.70), landing);
+                finish *= ${reflections
+                  ? "mix(vec3(2.85, 2.65, 2.42), vec3(3.95, 3.86, 3.70), landing)"
+                  : "mix(vec3(3.85, 3.64, 3.36), vec3(5.10, 4.95, 4.70), landing)"};
+                ${surface === "tread" ? "finish += vec3(.10, .093, .08) * (1. + .45 * landing);" : ""}
+                ${reflections ? `
+                  // Keep reflected fill on the finishes below the scene's HDR bloom threshold.
+                  float luma = dot(finish, vec3(.2126, .7152, .0722));
+                  finish /= 1. + max(0., luma - .60);
+                ` : ""}
               ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
