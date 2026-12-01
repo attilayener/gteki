@@ -4242,7 +4242,7 @@ export class Explorer {
       if (verb?.toward) {
         const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
         const catOffset = phoneMeow ? 0.10 : portrait && verb.rub ? 0.29 : 0.20;
-        const azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
+        let azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
         const range = Math.hypot(direction.x, direction.z);
         if (phoneMeow) {
           const feet = this.pos.clone().sub(position);
@@ -4250,6 +4250,15 @@ export class Explorer {
           const bottom = Math.atan2(feet.y, Math.max(0.1, Math.hypot(feet.x, feet.z) - 0.25));
           const top = Math.atan2(head.y + 1.9, Math.hypot(head.x, head.z));
           direction.y = range * Math.tan((bottom + top) / 2);
+        } else if (portrait && verb.rub) {
+          const person = verb.toward.clone().sub(position);
+          const distance = Math.hypot(person.x, person.z);
+          const personYaw = Math.atan2(-person.x, -person.z);
+          const shoulderRoom = Math.max(0, Math.atan(tanHalfFov * this.camera.aspect) - Math.atan2(0.40, distance));
+          azimuth = personYaw + THREE.MathUtils.clamp(angleDelta(personYaw, azimuth), -shoulderRoom, shoulderRoom);
+          const crouch = Math.min(1, verb.seconds / 0.32, Math.max(0, 2.7 - verb.seconds) / 0.42);
+          const head = Math.atan2(person.y + 1.85 - 0.38 * crouch, Math.max(0.1, distance - 0.20));
+          direction.y = Math.max(direction.y, range * Math.tan(head - Math.atan(tanHalfFov) + 0.035));
         }
         direction.x = -Math.sin(azimuth) * range;
         direction.z = -Math.cos(azimuth) * range;
