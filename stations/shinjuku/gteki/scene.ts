@@ -104,7 +104,7 @@ function viewerTracker(setViewer: ((pos: { x: number; y: number; z: number }) =>
 /** The shared crowd builder's handle (Ikebukuro's instanced commuters). */
 type Crowd = ReturnType<typeof buildCrowd>;
 
-function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, exit: ReturnType<typeof surfaceEntrances>[number], envMap: THREE.Texture) {
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, exit: ReturnType<typeof surfaceEntrances>[number], envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
   // Street-side shoulder beside the canopy, outside the guarded stair footprint.
   const side = Math.max(1.80, exit.halfWidth) + 0.35;
@@ -118,10 +118,18 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
-        episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw);
+        episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
         scene.root.add(episode.root);
         crowd.setStagedCommuter(feet);
       });
+    },
+    swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
+    startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
+      episode!.startSwat(position, audio);
+    },
+    update(dt: number, t: number, camera?: THREE.Camera) {
+      scene.update?.(dt, t, camera);
+      episode?.update(dt);
     },
     dispose() {
       disposed = true;
@@ -759,7 +767,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
     const exit = street.entrances.find(entrance => entrance.id === "poi:exit:1")!;
-    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture) };
+    const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
+    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
   }
   return scene;
 };

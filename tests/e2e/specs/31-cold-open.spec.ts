@@ -148,6 +148,11 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
   }, null, { timeout: 10_000 });
   const { request, control } = await episodeStart.jsonValue();
   expect(request, "The episode module must be requested after the opening controls appear").toBeGreaterThan(control);
+  await expect.poll(() => page.evaluate(() => {
+    const { world } = (window as any).__gteki.scanProbe().explorer;
+    return ["episode-commuter", "episode-fruit-owner"].filter(name => world.getObjectByName(name));
+  }), { message: "Both episode actors must attach to the loaded world", timeout: 10_000 })
+    .toEqual(["episode-commuter", "episode-fruit-owner"]);
 });
 
 for (const url of ["/", "/?next=1", "/?open=world"])
