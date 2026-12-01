@@ -12,7 +12,11 @@ const STRINGS = {
     interactionLift: (level: string) => `${level}へ エレベーター`,
     interactionSimulated: "模擬店（実在の店舗ではありません）", interactionSimulatedVending: "模擬の自動販売機（実在の設備ではありません）",
     interactionInterrupted: "中断しました", interactionBag: "持ち物：紙袋",
-    greyboxLegend: "示意，非實測",
+    greyboxLegend: "概略表示・非実測",
+    startupError: {
+      title: "GTEki を起動できませんでした",
+      hint: "ハードウェアアクセラレーションを有効にするか、別のブラウザーをお試しください。",
+    },
     minimap: "ミニマップ",
     minimapPlayerUp: "キャラクターの向きが上",
     minimapNorthUp: "北を上に固定",
@@ -282,6 +286,10 @@ const STRINGS = {
     interactionSimulated: "Simulated shop (not a real store)", interactionSimulatedVending: "Simulated vending machine (not a real one)",
     interactionInterrupted: "Interrupted", interactionBag: "Held: paper bag",
     greyboxLegend: "Approximate, not surveyed",
+    startupError: {
+      title: "GTEki failed to start",
+      hint: "Enable hardware acceleration or try another browser.",
+    },
     minimap: "Minimap",
     minimapPlayerUp: "Player facing up",
     minimapNorthUp: "North up",
