@@ -143,7 +143,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   for (const side of [-1, 1]) panel(0.02, 0.2, 0.19, side * 0.137, -0.083, 0);
   panel(0.255, 0.07, 0.158, 0, -0.069, 0);
   owner.root.worldToLocal(hand.getWorldPosition(bag.position));
-  bag.position.add(new T.Vector3(-0.015, -0.20, 0.13));
+  bag.position.add(new T.Vector3(-0.015, -0.155, 0.13));
   bag.rotation.x = 0.43;
   owner.root.add(bag);
   hand.attach(bag);
@@ -174,6 +174,9 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   orange.name = "episode-tangerine";
 
   const lip = bag.localToWorld(new T.Vector3(-0.065, 0.014, 0.102));
+  // Strike across the opening so the reaching foreleg is on the camera side.
+  const strikeYaw = Math.atan2(-0.08, -0.26);
+  const strikeShoulder = lip.clone().add(new T.Vector3(-0.105, -0.045, -0.055));
   const start = orange.getWorldPosition(new T.Vector3());
   const impact = bag.localToWorld(new T.Vector3(-0.01, 0, 0.31)).setY(floorY + radius);
   const shoe = ankle.localToWorld(new T.Vector3(0, 0, 0.18));
@@ -196,15 +199,15 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
       const local = owner.root.worldToLocal(position.clone());
       turn = Math.atan2(local.x, local.z);
       audio = output;
-      return (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => {
+      return (avatar: THREE.Object3D, _position: THREE.Vector3, seconds: number) => {
         if (seconds >= 0.83) return 0;
+        const shoulder = avatar.getObjectByName("foreleg_upper_L");
+        if (!shoulder) return 0; // The GLB can still be loading over the fallback mesh.
         const reach = smooth(seconds, 0, 0.22) * (1 - smooth(seconds, 0.52, 0.83));
-        const heading = Math.atan2(position.x - lip.x, position.z - lip.z) - avatar.rotation.y;
+        const heading = strikeYaw - avatar.rotation.y;
         avatar.rotation.y += Math.atan2(Math.sin(heading), Math.cos(heading)) * reach;
-        const step = lip.clone().sub(position).setY(0);
-        step.setLength(step.length() - 0.20);
+        const step = strikeShoulder.clone().sub(shoulder.getWorldPosition(new T.Vector3()));
         avatar.position.addScaledVector(step, reach);
-        avatar.position.y += (lip.y - position.y - 0.13) * reach;
         return reach;
       };
     },

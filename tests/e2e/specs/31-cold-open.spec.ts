@@ -218,7 +218,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   const held = await page.evaluate(readFruit);
   expect(atStrike.inBag && held.inBag, "The tangerine stays in the bag through the paw strike").toBe(true);
   expect(held.contactInFrame, "Tangerine, paw and shoe share the follow frame").toBe(true);
-  expect(held.pawGap).toBeLessThan(0.10);
+  expect(Math.max(atStrike.pawGap, held.pawGap)).toBeLessThan(0.075);
   await page.evaluate(() => (window as any).__gteki.simulate(0.50));
   const rolling = await page.evaluate(readFruit);
   expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
