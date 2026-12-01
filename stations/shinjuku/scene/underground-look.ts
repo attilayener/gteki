@@ -89,7 +89,7 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
 
 // B7 has several fixture rows and freestanding partitions. Stamp each fixture and
 // wall segment into a plan lightmap at metre scale, including the centre block.
-function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean) {
+function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean, preview: boolean) {
   const level = layout.levels.find(({ label }) => label === "B6");
   if (!level) return;
   const walls = [...level.walls, ...layout.cornerFills.filter(({ level: label }) => label === level.label)];
@@ -120,7 +120,8 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
     if (strength !== 1 || Math.abs(ground.z - level.z) > .18) continue;
     const shorten = (p: XY, q: XY) => ({ x: THREE.MathUtils.lerp(p.x, q.x, .23), y: THREE.MathUtils.lerp(p.y, q.y, .23) });
     stamp(shorten(a, b), shorten(b, a), 4.25, 0, (across, along) =>
-      Math.exp(-across * across * .55 - along * along * 2.5) * (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
+      Math.exp(-across * across * (preview ? .39 : .55) - along * along * (preview ? 1.4 : 2.5)) *
+        (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
     if (reflections) {
       // Prefilter the troffer's reflection in ceiling-plane metres.
       const spread = .12 + floorRoughness ** 2 * ((a.z + b.z) / 2 - ground.z);
@@ -231,7 +232,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   lamps.minFilter = lamps.magFilter = THREE.LinearFilter;
   lamps.needsUpdate = joints.needsUpdate = true;
   const s2 = s2Lightmap(layout, emitters);
-  const s3 = platformLightmap(layout, emitters, reflections || preview);
+  const s3 = platformLightmap(layout, emitters, reflections || preview, preview);
   const concourse = reflections ? layout.levels.find(({ label }) => label === "B1") : undefined;
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
@@ -420,7 +421,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                outgoingLight += diffuseColor.rgb * (.17 + .31 * light.r) * vec3(.96, 1., 1.05);
+                outgoingLight += diffuseColor.rgb * (.10 + .68 * light.r) * vec3(.96, 1., 1.05);
+                vec2 landingOffset = vInteriorPoint.xz - vec2(-20.72, -116.15);
+                vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
+                float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.35)));
+                outgoingLight += landingWash * vec3(.30, .23, .15) * (1. - seam);
               ` : ""}
               ${reflectFloor ? `
                 if (abs(deckHeight) < .02 && flatFloor) {
@@ -456,16 +461,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               `}
               ${preview ? `
                 float mouth = (s2Pitch.x < 0. ? 1. - atlas.x : atlas.x) * s2Bounds.z;
-                float landing = 1. - smoothstep(0., 20., mouth);
-                finish *= ${reflections
-                  ? "mix(vec3(2.85, 2.65, 2.42), vec3(3.95, 3.86, 3.70), landing)"
-                  : "mix(vec3(3.85, 3.64, 3.36), vec3(5.10, 4.95, 4.70), landing)"};
-                ${surface === "tread" ? "finish += vec3(.10, .093, .08) * (1. + .45 * landing);" : ""}
-                ${reflections ? `
-                  // Keep reflected fill on the finishes below the scene's HDR bloom threshold.
-                  float luma = dot(finish, vec3(.2126, .7152, .0722));
-                  finish /= 1. + max(0., luma - .60);
-                ` : ""}
+                float descent = 1. - smoothstep(0., 36., mouth);
+                float nearFloor = 1. - smoothstep(.10, .85, height);
+                float landing = nearFloor * (1. - smoothstep(1., 10., mouth));
+                finish *= ${surface === "tread" ? ".93" : ".94 + .40 * descent"};
+                ${surface === "wall" || surface === "floor" ? "finish += landing * vec3(.22, .16, .10);" : ""}
               ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }

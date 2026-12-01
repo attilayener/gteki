@@ -79,6 +79,7 @@ export interface ExplorerOptions {
   catGait?: CatGaitChoice;
   /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
   previewNext?: boolean;
+  darkLighting?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
 }
@@ -385,6 +386,7 @@ export class Explorer {
   private readonly zoneAt = new THREE.Vector3(Infinity, 0, 0);
   private previewShaft: THREE.Line3 | undefined;
   private readonly shaftPoint = new THREE.Vector3();
+  private readonly darkLighting: boolean;
   /** The station's own fog object, mutated in place; its authored colour and near/far are kept for restores. */
   private zoneFog: THREE.Fog | null = null;
   private readonly zoneFogBase = new THREE.Color();
@@ -552,6 +554,7 @@ export class Explorer {
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
     this.previewNext = options.previewNext === true;
+    this.darkLighting = this.previewNext && options.darkLighting === true;
     this.requestedLook = this.previewNext ? undefined : options.look;
     this.catAvatar = options.avatarKind === "cat";
     if (this.catAvatar) { const framing = this.previewNext ? CAT_SCALE : FOLLOW_CAT; this.camDistance = framing.distance; this.pitch = framing.pitch; }
@@ -1281,7 +1284,7 @@ export class Explorer {
   private attachZone(bundle: StationBundle): void {
     this.zoneHeard = null;
     this.zoneAnchors = zoneAnchors(bundle.nodes, bundle.floors);
-    if (this.previewNext && this.quality === "high") {
+    if (this.previewNext) {
       // B3–B6 shaft. Grade it after bloom so walls and treads can stay below the glow threshold.
       const shaft = bundle.edges.find(({ id }) => id === "e:ac906cd95e89401b9b11858e02f20895");
       if (shaft) {
@@ -1357,7 +1360,12 @@ export class Explorer {
     const shaftWeight = this.previewShaft && this.zone === "passage"
       ? 1 - THREE.MathUtils.smoothstep(this.previewShaft.closestPointToPoint(this.pos, true, this.shaftPoint).distanceToSquared(this.pos), 9, 25)
       : 0;
-    const exposure = THREE.MathUtils.lerp(look.exposure, 1.33, shaftWeight);
+    const platformWeight = this.previewShaft && this.zone === "platform"
+      ? 1 - THREE.MathUtils.smoothstep(this.pos.y, -41, -39)
+      : 0;
+    const shaftExposure = this.quality === "high" ? .75 : .70;
+    const exposure = THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
+      * (1 - (this.darkLighting ? .24 * shaftWeight + .26 * platformWeight : 0));
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
     const atTarget = () => near(this.zoneExposure, exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));
