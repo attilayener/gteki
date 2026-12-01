@@ -503,7 +503,7 @@ export class Explorer {
   private declutterView?: THREE.Matrix4;
   private declutterVerbDock?: DOMRect;
   private subjectLabelTime = 0;
-  private readonly subjectLabelHold = new Map<string, number>();
+  private subjectLabelHold?: Map<string, number>;
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -3182,18 +3182,19 @@ export class Explorer {
     const bar = this.catVerbBar;
     const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
       ? bar.getBoundingClientRect() : undefined;
-    const b1 = this.mode === "guide" && vw < vh && matchMedia("(max-width: 720px), (pointer: coarse)").matches && this.station?.key === "shinjuku"
+    const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
-    const protectSubjects = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
-    this.subjectLabelTime += dt;
-    if (!protectSubjects) this.subjectLabelHold.clear();
+    const hold = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y)
+      ? (this.subjectLabelHold ??= new Map()) : undefined;
+    this.subjectLabelHold = hold;
+    if (hold) this.subjectLabelTime += dt;
     const lastDock = this.declutterVerbDock;
     if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
       this.declutterDirty = true;
       this.declutterVerbDock = dock;
     }
     // A paused camera can still have people walking through its frame.
-    if (!protectSubjects && !this.declutterDirty && this.declutterView?.equals(view)) return;
+    if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
     (this.declutterView ??= new THREE.Matrix4()).copy(view);
     // Measure labels the browser has laid out and not yet measured: reads only, so one layout at most.
@@ -3215,7 +3216,7 @@ export class Explorer {
         .map((el) => el.getBoundingClientRect());
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
     }
-    const subjects = protectSubjects ? this.poiSubjects().map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
+    const subjects = hold ? this.poiSubjects().map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
     for (const l of labels) {
@@ -3257,14 +3258,14 @@ export class Explorer {
     }
     blocked.push(...subjects);
     this.separateEndpointLabels(items, vw, vh, blocked);
-    const available = items.filter(item => {
+    const available = hold ? items.filter(item => {
       const { x, y, w, h, id } = item;
       if (subjects.some(box => intersectsRect(box, { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))) {
         // A short clear interval between crossing subjects must not flash the pill back on.
-        this.subjectLabelHold.set(id, this.subjectLabelTime + 0.55);
+        hold.set(id, this.subjectLabelTime + 0.55);
       }
-      return (this.subjectLabelHold.get(id) ?? 0) <= this.subjectLabelTime;
-    });
+      return (hold.get(id) ?? 0) <= this.subjectLabelTime;
+    }) : items;
     const keep = declutter(available, { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
