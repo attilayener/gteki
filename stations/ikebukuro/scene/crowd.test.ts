@@ -35,10 +35,13 @@ describe("ikebukuro crowd", () => {
     const cat = responder.clone().setX(responder.x + 1);
     expect(crowd.reactToCat!("meow", cat)!.distanceTo(responder)).toBeLessThan(1e-5);
     let clearance = Infinity;
+    let previousWalker = centre(5);
     for (let i = 1; i <= 150; i++) {
       crowd.update(1 / 60, i / 60);
       expect(centre(6)).toEqual(responder);
       const walker = centre(5);
+      expect(walker.distanceTo(previousWalker)).toBeLessThan(0.2);
+      previousWalker = walker;
       const nearest = responder.clone().setX(Math.min(cat.x, Math.max(responder.x, walker.x)));
       clearance = Math.min(clearance, walker.distanceTo(nearest));
     }

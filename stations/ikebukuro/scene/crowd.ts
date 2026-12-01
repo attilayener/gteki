@@ -970,6 +970,9 @@ export function buildCrowd(
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
   const catTargets = catReactions ? Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0)) : null;
   const replyOffsets = catReactions ? new Float64Array(ambientCount) : null;
+  const walkerPositions = catReactions && low
+    ? Array.from({ length: ambientCount }, () => new THREE.Vector3(Infinity, 0, 0))
+    : null;
   const catReactionSeconds = 2.70;
   let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean; feet: THREE_NS.Vector3 } | null = null;
   let along = 0; // horizontal distance from the edge start at the last sample()
@@ -1417,6 +1420,16 @@ export function buildCrowd(
       } else {
         const shift = sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
         if (replyOffsets) replyOffsets[i] = shift;
+      }
+      const previous = walkerPositions?.[i];
+      if (previous) {
+        // Ease changes in world space: both the reply bypass and path joins can move the lane sideways.
+        const distance = previous.distanceTo(pos);
+        const maxStep = 5.4 * dt;
+        if (a.hiddenUntil < 0 && Number.isFinite(distance) && distance > maxStep) {
+          pos.lerp(previous, 1 - maxStep / distance);
+        }
+        previous.copy(pos);
       }
       let heading = Math.atan2(dir.x, dir.z);
       let glanceDown = 0;
