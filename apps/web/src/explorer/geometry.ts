@@ -26,15 +26,18 @@ export const ROUTE_FADE_FAR_M = 5;
  * fragment pass multiplies the material alpha by a smoothstep on the true distance to the camera; a vertex-only
  * distance would stay large across a long segment that passes under the camera and never fade there.
  */
-export function routeNearFade(material: THREE.Material, near = ROUTE_FADE_NEAR_M, far = ROUTE_FADE_FAR_M): void {
-  material.customProgramCacheKey = () => `route-near-fade-${near}-${far}`;
+export function routeNearFade(material: THREE.Material, near = ROUTE_FADE_NEAR_M, far = ROUTE_FADE_FAR_M, stairCat?: THREE.Vector4): void {
+  material.customProgramCacheKey = () => `route-near-fade-${near}-${far}${stairCat ? "-stair-cat" : ""}`;
   material.onBeforeCompile = (shader) => {
+    const catUniform = stairCat ? "uniform vec4 routeStairCat;\n" : "";
+    const catFade = stairCat ? "\n\tgl_FragColor.a *= mix( 1.0, smoothstep( 0.38, 0.60, distance( vRouteWorld.xz, routeStairCat.xz ) ), routeStairCat.w );" : "";
+    if (stairCat) shader.uniforms.routeStairCat = { value: stairCat };
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "varying vec3 vRouteWorld;\nvoid main() {")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvRouteWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("void main() {", "varying vec3 vRouteWorld;\nvoid main() {")
-      .replace("#include <opaque_fragment>", `#include <opaque_fragment>\n\tgl_FragColor.a *= smoothstep( ${near.toFixed(3)}, ${far.toFixed(3)}, distance( vRouteWorld, cameraPosition ) );`);
+      .replace("void main() {", `${catUniform}varying vec3 vRouteWorld;\nvoid main() {`)
+      .replace("#include <opaque_fragment>", `#include <opaque_fragment>\n\tgl_FragColor.a *= smoothstep( ${near.toFixed(3)}, ${far.toFixed(3)}, distance( vRouteWorld, cameraPosition ) );${catFade}`);
   };
 }
 
