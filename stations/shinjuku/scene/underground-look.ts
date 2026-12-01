@@ -151,7 +151,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
         distance = gap;
       }
     }
-    const radius = Math.hypot(stop.x - nearest.x, stop.z - nearest.z);
+    const radius = stableHypot(stop.x - nearest.x, stop.z - nearest.z);
     const heightAboveDeck = nearest.y - stop.y;
     const angle = Math.atan2(radius * 1.35, heightAboveDeck);
     arrivalLight = new THREE.SpotLight("#f6f4ee", 48, heightAboveDeck + 4, angle, .46, 2);
