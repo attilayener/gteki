@@ -4204,13 +4204,17 @@ export class Explorer {
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
-    const followFov = lens + 7 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    const followFov = lens + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 18 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
     // Catch up with the walking pose as the wide shaft lens releases.
     const walkingRelease = this.camera.fov > rideFov ? portraitWalk * (1 - ride) * (1 - verbWeight) : 0;
+    // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
+    const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
+      * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
     const verbFov = verb?.toward ? (portrait ? (verb.rub ? 70 : 76) : 59) : (portrait ? 59 : 48);
-    this.setFov(THREE.MathUtils.lerp(rideFov, verbFov, verbWeight), snap, dt * (1 + walkingRelease));
+    this.setFov(THREE.MathUtils.lerp(rideFov + 21 * landing, verbFov, verbWeight), snap,
+      dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
@@ -4234,7 +4238,8 @@ export class Explorer {
       const direction = verbTarget.sub(position);
       if (verb?.toward) {
         const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
-        const azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(0.20 * tanHalfFov * this.camera.aspect);
+        const catOffset = portrait && verb.rub ? 0.29 : 0.20;
+        const azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
         const range = Math.hypot(direction.x, direction.z);
         direction.x = -Math.sin(azimuth) * range;
         direction.z = -Math.cos(azimuth) * range;
