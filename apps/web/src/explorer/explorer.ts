@@ -3089,12 +3089,16 @@ export class Explorer {
     const bar = this.catVerbBar;
     const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
       ? bar.getBoundingClientRect() : undefined;
+    const b1 = this.mode === "guide" && vw < vh && matchMedia("(max-width: 720px), (pointer: coarse)").matches && this.station?.key === "shinjuku"
+      ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
+    const protectSubjects = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
     const lastDock = this.declutterVerbDock;
     if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
       this.declutterDirty = true;
       this.declutterVerbDock = dock;
     }
-    if (!this.declutterDirty && this.declutterView?.equals(view)) return;
+    // A paused camera can still have people walking through its frame.
+    if (!protectSubjects && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
     (this.declutterView ??= new THREE.Matrix4()).copy(view);
     // Measure labels the browser has laid out and not yet measured: reads only, so one layout at most.
@@ -3115,6 +3119,17 @@ export class Explorer {
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect());
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
+    }
+    const subjects: ScreenRect[] = [];
+    if (protectSubjects) {
+      const reserve = (box: THREE.Box3, matrixWorld: THREE.Matrix4) => {
+        const rect = identityRegionRect(box, { matrixWorld }, this.camera, vw, vh);
+        if (rect) subjects.push({ x0: rect.x0 - DECLUTTER_PAD_PX, y0: rect.y0 - DECLUTTER_PAD_PX, x1: rect.x1 + DECLUTTER_PAD_PX, y1: rect.y1 + DECLUTTER_PAD_PX });
+      };
+      this.stationScene?.forEachCommuterTorso?.(reserve);
+      const cat = this.catWorldBox();
+      if (!cat.isEmpty()) reserve(cat, new THREE.Matrix4());
+      subjects.sort((a, b) => a.y0 - b.y0);
     }
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
@@ -3137,6 +3152,14 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    for (const item of items) {
+      if (!subjects.length) break;
+      const { x, y, w, h } = item;
+      const rect = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+      const { hidden, offsetY } = protectIdentityChip(rect, false, subjects, vh);
+      if (!hidden && offsetY && !this.identityRegions.some((r) => intersectsRect(r, { ...rect, y0: rect.y0 + offsetY, y1: rect.y1 + offsetY }))) item.y += offsetY;
+    }
+    blocked.push(...subjects);
     this.separateEndpointLabels(items, vw, vh, blocked);
     const keep = declutter(items, { blocked });
     for (const { id, x, y } of items) {

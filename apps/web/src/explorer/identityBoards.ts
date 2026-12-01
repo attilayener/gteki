@@ -147,7 +147,7 @@ export function identityFront(board: IdentityBoard): THREE.Vector3 {
 }
 
 /** Project a local box, clipping its edges at near/far before division (including near-plane crossings). */
-export function identityRegionRect(box: THREE.Box3, object: THREE.Object3D, camera: THREE.PerspectiveCamera, w: number, h: number): ScreenRect | null {
+export function identityRegionRect(box: THREE.Box3, object: Pick<THREE.Object3D, "matrixWorld">, camera: THREE.PerspectiveCamera, w: number, h: number): ScreenRect | null {
   const matrix = camera.matrixWorldInverse.clone().multiply(object.matrixWorld);
   const corners: THREE.Vector3[] = [];
   for (let i = 0; i < 8; i++) corners.push(new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(matrix));
