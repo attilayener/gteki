@@ -34,8 +34,8 @@ function s2Shaft(layout: Layout) {
   const down = slope < 0 ? axis : axis.clone().negate();
   const upper = slope < 0 ? run.a : run.b;
   // Cast the skirt strip's warm pool onto the treads below it, clear of the cat at m5.
-  const focal = new THREE.Vector3(upper.x + down.x * 9.52 + down.y * .59,
-    upper.y + down.y * 9.52 - down.x * .59, upper.z - Math.abs(slope) * 9.52);
+  const focal = new THREE.Vector3(upper.x + down.x * 9.52 + down.y * .32,
+    upper.y + down.y * 9.52 - down.x * .32, upper.z - Math.abs(slope) * 9.52);
   return { origin, axis, along, side, bounds, x1, y1, slope, clearance, focal };
 }
 
@@ -270,11 +270,11 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
   const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
-  function shadeShaft(material: THREE.MeshStandardMaterial) {
+  function shadeShaft(material: THREE.MeshStandardMaterial, part: "step" | "skirt") {
     if (!s2) return;
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => `${key}-preview-shaft-step`;
+    material.customProgramCacheKey = () => `${key}-preview-shaft-${part}`;
     material.onBeforeCompile = (shader, renderer) => {
       patch.call(material, shader, renderer);
       shader.uniforms.shaftAxis = { value: s2.axis };
@@ -297,10 +297,16 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
           float along = dot(offset.xy, shaftAxis);
           float across = dot(offset.xy, vec2(-shaftAxis.y, shaftAxis.x));
           float height = offset.z - along * shaftPitch;
-          vec2 pool = vec2(along / .94, across / .92);
-          float spill = (1. - smoothstep(.10, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
-          float rubber = 1. - smoothstep(.12, .34, diffuseColor.r);
-          outgoingLight += spill * rubber * diffuseColor.rgb * vec3(5.9, 3.9, 1.95);
+          ${part === "step" ? `
+            vec2 pool = vec2(along / .94, across / .61);
+            float spill = (1. - smoothstep(.12, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
+            float rubber = 1. - smoothstep(.12, .34, diffuseColor.r);
+            outgoingLight += spill * rubber * diffuseColor.rgb * vec3(11.5, 7.5, 3.65);
+          ` : `
+            vec2 pool = vec2(along / 1.15, across / .81);
+            float spill = (1. - smoothstep(.15, 1., dot(pool, pool))) * smoothstep(-.06, .25, height);
+            outgoingLight += spill * vec3(.42, .245, .105);
+          `}
         #include <opaque_fragment>
       `);
     };

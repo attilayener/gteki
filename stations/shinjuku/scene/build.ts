@@ -1435,7 +1435,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     for (const m of [mat.stair, mat.riser, mat.nosing, mat.escTruss, mat.tactile]) finish.shade(m, "tread");
     if (opts.exitLook) finish.shade(mat.escStep, "tread");
     else {
-      finish.shadeShaft(mat.escStep);
+      finish.shadeShaft(mat.escStep, "step");
       if (finish.arrivalLight) root.add(finish.arrivalLight, finish.arrivalLight.target);
     }
     finish.shade(mat.steel, "fitting", "guard");
@@ -1953,6 +1953,14 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         void loadShaft().then((shaft) => {
           if (disposed) { shaft.dispose(); return; }
           track(shaft);
+          const skirts = new Set<THREE.MeshStandardMaterial>();
+          shaft.root.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            for (const material of [object.material].flat()) {
+              if (material.name === "gteki_escalator_skirt") skirts.add(material);
+            }
+          });
+          for (const skirt of skirts) interior!.shadeShaft(skirt, "skirt");
           for (const { model } of escalatorLooks) {
             const clone = shaft.root.clone();
             model.name = clone.name;
