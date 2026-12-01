@@ -195,6 +195,20 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
   for (const o of listed) { const m = o as THREE.Mesh; if (m.isMesh) uses.set(m.geometry, (uses.get(m.geometry) ?? 0) + 1); }
   const walkableCopies = new WeakSet<THREE.Mesh>();
   const grid = regionGrid(regions);
+  const regionOrder = new Map(regions.map((region, index) => [region, index] as const));
+  const meshRegions = (bounds: THREE.Box3): readonly CutRegion[] => {
+    const x0 = Math.floor(bounds.min.x / GRID_CELL_M), x1 = Math.floor(bounds.max.x / GRID_CELL_M);
+    const z0 = Math.floor(bounds.min.z / GRID_CELL_M), z1 = Math.floor(bounds.max.z / GRID_CELL_M);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) >= regions.length) {
+      return regions.filter(region => bounds.intersectsBox(region.bounds));
+    }
+    const matches = new Set<CutRegion>();
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+      const cell = grid.get(cellKey(x, z));
+      if (cell) for (const region of cell) if (bounds.intersectsBox(region.bounds)) matches.add(region);
+    }
+    return [...matches].sort((a, b) => regionOrder.get(a)! - regionOrder.get(b)!);
+  };
   const countRegion = (key: object) => result.perRegion.set(key, (result.perRegion.get(key) ?? 0) + 1);
   // Recipe: region index of each key, the running hash of the mesh stage, and the stage counter.
   const keyIndex = new Map((recipe?.keys ?? []).map((key, n) => [key, n] as const));
@@ -212,7 +226,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     const instance = mesh as THREE.InstancedMesh;
     if (instance.isInstancedMesh && !instance.boundingBox) instance.computeBoundingBox();
     const bounds = (instance.isInstancedMesh && instance.boundingBox ? instance.boundingBox : geometry.boundingBox).clone().applyMatrix4(mesh.matrixWorld);
-    const relevant = regions.filter(region => bounds.intersectsBox(region.bounds));
+    const relevant = meshRegions(bounds);
     if (!relevant.length) return;
     // Both paths would pay for a mesh this size: the instance copies as much as the full rebuild.
     const position = geometry.getAttribute("position");
