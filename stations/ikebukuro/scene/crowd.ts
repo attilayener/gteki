@@ -4,6 +4,7 @@
 // parts, jacket over shirt, hair cap, rounded shoes with a darker sole, elbow and knee joints), drawn as
 // one InstancedMesh per part with per-instance colour; no per-agent objects, no physics.
 import type * as THREE_NS from "three";
+import type { StationScene } from "@gteki/scene-api";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildTripTable, pickDestination, queueLimit } from "./crowd-trips.ts";
 import type { TimeBand } from "./time-band.ts";
@@ -554,6 +555,7 @@ export function buildCrowd(
   }[] = [],
   catReactions = false,
   walkSeed = 7,
+  setCommuterTorsoSource?: (source: NonNullable<StationScene["forEachCommuterTorso"]>) => void,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -1576,6 +1578,33 @@ export function buildCrowd(
   }
   update(0, 0);
 
+  if (setCommuterTorsoSource) {
+    const position = geo.torso.getAttribute("position");
+    const torsoVertices = Array.from({ length: position.count }, (_, i) => {
+      const p = new THREE.Vector3().fromBufferAttribute(position, i);
+      if (lowMesh) p.y += CHEST_Y;
+      return p;
+    });
+    const posedTorso = torsoVertices.map(p => p.clone());
+    const torsoMatrix = new THREE.Matrix4();
+    setCommuterTorsoSource(visit => {
+      const mesh = lowMesh ?? P.torso.mesh;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, torsoMatrix);
+        if (torsoMatrix.elements[5] === 0 || renderFades[i] === 0) continue;
+        const crouch = lowReaction?.getY(i) ?? 0;
+        if (crouch) {
+          // Match the low-tier vertex shader's crouch and lean for the jacket.
+          for (let j = 0; j < torsoVertices.length; j++) {
+            const p = posedTorso[j]!.copy(torsoVertices[j]!);
+            p.z += (clamp((p.y - HIPS_Y) * 0.43, 0, 0.28) - RUB_HIP_BACK) * crouch;
+            p.y -= RUB_DROP * crouch;
+          }
+        }
+        visit(crouch ? posedTorso : torsoVertices, torsoMatrix.premultiply(mesh.matrixWorld), i);
+      }
+    });
+  }
   return {
     group,
     update,
