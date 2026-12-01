@@ -1365,7 +1365,7 @@ export class Explorer {
       : 0;
     const desktop = this.quality === "high";
     const shaftExposure = this.darkLighting ? (desktop ? .338 : .356) : (desktop ? .439 : .473);
-    const platformExposure = this.darkLighting ? (desktop ? .47 : .52) : (desktop ? .65 : .74);
+    const platformExposure = this.darkLighting ? (desktop ? .52 : .63) : (desktop ? .69 : .87);
     const exposure = THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
       * THREE.MathUtils.lerp(1, platformExposure, platformWeight);
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
