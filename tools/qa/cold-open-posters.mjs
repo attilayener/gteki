@@ -103,7 +103,7 @@ try {
       if (size !== `${width * 2}x${height * 2}`) throw new Error(`${name} ${ms}ms: unexpected capture size ${size}`);
     }
     run("ffmpeg", ["-loglevel", "error", "-y", "-threads", "1", "-framerate", "24", "-i", `${dir}/frame-%d.jpg`,
-      "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", `${dir}/lift.mp4`]);
+      "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", `${dir}/lift.mp4`]);
   }
 } finally {
   for (const child of [server, ego]) {

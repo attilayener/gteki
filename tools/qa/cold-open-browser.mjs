@@ -111,14 +111,24 @@ try {
         bytes[0].encodedBodySize <= 0 || bytes[0].encodedBodySize > profile.cap) {
       throw new Error(`${name}: unexpected poster transfer ${JSON.stringify(bytes)}`);
     }
-    // Full-resolution screenshots stall the compositor's screencast. Sample them on a fresh load.
-    await page.goto(url, { timeout: 30_000 });
+    // Full-resolution capture can block past the next sample deadline. Use one fresh load per still.
     const stills = [];
-    await page.waitForFunction(() => performance.getEntriesByName("boot-lift").length > 0,
-      undefined, { timeout: 120_000 });
     for (const ms of [0, 250, 500, 1000]) {
+      await page.goto(url, { timeout: 30_000 });
+      await page.waitForFunction(() => performance.getEntriesByName("boot-walk").length > 0,
+        undefined, { timeout: 120_000 });
       const requestedAtMs = await page.evaluate(async (offset) => {
-        const start = performance.getEntriesByName("boot-lift")[0].startTime;
+        const existing = performance.getEntriesByName("boot-lift")[0];
+        const lift = existing ?? await new Promise((done) => {
+          const observer = new PerformanceObserver((list) => {
+            const mark = list.getEntriesByName("boot-lift")[0];
+            if (!mark) return;
+            observer.disconnect();
+            done(mark);
+          });
+          observer.observe({ type: "mark", buffered: true });
+        });
+        const start = lift.startTime;
         const remaining = start + offset - performance.now();
         if (remaining > 0) await new Promise((done) => setTimeout(done, remaining));
         return Math.round(performance.now() - start);
