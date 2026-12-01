@@ -83,25 +83,9 @@ try {
       while (frames[0].time < time - 2200) frames.shift();
     });
     let lift;
-    const stills = [];
     try {
       send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: width * 2, maxHeight: height * 2 });
       await page.goto(url, { timeout: 30_000 });
-      await page.waitForFunction(() => performance.getEntriesByName("boot-lift").length > 0,
-        undefined, { timeout: 120_000 });
-      for (const ms of [0, 250, 500, 1000]) {
-        const requestedAtMs = await page.evaluate(async (offset) => {
-          const start = performance.getEntriesByName("boot-lift")[0].startTime;
-          const remaining = start + offset - performance.now();
-          if (remaining > 0) await new Promise((done) => setTimeout(done, remaining));
-          return Math.round(performance.now() - start);
-        }, ms);
-        const { data } = await page.cdp("Page.captureScreenshot", {
-          format: "jpeg", quality: 95, captureBeyondViewport: false,
-        });
-        await writeFile(`${dir}/${ms}ms.jpg`, Buffer.from(data, "base64"));
-        stills.push({ targetMs: ms, requestedAtMs });
-      }
       await page.waitForFunction(() => performance.now() >= (performance.getEntriesByName("boot-lift")[0]?.startTime ?? Infinity) + 1250,
         undefined, { timeout: 120_000 });
       lift = await page.evaluate(() => performance.timeOrigin + performance.getEntriesByName("boot-lift")[0].startTime);
@@ -126,6 +110,24 @@ try {
     if (bytes.length !== 1 || bytes[0].file !== `/cold-open/${name}.webp` ||
         bytes[0].encodedBodySize <= 0 || bytes[0].encodedBodySize > profile.cap) {
       throw new Error(`${name}: unexpected poster transfer ${JSON.stringify(bytes)}`);
+    }
+    // Full-resolution screenshots stall the compositor's screencast. Sample them on a fresh load.
+    await page.goto(url, { timeout: 30_000 });
+    const stills = [];
+    await page.waitForFunction(() => performance.getEntriesByName("boot-lift").length > 0,
+      undefined, { timeout: 120_000 });
+    for (const ms of [0, 250, 500, 1000]) {
+      const requestedAtMs = await page.evaluate(async (offset) => {
+        const start = performance.getEntriesByName("boot-lift")[0].startTime;
+        const remaining = start + offset - performance.now();
+        if (remaining > 0) await new Promise((done) => setTimeout(done, remaining));
+        return Math.round(performance.now() - start);
+      }, ms);
+      const { data } = await page.cdp("Page.captureScreenshot", {
+        format: "jpeg", quality: 95, captureBeyondViewport: false,
+      });
+      await writeFile(`${dir}/${ms}ms.jpg`, Buffer.from(data, "base64"));
+      stills.push({ targetMs: ms, requestedAtMs });
     }
     receipts.push({ name, stills, screencastSamples: samples, bytes });
   }
