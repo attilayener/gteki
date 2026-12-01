@@ -3848,7 +3848,8 @@ export class Explorer {
   private swat(): void {
     if (!this.catVerbsActive()) return;
     const station = this.stationScene;
-    const target = station?.swatTarget?.(this.pos);
+    if (!station?.swatTarget) return;
+    const target = station.swatTarget(this.pos);
     if (!target) return;
     this.catStillSeconds = 0;
     this.catPose = { kind: "swat", seconds: 0, toward: target };
