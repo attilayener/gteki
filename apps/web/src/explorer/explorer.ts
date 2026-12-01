@@ -383,6 +383,8 @@ export class Explorer {
   private zone: StationZone = "passage";
   private zoneHeard: StationZone | null = null;
   private readonly zoneAt = new THREE.Vector3(Infinity, 0, 0);
+  private previewShaft: THREE.Line3 | undefined;
+  private readonly shaftPoint = new THREE.Vector3();
   /** The station's own fog object, mutated in place; its authored colour and near/far are kept for restores. */
   private zoneFog: THREE.Fog | null = null;
   private readonly zoneFogBase = new THREE.Color();
@@ -1280,6 +1282,17 @@ export class Explorer {
   private attachZone(bundle: StationBundle): void {
     this.zoneHeard = null;
     this.zoneAnchors = zoneAnchors(bundle.nodes, bundle.floors);
+    if (this.previewNext) {
+      // B3–B6 shaft. Grade it after bloom so walls and treads can stay below the glow threshold.
+      const shaft = bundle.edges.find(({ id }) => id === "e:ac906cd95e89401b9b11858e02f20895");
+      if (shaft) {
+        const endpoint = (id: string) => {
+          const node = bundle.nodes.find((n) => n.id === id)!;
+          return R(node.position.x, node.position.y, nodeDisplayZ(node, bundle.floors.find((f) => f.id === node.floorId)).z);
+        };
+        this.previewShaft = new THREE.Line3(endpoint(shaft.from), endpoint(shaft.to));
+      }
+    }
     this.zoneFog = this.scene.fog instanceof THREE.Fog ? this.scene.fog : null;
     if (!this.zoneFog) return;
     this.zoneFogBase.copy(this.zoneFog.color);
@@ -1342,19 +1355,30 @@ export class Explorer {
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
+    const shaftWeight = this.previewShaft && this.zone === "passage"
+      ? 1 - THREE.MathUtils.smoothstep(this.previewShaft.closestPointToPoint(this.pos, true, this.shaftPoint).distanceToSquared(this.pos), 9, 25)
+      : 0;
+    const platformWeight = this.previewShaft && this.zone === "platform"
+      ? 1 - THREE.MathUtils.smoothstep(this.pos.y, -41, -39)
+      : 0;
+    const desktop = this.quality === "high";
+    const shaftExposure = desktop ? .439 : .473;
+    const platformExposure = desktop ? .69 : .87;
+    const exposure = THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
+      * THREE.MathUtils.lerp(1, platformExposure, platformWeight);
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
-    const atTarget = () => near(this.zoneExposure, look.exposure)
+    const atTarget = () => near(this.zoneExposure, exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));
     if (atTarget()) return;
     const damp = (current: number, target: number) => snap ? target : THREE.MathUtils.damp(current, target, ZONE_DAMP, dt);
-    this.zoneExposure = damp(this.zoneExposure, look.exposure);
+    this.zoneExposure = damp(this.zoneExposure, exposure);
     if (tinted) {
       this.zoneFogFarMul = damp(this.zoneFogFarMul, look.fogFar);
       this.zoneTint.setRGB(damp(this.zoneTint.r, look.tint[0]), damp(this.zoneTint.g, look.tint[1]), damp(this.zoneTint.b, look.tint[2]));
     }
     const settled = atTarget();
     if (settled) {
-      this.zoneExposure = look.exposure;
+      this.zoneExposure = exposure;
       if (tinted) {
         this.zoneFogFarMul = look.fogFar;
         this.zoneTint.setRGB(look.tint[0], look.tint[1], look.tint[2]);
@@ -1982,6 +2006,7 @@ export class Explorer {
     this.resetSun();
     this.restoreZone();
     this.zoneAnchors = [];
+    this.previewShaft = undefined;
     this.zoneFog = null;
     this.zone = "passage";
     this.scene.background = new THREE.Color(0x0b1018);
@@ -2726,18 +2751,24 @@ export class Explorer {
 
   private arrivalBeaconTime: number | null = null;
 
+  private catPlatformBeacon(): boolean {
+    return this.catAvatar && Boolean(this.look || (this.previewNext && this.station?.key === "shinjuku"))
+      && this.arrivalDestination === "poi:platform:oedo";
+  }
+
   setArrivalBeacon(arrived: boolean): void {
     if (arrived === (this.arrivalBeaconTime !== null)) return;
     this.arrivalBeaconTime = arrived ? 0 : null;
-    const catFootprint = arrived && this.look && this.catAvatar && this.arrivalDestination === "poi:platform:oedo";
+    const catFootprint = arrived && this.catPlatformBeacon();
+    const quiet = this.look || catFootprint;
     for (const g of this.routeGroup.children) {
       if (!g.userData.routeMarker || g.userData.routeStart) continue;
       const ring = g.userData.pulse as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
       ring.geometry.dispose();
       ring.geometry = new THREE.RingGeometry(catFootprint ? .25 : this.look ? .34 : 0.6,
         catFootprint ? .30 : arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
-      ring.material.opacity = arrived ? (this.look ? .26 : 0.4) : (this.look ? .5 : 0.85);
-      (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = this.look ? .14 : 0.28;
+      ring.material.opacity = arrived ? (quiet ? .26 : 0.4) : (this.look ? .5 : 0.85);
+      (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = quiet ? .14 : 0.28;
       g.visible = this.routeMarkersVisible && !this.routeQuiet;
     }
   }
@@ -3594,10 +3625,11 @@ export class Explorer {
     if (this.arrivalBeaconTime !== null) {
       this.arrivalBeaconTime += dt;
       const fade = 1 - Math.max(0, Math.min(1, (this.arrivalBeaconTime - 2) / 0.5));
+      const quiet = this.look || this.catPlatformBeacon();
       for (const g of this.routeGroup.children) if (g.userData.routeMarker && !g.userData.routeStart) {
         const ring = g.userData.pulse as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-        ring.material.opacity = (this.look ? .26 : 0.4) * fade;
-        (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = (this.look ? .14 : 0.28) * fade;
+        ring.material.opacity = (quiet ? .26 : 0.4) * fade;
+        (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = (quiet ? .14 : 0.28) * fade;
         g.visible = this.routeMarkersVisible && !this.routeQuiet && fade > 0;
       }
     }

@@ -24,8 +24,8 @@ import { buildIdentityBoards } from "./identity.ts";
 import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
-import type { UndergroundEmitter } from "./underground-look.ts";
-import type { loadArrivalDoors, loadExitLook } from "./exit-look.ts";
+import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
+import type { loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
@@ -65,6 +65,7 @@ export interface BuiltStation {
   /** Present only when the optional Lane E kit swap ran (Issue #94). */
   kitSwap?: KitSwapReport;
   interior?: ReturnType<NonNullable<BuildOptions["exitLook"]>["underground"]>;
+  approach?(position: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -73,6 +74,7 @@ export interface BuildOptions {
   previewLook?: {
     opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
     doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
+    shaft: () => ReturnType<typeof loadShaftLook>;
   };
   quality: "low" | "high";
   previewNext?: boolean;
@@ -887,7 +889,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
     // platform: platform doors along trackside walls + track bed beyond
     if (isPlatform) {
-      const plinth = opts.exitLook?.platform.plinth;
+      const plinth = platformDoors && platformDoors.plinth;
       if (plinth) {
         const bases = coalesceWallPanels(lv.walls).filter((w) =>
           (w.kind === "room" || (w.kind === "wall" && !w.finish)) &&
@@ -903,8 +905,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // ---- underground fixtures, kept in a separate helper for the surface lane's hook
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
   const shell = escalatorShellGeometry(layout, bundle);
-  const emitters = opts.exitLook ? [] as UndergroundEmitter[] : undefined;
-  buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
+  const emitters = opts.exitLook || opts.previewNext ? [] as UndergroundEmitter[] : undefined;
+  const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
     m.name = roof.spaceId;
@@ -1018,7 +1020,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     root.add(mesh);
   }
   const escalators: BuiltStation["escalators"] = [];
-  const dressedEscalators = opts.exitLook ? new Set([
+  const shaftLook = opts.exitLook?.escalator;
+  const loadShaft = opts.previewLook?.shaft;
+  const dressedEscalators = shaftLook || loadShaft ? new Set([
     "e:ac906cd95e89401b9b11858e02f20895",
     "e:2768d162a2d648cf9df2fc76ca89257f",
     "e:fc787100b15241da8b07d38622acbfd7",
@@ -1111,7 +1115,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         }
       } else {
         if (dressedEscalators?.has(r.edgeId)) {
-          const model = opts.exitLook!.escalator.clone();
+          const model = shaftLook ? shaftLook.clone() : new THREE.Group();
           model.position.copy(v3(lo));
           model.rotation.y = Math.atan2(-dx, dy);
           model.scale.set(1, dz / 19.13, L / 35.55);
@@ -1414,7 +1418,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // ---- wayfinding signs from the verified graph and original station identity
   const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
   let interior: BuiltStation["interior"];
-  if (opts.exitLook && emitters) {
+  if (emitters) {
     for (const sign of signs) {
       const { x, y: z, z: south } = sign.position;
       if (z >= -.5) continue;
@@ -1422,15 +1426,20 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       emitters.push({ a: { x: x - dx, y: -south - dy, z }, b: { x: x + dx, y: -south + dy, z },
         ground: { x, y: -south, z: z - 3.3 }, strength: .23 });
     }
-    const finish = interior = track(opts.exitLook.underground(layout, emitters, opts.quality === "high"));
+    const finish = interior = track(opts.exitLook
+      ? opts.exitLook.underground(layout, emitters, opts.quality === "high")
+      : undergroundLook(layout, emitters, opts.quality === "high", true));
     for (const m of [mat.floor, mat.floorPaid, mat.floorPlatform]) finish.shade(m, "floor");
     for (const m of [mat.wall, mat.wallRoom]) finish.shade(m, "wall");
     finish.shade(mat.ceiling, "ceiling");
-    for (const m of [mat.stair, mat.riser, mat.nosing, mat.escStep, mat.escTruss, mat.tactile]) finish.shade(m, "tread");
+    for (const m of [mat.stair, mat.riser, mat.nosing, mat.escTruss, mat.tactile]) finish.shade(m, "tread");
+    if (opts.exitLook) finish.shade(mat.escStep, "tread");
     finish.shade(mat.steel, "fitting", "guard");
     finish.shade(mat.glass, "fitting", "guard");
     for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
       mat.lightHousing, mat.tunnel, mat.trackBed]) finish.shade(m, "fitting");
+  }
+  if (opts.exitLook) {
     root.traverse((object) => {
       if (!(object instanceof THREE.Mesh) || !object.name.startsWith("sign-faces:") ||
           !(object.material instanceof THREE.MeshStandardMaterial)) return;
@@ -1919,6 +1928,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   track(surface);
   disposeRetiredGeometries(root, disposables);
 
+  let shaftRequested = false;
+  let disposed = false;
   const built: BuiltStation = {
     root,
     layout,
@@ -1930,6 +1941,23 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     levelGroups,
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
+    ...(loadShaft ? {
+      approach(position: THREE.Vector3) {
+        // Give the download a head start before the existing 24 m visibility range.
+        if (shaftRequested || !escalatorLooks.some(({ bounds }) => bounds.distanceToPoint(position) < 36)) return;
+        shaftRequested = true;
+        void loadShaft().then((shaft) => {
+          if (disposed) { shaft.dispose(); return; }
+          track(shaft);
+          for (const { model } of escalatorLooks) {
+            const clone = shaft.root.clone();
+            model.name = clone.name;
+            model.userData = clone.userData;
+            model.add(...clone.children.slice());
+          }
+        });
+      },
+    } : {}),
     setViewer(position) {
       surface.setViewer(position);
       kitSwap?.lod?.update(position);
@@ -1943,6 +1971,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     ...(interior ? { interior } : {}),
     ...(kitSwap ? { kitSwap } : {}),
     dispose() {
+      disposed = true;
       for (const d of disposables) d.dispose();
       root.traverse((o) => {
         if (o instanceof THREE.InstancedMesh) o.dispose(); // frees instance buffers
@@ -2426,6 +2455,7 @@ function buildUndergroundLighting(
     groups.get(lv.floorId)!.add(light);
     track(light);
   }
+  return fixtures;
 }
 
 /** Escalators on the guided walk (the Golden Slice m1–m3 bank): their bank gets its level's head fill light. */

@@ -14,7 +14,7 @@ type Surface = "floor" | "wall" | "ceiling" | "fitting" | "tread" | "pedestrian"
 const floorRoughness = .35;
 
 // The guided B3–B6 descent identifies the shared three-lane S2 enclosure.
-function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
+function s2Shaft(layout: Layout) {
   const run = layout.runs.find((run) => run.edgeId === "e:ac906cd95e89401b9b11858e02f20895");
   if (!run) return;
   const section = stairShaftGroups(layout.runs).findIndex((group) => group.includes(run));
@@ -31,10 +31,18 @@ function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
   const y0 = Math.min(...corners.map(side)), y1 = Math.max(...corners.map(side));
   const bounds = new THREE.Vector4(x0, y0, x1 - x0, y1 - y0);
   const clearance = soffitHeight(roof, run.a) - run.a.z;
+  return { origin, axis, along, side, bounds, x1, y1, slope, clearance };
+}
+
+function s2Lightmap(layout: Layout, emitters: UndergroundEmitter[]) {
+  const shaft = s2Shaft(layout);
+  if (!shaft) return;
+  const { origin, axis, along, side, bounds, x1, y1, slope, clearance } = shaft;
   const fixtures = emitters.filter(({ a, b, strength }) => {
     const x = (along(a) + along(b)) / 2, y = (side(a) + side(b)) / 2;
     const h = (a.z + b.z) / 2 - origin.z - slope * x;
-    return strength === 1 && x >= x0 && x <= x1 && y >= y0 && y <= y1 && Math.abs(h - clearance) < .4;
+    return strength === 1 && x >= bounds.x && x <= x1 &&
+      y >= bounds.y && y <= y1 && Math.abs(h - clearance) < .4;
   });
   const texture = bakeInteriorLightmap(bounds, fixtures.map(({ a, b }) => ({
     x: (along(a) + along(b)) / 2, y: (side(a) + side(b)) / 2,
@@ -81,7 +89,7 @@ function bakeInteriorLightmap(bounds: THREE.Vector4, fixtures: { x: number; y: n
 
 // B7 has several fixture rows and freestanding partitions. Stamp each fixture and
 // wall segment into a plan lightmap at metre scale, including the centre block.
-function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean) {
+function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean, preview: boolean) {
   const level = layout.levels.find(({ label }) => label === "B6");
   if (!level) return;
   const walls = [...level.walls, ...layout.cornerFills.filter(({ level: label }) => label === level.label)];
@@ -112,7 +120,8 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
     if (strength !== 1 || Math.abs(ground.z - level.z) > .18) continue;
     const shorten = (p: XY, q: XY) => ({ x: THREE.MathUtils.lerp(p.x, q.x, .23), y: THREE.MathUtils.lerp(p.y, q.y, .23) });
     stamp(shorten(a, b), shorten(b, a), 4.25, 0, (across, along) =>
-      Math.exp(-across * across * .55 - along * along * 2.5) * (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
+      Math.exp(-across * across * (preview ? .39 : .55) - along * along * (preview ? 1.4 : 2.5)) *
+        (1 - THREE.MathUtils.smoothstep(Math.abs(across), 3.2, 4.25)));
     if (reflections) {
       // Prefilter the troffer's reflection in ceiling-plane metres.
       const spread = .12 + floorRoughness ** 2 * ((a.z + b.z) / 2 - ground.z);
@@ -143,7 +152,7 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
  * Contact cells store the closest wall and its direction so the shader can recover
  * the crease in metres, even though the field itself uses a coarser grid.
  */
-export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean) {
+export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], reflections: boolean, preview = false) {
   const spacing = .85, heightStep = .8, reach = 4.8;
   const x0 = layout.bounds.min.x - 5, y0 = layout.bounds.min.y - 5;
   const z0 = layout.levels.at(-1)!.z - 2;
@@ -223,7 +232,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   lamps.minFilter = lamps.magFilter = THREE.LinearFilter;
   lamps.needsUpdate = joints.needsUpdate = true;
   const s2 = s2Lightmap(layout, emitters);
-  const s3 = platformLightmap(layout, emitters, reflections);
+  const s3 = platformLightmap(layout, emitters, reflections || preview, preview);
   const concourse = reflections ? layout.levels.find(({ label }) => label === "B1") : undefined;
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
@@ -231,11 +240,12 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   function shade(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, surface: Surface, landingTrim?: "guard" | "shell") {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    const pilot = surface === "pedestrian" || surface === "fitting" ? undefined : s2;
-    const platform = surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
-    const reflectFloor = reflections && surface === "floor";
-    const reflectConcourse = reflectFloor && concourseHeight;
-    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}`;
+    const previewShell = preview && landingTrim === "shell";
+    const pilot = previewShell || (surface !== "pedestrian" && surface !== "fitting") ? s2 : undefined;
+    const platform = previewShell || surface === "wall" || surface === "floor" || surface === "ceiling" ? s3 : undefined;
+    const reflectFloor = (reflections || preview) && surface === "floor";
+    const reflectConcourse = !preview && reflectFloor && concourseHeight;
+    material.customProgramCacheKey = () => `shinjuku-interior-${surface}-${landingTrim ?? ""}-${!!pilot}-${!!platform}-${reflectFloor}-${!!reflectConcourse}-${key}${preview ? `-preview-${reflections}` : ""}`;
     material.onBeforeCompile = (s, renderer) => {
       patch.call(material, s, renderer);
       s.uniforms.trofferField = { value: lamps };
@@ -328,7 +338,25 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
         }
         ${s.fragmentShader}`.replace("#include <opaque_fragment>", `
         ${surface === "wall" ? "float stripeCoverage = 0.;" : ""}
-        if (vInteriorPoint.y < -.9) {
+        ${preview ? `
+          bool inShaft = false, onPlatform = false;
+          ${pilot ? `
+            vec2 offset = vec2(vInteriorPoint.x, -vInteriorPoint.z) - s2Origin.xy;
+            vec2 shaftPoint = vec2(dot(offset, s2Axis), dot(offset, vec2(-s2Axis.y, s2Axis.x)));
+            vec2 shaftLocal = shaftPoint - s2Bounds.xy;
+            float shaftHeight = vInteriorPoint.y - s2Origin.z - shaftPoint.x * s2Pitch.x;
+            inShaft = shaftLocal.x > 0. && shaftLocal.x < s2Bounds.z &&
+              shaftLocal.y > -.32 && shaftLocal.y < s2Bounds.w + .32 &&
+              shaftHeight > -.55 && shaftHeight < s2Pitch.y + .55;
+          ` : ""}
+          ${platform ? `
+            vec2 platformLocal = vec2(vInteriorPoint.x, -vInteriorPoint.z) - platformBounds.xy;
+            float platformY = vInteriorPoint.y - platformHeight.x;
+            onPlatform = platformY > -.12 && platformY < platformHeight.y + .16 &&
+              all(greaterThan(platformLocal, vec2(0.))) && all(lessThan(platformLocal, platformBounds.zw));
+          ` : ""}
+        ` : ""}
+        if (${preview ? "inShaft || onPlatform" : "vInteriorPoint.y < -.9"}) {
           vec3 uvw = (vec3(vInteriorPoint.x, -vInteriorPoint.z, vInteriorPoint.y) - fieldBase) * fieldScale;
           vec3 N = inverseTransformDirection(normal, viewMatrix);
           vec3 V = normalize(cameraPosition - vInteriorPoint);
@@ -392,11 +420,18 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "floor" ? "finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
+              ${preview && surface === "floor" ? `
+                outgoingLight += diffuseColor.rgb * (.04 + .86 * light.r) * vec3(.96, 1., 1.05);
+                vec2 landingOffset = vInteriorPoint.xz - vec2(-19.59, -116.48);
+                vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
+                float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.05)));
+                outgoingLight += landingWash * vec3(.30, .23, .15) * (1. - seam);
+              ` : ""}
               ${reflectFloor ? `
                 if (abs(deckHeight) < .02 && flatFloor) {
                   vec2 reflected = (reflectedCeiling(V, platformHeight.y - .1) - platformBounds.xy) / platformBounds.zw;
                   float lamp = texture2D(platformLightmap, reflected).a;
-                  outgoingLight += vec3(1., .96, .86) * lamp * floorGloss(V) * (1. - seam);
+                  outgoingLight += vec3(1., .96, .86) * lamp * floorGloss(V) * (1. - seam) ${preview ? "* 1.4" : ""};
                 }
               ` : ""}
             }${pilot ? " else " : ""}
@@ -424,6 +459,14 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 ${surface === "floor" ? "finish *= vec3(1.15, 1.08, .98) * light.b * (1. - seam);" : ""}
                 ${surface === "tread" ? "finish *= vec3(1.03, 1., .97) * light.b;" : ""}
               `}
+              ${preview ? `
+                float mouth = (s2Pitch.x < 0. ? 1. - atlas.x : atlas.x) * s2Bounds.z;
+                float descent = 1. - smoothstep(0., 36., mouth);
+                float nearFloor = 1. - smoothstep(.10, .85, height);
+                float landing = nearFloor * (1. - smoothstep(1., 10., mouth));
+                finish *= ${surface === "tread" ? ".93" : ".94 + .40 * descent"};
+                ${surface === "wall" || surface === "floor" ? "finish += landing * mix(.25, 1., step(.5, atlas.y)) * vec3(.30, .22, .14);" : ""}
+              ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
             }
