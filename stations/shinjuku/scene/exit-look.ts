@@ -311,7 +311,7 @@ export async function loadArrivalDoors(ctx: SceneContext) {
     }
   });
 
-  return { ...platform, dispose() { for (const resource of resources) resource.dispose(); } };
+  return { ...platform, loadDressing: () => loadInteriorDressing(ctx), dispose() { for (const resource of resources) resource.dispose(); } };
 }
 
 export async function loadShaftLook(ctx: SceneContext) {
@@ -348,28 +348,32 @@ export async function loadShaftLook(ctx: SceneContext) {
   return { root: shaft.root, dispose() { for (const resource of resources) resource.dispose(); } };
 }
 
-export async function loadExitLook(ctx: SceneContext, look: StationLook) {
-  const [opening, shaft, platform, { scene: architecture }] = await Promise.all([
-    loadExitOpening(ctx, look),
-    loadShaftLook(ctx),
-    loadArrivalDoors(ctx),
-    ctx.loadGlb("assets/look/gteki_shinjuku_interior.glb"),
-  ]);
-  const resources = new Set<{ dispose(): void }>([opening, shaft, platform]);
+async function loadInteriorDressing(ctx: SceneContext) {
+  const { scene: root } = await ctx.loadGlb("assets/look/gteki_shinjuku_interior.glb");
+  const resources = new Set<{ dispose(): void }>();
   const graphics = interiorGraphics();
   const dressing = new THREE.MeshBasicMaterial({ map: graphics, vertexColors: true, toneMapped: false });
   resources.add(graphics).add(dressing);
-  architecture.traverse((object) => {
+  root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     resources.add(object.geometry);
     for (const m of [object.material].flat()) resources.add(m);
     object.material = dressing;
     object.userData.gteki_role = "decoration";
   });
+  return { root, dispose() { for (const resource of resources) resource.dispose(); } };
+}
 
+export async function loadExitLook(ctx: SceneContext, look: StationLook) {
+  const [opening, shaft, platform, dressing] = await Promise.all([
+    loadExitOpening(ctx, look),
+    loadShaftLook(ctx),
+    loadArrivalDoors(ctx),
+    loadInteriorDressing(ctx),
+  ]);
   return {
-    look, root: opening.root, escalator: shaft.root, platform, architecture,
+    look, root: opening.root, escalator: shaft.root, platform, architecture: dressing.root,
     underground: undergroundLook,
-    dispose() { for (const resource of resources) resource.dispose(); },
+    dispose() { opening.dispose(); shaft.dispose(); platform.dispose(); dressing.dispose(); },
   };
 }
