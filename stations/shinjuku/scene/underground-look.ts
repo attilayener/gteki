@@ -499,7 +499,14 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                   finish *= 1. - .16 * joint - .16 * contact;
                 }
               ` : ""}
-              ${surface === "floor" ? "finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
+              ${surface === "floor" ? `
+                finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);
+                ${!preview ? `
+                  // Lift the matte landing around the cat without raising the reflected troffers.
+                  float arrivalPad = 1. - smoothstep(3., 11., length(vInteriorPoint.xz - vec2(-20.23, -114.87)));
+                  finish *= 1. + .16 * arrivalPad;
+                ` : ""}
+              ` : ""}
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `

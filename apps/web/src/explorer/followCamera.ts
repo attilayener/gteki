@@ -78,14 +78,14 @@ export const CAT_SCALE = {
     phone: { heading: 174, distance: 1.24, height: 0.59, pitch: -10, fov: 86, shoulder: 0.12 },
   },
   arrival: {
-    desktop: { heading: 190, distance: 1.56, height: 0.59, pitch: -5, fov: 85, shoulder: 0.21 },
-    phone: { heading: 168, distance: 1.44, height: 0.59, pitch: -5, fov: 74, shoulder: 0.11 },
+    desktop: { heading: 201, distance: 1.56, height: 0.59, pitch: -5, fov: 85, shoulder: 0.21 },
+    phone: { heading: 160, distance: 1.44, height: 0.59, pitch: -5, fov: 74, shoulder: 0.11 },
   },
 } as const;
 
 /** Authored Oedo arrival framing, in metres and clockwise degrees from north. */
 export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number } }> = {
-  "poi:platform:oedo": { desktop: { heading: 186, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 168, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
+  "poi:platform:oedo": { desktop: { heading: 186, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 160, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
 };
 
 /** Authored exit-mouth opening framing; shoulder places the cat just left of centre. */

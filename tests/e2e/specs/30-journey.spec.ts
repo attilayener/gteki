@@ -683,7 +683,7 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(frame.camera.height).toBeGreaterThanOrEqual(0.3);
     expect.soft(frame.camera.height).toBeLessThanOrEqual(0.6);
     if (info.project.name.startsWith("phone")) {
-      expect.soft(Math.abs(frame.camera.heading - 168), "phone arrival heading").toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(frame.camera.heading - 160), "phone arrival heading").toBeLessThanOrEqual(1);
       expect.soft((frame.cat.y1 - frame.cat.y0) / 2, "phone arrival cat height share").toBeGreaterThanOrEqual(0.2);
     }
     else expect.soft(frame.edgeInFrame, "at least one metre of platform edge in frame").toBe(true);

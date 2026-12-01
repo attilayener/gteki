@@ -889,6 +889,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
     // platform: platform doors along trackside walls + track bed beyond
     if (isPlatform) {
+      if (platformDoors && platformDoors.departures) g.add(platformDoors.departures);
       const plinth = platformDoors && platformDoors.plinth;
       if (plinth) {
         const bases = coalesceWallPanels(lv.walls).filter((w) => {
@@ -1026,7 +1027,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const escalators: BuiltStation["escalators"] = [];
   const shaftLook = opts.exitLook?.escalator;
   const loadShaft = opts.previewLook?.shaft;
-  let platformDressingRequested = false;
   const dressedEscalators = shaftLook || loadShaft ? new Set([
     "e:ac906cd95e89401b9b11858e02f20895",
     "e:2768d162a2d648cf9df2fc76ca89257f",
@@ -1952,14 +1952,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
     ...(loadShaft ? {
       approach(position: THREE.Vector3) {
-        if (!platformDressingRequested && position.y < -38) {
-          platformDressingRequested = true;
-          void opts.previewLook!.doors.loadDressing().then((dressing) => {
-            if (disposed) { dressing.dispose(); return; }
-            track(dressing);
-            levelGroups.get("toei-nwd-m6")!.add(dressing.root.getObjectByName("B7-interior")!);
-          });
-        }
         // Give the download a head start before the existing 24 m visibility range.
         if (shaftRequested || !escalatorLooks.some(({ bounds }) => bounds.distanceToPoint(position) < 36)) return;
         shaftRequested = true;
