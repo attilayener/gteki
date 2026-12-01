@@ -34,6 +34,7 @@ export const GATE_HOLD_S = 4;
 export const QUEUE_MAX = 6;
 /** A queueing walker settles onto a planted gait within this long (s). */
 const PLANT_EASE_S = 0.3;
+const REPLY_CLEARANCE_M = 0.72;
 
 /* ------------------------------------------------------------------------------------------ */
 /* appearance palettes (sRGB hex; albedos kept realistic so nothing washes out to grey)        */
@@ -967,6 +968,7 @@ export function buildCrowd(
 
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
   const catTargets = catReactions ? Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0)) : null;
+  const replyOffsets = catReactions ? new Float64Array(ambientCount) : null;
   const catReactionSeconds = 2.70;
   let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean; feet: THREE_NS.Vector3 } | null = null;
   let along = 0; // horizontal distance from the edge start at the last sample()
@@ -1040,6 +1042,46 @@ export function buildCrowd(
     pos.lerpVectors(p.pts[i - 1]!, p.pts[i]!, t);
     along = p.hcum[i - 1]! + t * (p.hcum[i]! - p.hcum[i - 1]!);
     dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
+  }
+
+  function sampleWalker(p: Path, a: Agent, s: number, obstacle: THREE_NS.Vector3 | null, lastOffset: number, dt: number) {
+    sample(p, s);
+    if (!a.forward) dir.negate();
+    side.crossVectors(dir, up);
+    let off = -0.3 + a.offset * 0.4;
+    const gateHere = pathGate[a.path]!;
+    if (gateHere >= 0 && (a.forward ? p.to : p.from) === gateLines[gateHere]!.id) {
+      off *= Math.min(1, (a.forward ? p.length - s : s) / 6);
+    }
+    let min = 0, max = 0;
+    if (p.lane?.left.length) {
+      // Lane bounds use horizontal distance, and leave room for shoulders.
+      const k = Math.min(p.lane.left.length - 1, Math.floor(along / p.lane.stepM));
+      const left = Math.max(0, p.lane.left[k]! - 0.2);
+      const right = Math.max(0, p.lane.right[k]! - 0.2);
+      min = a.forward ? -left : -right;
+      max = a.forward ? right : left;
+    }
+    off = clamp(off, min, max);
+    let desired = off;
+    if (obstacle && Math.abs(pos.y - obstacle.y) < 0.7) {
+      const dx = obstacle.x - pos.x, dz = obstacle.z - pos.z;
+      const ahead = Math.abs(dx * dir.x + dz * dir.z);
+      const across = dx * side.x + dz * side.z;
+      const left = across - 0.76, right = across + 0.76;
+      if (Math.abs(off - across) < 0.76) {
+        const bypass = left >= min && (right > max || off <= across) ? left : right <= max ? right : off;
+        desired = lerp(off, bypass, 1 - smoothstep(0.72, 1.95, ahead));
+      }
+    }
+    const shift = obstacle ? desired - off : Math.sign(lastOffset) * Math.max(0, Math.abs(lastOffset) - dt * 1.15);
+    const placed = clamp(off + shift, min, max);
+    pos.addScaledVector(side, placed);
+    return placed - off;
+  }
+
+  function replyDistanceSq(feet: THREE_NS.Vector3, other: THREE_NS.Vector3) {
+    return Math.abs(feet.y - other.y) < 0.7 ? (feet.x - other.x) ** 2 + (feet.z - other.z) ** 2 : Infinity;
   }
 
   /* ---------------- pose: chained pivot matrices per person ---------------- */
@@ -1250,6 +1292,8 @@ export function buildCrowd(
       if (target) target.x = Infinity;
       const answer = reaction?.index === i ? reaction : null;
       const paused = answer !== null;
+      const obstacle = !answer && !person ? reaction?.feet ?? null : null;
+      const lastOffset = replyOffsets?.[i] ?? 0;
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
         const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
@@ -1269,6 +1313,15 @@ export function buildCrowd(
       if (gi >= 0) {
         const rem = a.forward ? p.length - a.s : a.s;
         if (rem - step < lineLimit[i]!) move = Math.max(0, rem - lineLimit[i]!);
+      }
+      if (obstacle && move > 0) {
+        const next = a.s + (a.forward ? move : -move);
+        sampleWalker(p, a, next, obstacle, lastOffset, dt);
+        const nextDistance = replyDistanceSq(pos, obstacle);
+        if (nextDistance < REPLY_CLEARANCE_M ** 2) {
+          sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
+          if (nextDistance <= replyDistanceSq(pos, obstacle)) move = 0;
+        }
       }
       a.s += (a.forward ? 1 : -1) * move;
       a.phase += (move * TAU) / (L.stride * L.sw); // gait phase follows distance walked: planted feet do not slide
@@ -1341,44 +1394,24 @@ export function buildCrowd(
           a.s = a.forward ? 0 : p.length;
         }
       }
-      sample(p, a.s);
-      if (!a.forward) dir.negate();
-      side.crossVectors(dir, up);
-      // keep to the left like Tokyo pedestrians tend to, plus personal offset, clamped to the
-      // surveyed walkable lane so nobody stands in a wall or off the floor.
-      let off = -0.3 + a.offset * 0.4;
-      // On a gate's edge heading to it, the line narrows towards the gate.
-      const gateHere = pathGate[a.path]!;
-      if (gateHere >= 0) {
-        const gl = gateLines[gateHere]!;
-        if (a.forward ? p.to === gl.id : p.from === gl.id) {
-          off *= Math.min(1, (a.forward ? p.length - a.s : a.s) / 6);
-        }
-      }
-      if (p.lane?.left.length) {
-        // The interval the walker is in; each value already holds over the whole interval. Lanes are
-        // indexed by horizontal distance, so on stairs the 3D arc length a.s would run ahead of them.
-        const k = Math.min(p.lane.left.length - 1, Math.max(0, Math.floor(along / p.lane.stepM)));
-        // lanes are measured to walkable-cell centres; keep shoulders (~0.3 m) off the walls
-        const left = Math.max(0, p.lane.left[k]! - 0.2);
-        const right = Math.max(0, p.lane.right[k]! - 0.2);
-        const edgeOff = a.forward ? off : -off; // edge frame: + = right of from->to
-        off = (a.forward ? 1 : -1) * Math.min(right, Math.max(-left, edgeOff));
-      } else {
-        off = 0;
-      }
       if (person) {
         if (!person.sample(elapsed, pos, dir)) {
           hide(i);
           continue;
         }
         a.phase = elapsed * person.speed * TAU / (L.stride * L.sw);
-      } else pos.addScaledVector(side, off);
+      } else if (answer) {
+        sample(p, a.s);
+        if (!a.forward) dir.negate();
+        pos.copy(answer.feet);
+      } else {
+        const shift = sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
+        if (replyOffsets) replyOffsets[i] = shift;
+      }
       let heading = Math.atan2(dir.x, dir.z);
       let glanceDown = 0;
       let crouch = 0;
       if (answer) {
-        answer.feet.copy(pos);
         const remaining = answer.until - clock;
         const elapsedReply = catReactionSeconds - remaining;
         const weight = Math.min(1, elapsedReply / 0.32, remaining / 0.42);
@@ -1512,14 +1545,19 @@ export function buildCrowd(
     ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
       let best = verb === "rub" ? 0.8 ** 2 : 2 ** 2;
       let index = -1;
+      let clearIndex = -1, clearDistance = best;
       for (let i = 0; i < ambientCount; i++) {
         const target = catTargets[i]!;
         if (Math.abs(target.y - cat.y) > 0.55) continue;
         const distance = target.distanceToSquared(cat);
-        if (distance >= best || (renders > 0 && !inView(target))) continue;
-        best = distance;
-        index = i;
+        if (distance >= Math.max(best, clearDistance) || (renders > 0 && !inView(target))) continue;
+        if (distance < best) { best = distance; index = i; }
+        if (distance < clearDistance && !catTargets.some((other, j) => j !== i && replyDistanceSq(target, other) < REPLY_CLEARANCE_M ** 2)) {
+          clearDistance = distance;
+          clearIndex = i;
+        }
       }
+      if (clearIndex >= 0) index = clearIndex;
       if (index < 0) return null;
       const rub = verb === "rub";
       const feet = catTargets[index]!.clone();

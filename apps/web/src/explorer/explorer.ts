@@ -4166,6 +4166,7 @@ export class Explorer {
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;
+    const phoneMeow = portrait && verb?.kind === "meow" && verb.toward;
     let verbTarget: THREE.Vector3 | undefined;
     if (verb && verbWeight > 0) {
       const cat = verb.rub ? this.avatar.position : this.pos;
@@ -4174,12 +4175,14 @@ export class Explorer {
         const between = person.clone().sub(this.pos).setY(0);
         const gap = between.length();
         const bearing = Math.atan2(-between.z, between.x);
-        const angle = bearing - (verb.rub ? 0.55 : 0.18);
-        const range = verb.rub ? 2.05 : (portrait ? 2.65 + 0.70 * gap : 2.15 + 0.45 * gap);
+        const angle = bearing - (phoneMeow ? Math.PI / 2 - 0.23 : verb.rub ? 0.55 : 0.18);
+        const range = phoneMeow ? 1.65 + 0.4 * Math.max(0, 1.15 - gap) : verb.rub ? 2.05 : 2.15 + 0.45 * gap;
         // Look across the pair, with room for the responder's shoulders as they move.
         verbTarget = verb.rub ? cat.clone().lerp(person, 0.48) : this.pos.clone().addScaledVector(between.normalize(), Math.max(0.43 * gap, 0.10 * range));
         verbTarget.y += verb.rub ? 0.69 : 0.86;
-        desired.lerp(verbTarget.clone().setY(cat.y + 0.36).add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
+        // In portrait, put the cat in the foreground and use the depth of the frame for the taller responder.
+        const shotOrigin = phoneMeow ? cat.clone().setY(cat.y + 0.75) : verbTarget.clone().setY(cat.y + 0.36);
+        desired.lerp(shotOrigin.add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
         // Leave room under the pair for the pinned phone controls.
         if (portrait && this.catVerbPhone.matches) verbTarget.y -= 0.20;
       } else {
@@ -4212,7 +4215,7 @@ export class Explorer {
     // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
     const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
       * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
-    const verbFov = verb?.toward ? (portrait ? (verb.rub ? 70 : 76) : 59) : (portrait ? 59 : 48);
+    const verbFov = verb?.toward ? (portrait && verb.rub ? 70 : 59) : (portrait ? 59 : 48);
     this.setFov(THREE.MathUtils.lerp(rideFov + 21 * landing, verbFov, verbWeight), snap,
       dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
@@ -4241,6 +4244,13 @@ export class Explorer {
         const catOffset = portrait && verb.rub ? 0.29 : 0.20;
         const azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
         const range = Math.hypot(direction.x, direction.z);
+        if (phoneMeow) {
+          const feet = this.pos.clone().sub(position);
+          const head = phoneMeow.clone().sub(position);
+          const bottom = Math.atan2(feet.y, Math.max(0.1, Math.hypot(feet.x, feet.z) - 0.25));
+          const top = Math.atan2(head.y + 1.9, Math.hypot(head.x, head.z));
+          direction.y = range * Math.tan((bottom + top) / 2);
+        }
         direction.x = -Math.sin(azimuth) * range;
         direction.z = -Math.cos(azimuth) * range;
       }
