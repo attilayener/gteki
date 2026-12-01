@@ -272,10 +272,10 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
           float along = dot(offset.xy, shaftAxis);
           float across = dot(offset.xy, vec2(-shaftAxis.y, shaftAxis.x));
           float height = offset.z - along * shaftPitch;
-          vec2 pool = vec2(along / .98, across / 1.1);
-          float spill = (1. - smoothstep(.09, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
+          vec2 pool = vec2(along / 1.12, across / 1.22);
+          float spill = (1. - smoothstep(.23, 1., dot(pool, pool))) * (1. - smoothstep(.14, .38, abs(height)));
           float rubber = 1. - smoothstep(.12, .34, diffuseColor.r);
-          outgoingLight += spill * rubber * diffuseColor.rgb * vec3(3.1, 2.1, 1.15);
+          outgoingLight += spill * rubber * diffuseColor.rgb * vec3(5.9, 3.9, 1.95);
         ` : `
           float mouth = abs(shaftLanding - dot(vShaftPoint.xy - shaftOrigin.xy, shaftAxis));
           float spill = 1. - smoothstep(.5, 5., mouth);
@@ -469,8 +469,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                float trofferPool = smoothstep(.43, .54, light.r);
-                outgoingLight += diffuseColor.rgb * (-.05 + .86 * light.r + .48 * trofferPool) * vec3(.96, 1., 1.05);
+                float trofferPool = smoothstep(.46, .51, light.r);
+                outgoingLight += diffuseColor.rgb * (-.05 + .86 * light.r + .88 * trofferPool) * vec3(.96, 1., 1.05);
                 vec2 landingOffset = vInteriorPoint.xz - vec2(-19.59, -116.48);
                 vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
                 float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.05)));
