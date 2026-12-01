@@ -1363,9 +1363,11 @@ export class Explorer {
     const platformWeight = this.previewShaft && this.zone === "platform"
       ? 1 - THREE.MathUtils.smoothstep(this.pos.y, -41, -39)
       : 0;
-    const shaftExposure = this.quality === "high" ? .75 : .70;
+    const desktop = this.quality === "high";
+    const shaftExposure = this.darkLighting ? (desktop ? .338 : .356) : (desktop ? .439 : .473);
+    const platformExposure = this.darkLighting ? (desktop ? .47 : .52) : (desktop ? .65 : .74);
     const exposure = THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
-      * (1 - (this.darkLighting ? .24 * shaftWeight + .26 * platformWeight : 0));
+      * THREE.MathUtils.lerp(1, platformExposure, platformWeight);
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
     const atTarget = () => near(this.zoneExposure, exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));

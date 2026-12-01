@@ -421,10 +421,10 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                outgoingLight += diffuseColor.rgb * (.10 + .68 * light.r) * vec3(.96, 1., 1.05);
-                vec2 landingOffset = vInteriorPoint.xz - vec2(-20.72, -116.15);
+                outgoingLight += diffuseColor.rgb * (.04 + .86 * light.r) * vec3(.96, 1., 1.05);
+                vec2 landingOffset = vInteriorPoint.xz - vec2(-19.59, -116.48);
                 vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
-                float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.35)));
+                float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.05)));
                 outgoingLight += landingWash * vec3(.30, .23, .15) * (1. - seam);
               ` : ""}
               ${reflectFloor ? `
@@ -465,7 +465,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float nearFloor = 1. - smoothstep(.10, .85, height);
                 float landing = nearFloor * (1. - smoothstep(1., 10., mouth));
                 finish *= ${surface === "tread" ? ".93" : ".94 + .40 * descent"};
-                ${surface === "wall" || surface === "floor" ? "finish += landing * vec3(.22, .16, .10);" : ""}
+                ${surface === "wall" || surface === "floor" ? "finish += landing * mix(.25, 1., step(.5, atlas.y)) * vec3(.30, .22, .14);" : ""}
               ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
