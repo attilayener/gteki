@@ -1537,18 +1537,17 @@ export class App {
     // since openStation sets it after the HUD may already have rendered. Clearing the HUD detaches it, so a
     // keyboard user who had focused it gets the focus back.
     const rideFocused = document.activeElement === this.ui.railBtn;
-    const placeRide = (): void => {
-      hud.append(this.ui.railBtn);
+    const placeRide = (host: HTMLElement): void => {
+      host.append(this.ui.railBtn);
       if (rideFocused && !this.ui.railBtn.hidden) this.ui.railBtn.focus({ preventScroll: true });
     };
-    this.releaseMascot(hud);
     this.root.classList.toggle("arrival", this.explorer.currentMode === "guide" && this.arrived);
     hud.innerHTML = "";
     hud.append(this.interactionPrompt.el);
     const mode = this.explorer.currentMode;
     this.announceInstruction();
     if (mode === "overview") {
-      placeRide();
+      placeRide(hud);
       this.trackInstruction();
       return;
     }
@@ -1586,19 +1585,49 @@ export class App {
       requestAnimationFrame(() => this.placeArrivalCard(placementRun));
       return;
     }
-    if (mode === "guide" && ins) {
-      this.ui.mascot.clear();
-      hud.append(this.guideBox(ins.text));
-    }
-    placeRide();
+    if (mode === "guide" && ins) hud.append(this.guideBox(ins.text));
+    if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
+    let modeButtons = row;
     if (mode === "guide") {
-      // Built from the explorer's state; instruction changes then go through updateGuideHud, so the controls stay put under the pointer.
+      row.classList.add("guide-actions");
+      const more = el("button", "ghost guide-more");
+      const dots = el("span", "guide-more-dots", "…");
+      const pauseIcon = el("span", "guide-more-pause", "⏸︎");
+      more.append(dots, pauseIcon);
+      more.setAttribute("aria-label", t.moreControls);
+      const phoneMenu = () => getComputedStyle(pauseIcon).display !== "none";
+      const menu = el("div", "guide-menu");
+      const group = el("div", "hud-guide");
+      let pausedByMenu = false;
       const pause = el("button", "guide-pause", this.explorer.guidePaused ? t.resume : t.pause);
-      pause.addEventListener("click", () => {
-        const paused = !this.explorer.guidePaused;
+      const setPaused = (paused: boolean) => {
         this.explorer.setGuidePaused(paused);
         pause.textContent = paused ? t.resume : t.pause;
+      };
+      const sync = () => {
+        more.setAttribute("aria-expanded", String(this.guideMoreOpen));
+        row.classList.toggle("menu-open", this.guideMoreOpen);
+      };
+      more.addEventListener("click", () => {
+        this.guideMoreOpen = !this.guideMoreOpen;
+        if (this.guideMoreOpen && phoneMenu()) {
+          pausedByMenu = !this.explorer.guidePaused;
+          setPaused(true);
+        } else if (pausedByMenu) {
+          pausedByMenu = false;
+          setPaused(false);
+        }
+        sync();
+      });
+      pause.addEventListener("click", () => {
+        setPaused(!this.explorer.guidePaused);
+        if (phoneMenu()) {
+          pausedByMenu = false;
+          this.guideMoreOpen = false;
+          sync();
+          more.focus();
+        }
       });
       const speed = el("button", "ghost guide-speed");
       const showSpeed = (): void => {
@@ -1615,6 +1644,10 @@ export class App {
         this.explorer.setGuideTier(next);
         writeGuideTier(next);
         showSpeed();
+        if (pausedByMenu) {
+          pausedByMenu = false;
+          setPaused(false);
+        }
       });
       const stop = el("button", "ghost", t.exitGuide);
       stop.addEventListener("click", () => this.explorer.stopGuide());
@@ -1626,24 +1659,14 @@ export class App {
         b.title = title;
         b.addEventListener("click", () => this.jumpGuide(dir));
       }
-      // One no-wrap group, so the phone row never splits the playback controls (the other buttons may wrap below it).
-      const group = el("div", "hud-guide");
-      group.append(prev, pause, next, speed, stop);
-      {
-        const more = el("button", "ghost guide-more", "…");
-        more.setAttribute("aria-label", t.moreControls);
-        const extras = [prev, next, speed, this.ui.railBtn];
-        const sync = () => {
-          more.setAttribute("aria-expanded", String(this.guideMoreOpen));
-          for (const node of extras) node.classList.toggle("guide-extra-hidden", !this.guideMoreOpen);
-          for (const node of [pause, stop]) node.classList.toggle("guide-phone-hidden", !this.guideMoreOpen);
-          for (const node of [fp, net, ov, snd]) node.classList.toggle("guide-extra-hidden", !this.guideMoreOpen);
-        };
-        more.addEventListener("click", () => { this.guideMoreOpen = !this.guideMoreOpen; sync(); });
-        group.append(more);
-        queueMicrotask(sync);
-      }
-      row.append(group);
+      const search = el("button", "ghost search-again guide-menu-search", t.searchAgain);
+      search.addEventListener("click", () => this.searchAgain());
+      for (const button of [prev, next, speed]) button.classList.add("guide-extra");
+      group.append(pause, stop, search, prev, next, speed);
+      modeButtons = el("div", "guide-mode-buttons guide-extra");
+      menu.append(group, modeButtons);
+      row.append(more, menu);
+      sync();
     }
     const fp = el("button", "ghost", t.firstPerson);
     fp.classList.toggle("on", this.explorer.firstPersonOn);
@@ -1662,8 +1685,9 @@ export class App {
       snd.textContent = muted ? t.soundOff : t.soundOn;
       snd.setAttribute("aria-pressed", String(!muted));
     });
-    row.append(fp, net, ov, snd);
+    modeButtons.append(fp, net, ov, snd);
     hud.append(row);
+    if (mode === "guide") placeRide(modeButtons);
     this.syncGuideStep();
     this.trackInstruction();
   }
@@ -1757,35 +1781,25 @@ export class App {
   }
 
   private spokenInstruction: Instruction | null = null;
-  private guideTurnSaid = false;
   private guideMoreOpen = false;
   private escalatorSpans: PaceSpan[] = [];
   private escalatorSpan: PaceSpan | undefined;
-  private firstGuideInstruction = 0;
 
   /** Announce the guide's active instruction once per change (not per progress tick); forgotten outside the guide. */
   private announceInstruction(): void {
     const ins = this.explorer.currentMode === "guide" ? this.s.instructions[this.s.activeInstruction] ?? null : null;
     if (ins === this.spokenInstruction) return;
-    const changed = ins !== null && this.spokenInstruction !== null;
     this.spokenInstruction = ins;
     if (!ins) return;
     this.ui.live.announce(ins.text);
-    // A nudge only: the instruction text itself is the router's job (and was just announced).
-    if (changed && this.ui.hud.contains(this.ui.mascot.root) && !this.guideTurnSaid) { this.ui.mascot.say({ kind: "turn" }); this.guideTurnSaid = true; }
   }
 
-  /** The guide box: the mascot beside the instruction text, never over it. */
+  /** The guide's current step or arrival card. */
   private guideBox(text: string): HTMLElement {
     const box = el("div", "hud-line");
-    this.ui.mascot.setResident(true);
-    if (this.explorer.currentMode !== "guide") {
-      box.append(this.ui.mascot.root, el("div", "hud-instruction", text));
-      return box;
-    }
     const ins = this.s.instructions[this.s.activeInstruction]!;
     const exit = this.provisionalExit(this.s.destination);
-    if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
+    if (exit && this.arrived) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
       let distance = 0;
       let start = this.s.polyline[0];
@@ -1801,18 +1815,18 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card = this.arrived && this.seibuGuide ? { line: ins.text, detail: null }
+    const card = this.arrived && this.seibuGuide ? { line: text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
-    if (!this.arrived && this.s.activeInstruction === this.firstGuideInstruction) box.append(this.ui.mascot.root);
     box.append(instruction);
     requestAnimationFrame(() => {
       if (!instruction.isConnected) return;
       const overflow = line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight;
-      if (!card.detail && !overflow) return;
+      const detail = exit && !this.arrived ? [card.detail ?? card.line, this.provisionalNote()].join(" ") : card.detail;
+      if (!detail && !overflow) return;
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
       const label = el("span", "guide-card-line", card.line);
@@ -1823,7 +1837,7 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.textContent = open ? card.detail ?? card.line : card.line;
+        label.textContent = open ? detail ?? card.line : card.line;
       });
       instruction.replaceWith(button);
     });
@@ -1859,13 +1873,11 @@ export class App {
     }
     this.guideStarts = instructionStartsM(this.s.polyline, this.s.instructions);
     this.guideFirst = this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1 ? 1 : 0;
-    this.firstGuideInstruction = this.guideFirst;
     this.guideS = 0;
     this.insClock.reset();
     this.jumpPin = null;
     this.arrived = false;
     this.explorer.setArrivalBeacon(false);
-    this.guideTurnSaid = false;
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
     this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], this.s.destination?.id ?? null);
