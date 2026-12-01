@@ -3347,8 +3347,7 @@ export class Explorer {
         if (!o.box.containsPoint(from) && !(ray.intersectBox(o.box, entry) && entry.distanceTo(from) <= far)) continue;
         // Proxies always count, as for the walker (they need not hang under the station root); visual meshes only
         // while drawn under this scene.
-        const proxy = this.proxies.has(o.mesh);
-        if (proxy && options.visualOnly) continue;
+        const proxy = !options.visualOnly && this.proxies.has(o.mesh);
         if (deforming(o.mesh) || (!proxy && (!inScene(o.mesh, this.scene) || !meshDrawn(o.mesh, this.camera)))) continue;
         const inst = o.mesh as THREE.InstancedMesh;
         if (o.mesh.geometry !== o.geometry || (inst.isInstancedMesh && !o.instanceBoxes)) continue;

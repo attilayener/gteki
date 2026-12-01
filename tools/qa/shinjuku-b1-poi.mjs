@@ -178,11 +178,13 @@ for (const [width, height] of [[390, 844], [824, 1678]]) {
       for (let i = 0; i < 13; i++) {
         const distance = replay.start + (replay.end - replay.start) * (i + 1) / 14;
         const still = ({ 0: "early", 6: "middle", 12: "late" })[i];
+        const compareBoxes = revision === "head" && width === 824 && next && [0, 4, 8].includes(i);
         const sample = await page.evaluate(({ distance, i, compareBoxes }) =>
           window.r3Probe.sample(distance, i === 0, compareBoxes),
-        { distance, i, compareBoxes: revision === "head" && width === 824 && next && Boolean(still) });
+        { distance, i, compareBoxes });
         samples.push(sample);
         if (still) await page.screenshot({ path: `${out}/${slug}-${still}.png` });
+        else if (compareBoxes) await page.screenshot({ path: `${out}/${slug}-mask-${i}.png` });
         if (sample.projected) {
           const delta = (p, m) => Math.max(...["x0", "y0", "x1", "y1"].map(edge => Math.abs(p.box[edge] - m.box[edge])));
           const pairs = sample.projected.flatMap(p => {
@@ -190,7 +192,7 @@ for (const [width, height] of [[390, 844], [824, 1678]]) {
             return m ? [{ kind: p.kind, instance: p.instance, projected: p.box, pixels: m.box, delta: delta(p, m) }] : [];
           });
           // Report every comparison, including subjects with no counterpart.
-          validations.push({ still, pairs, projected: sample.projected, pixels: sample.pixels });
+          validations.push({ pose: i + 1, pairs, projected: sample.projected, pixels: sample.pixels });
         }
       }
       const visibleSamples = samples.filter(s => s.labels.length).length;
@@ -237,15 +239,19 @@ for (const base of results.filter(r => r.revision === "main")) {
     process.exitCode = 1;
   }
 }
-for (const { still, pairs, pixels } of validations) {
-  const torso = pixels.filter(p => p.kind === "commuter").sort((a, b) => b.pixels - a.pixels)[0];
-  const matchedTorso = pairs.find(p => p.kind === "commuter" && p.instance === torso?.instance);
-  const matchedCat = pairs.find(p => p.kind === "cat");
-  if (!matchedTorso || matchedTorso.delta > 4 || !matchedCat || matchedCat.delta > 4) {
-    console.error(`${still}: cat or leading commuter differs from the pixel mask by more than 4 CSS pixels`);
+for (const frame of validations) {
+  // Choose the least interrupted jacket silhouette from the independent pixel pass.
+  // The measurement does not select a torso based on its agreement with the projection.
+  const fill = ({ box, pixels }) => pixels / ((box.x1 - box.x0) * (box.y1 - box.y0));
+  const torso = frame.pixels.filter(p => p.kind === "commuter" && p.pixels >= 100).sort((a, b) => fill(b) - fill(a))[0];
+  frame.torso = frame.pairs.find(p => p.kind === "commuter" && p.instance === torso?.instance);
+  frame.cat = frame.pairs.find(p => p.kind === "cat");
+  if (!frame.torso || frame.torso.delta > 4 || !frame.cat || frame.cat.delta > 4) {
+    console.error(`Pose ${frame.pose}: cat or reference commuter differs from the pixel mask by more than 4 CSS pixels`);
     process.exitCode = 1;
   }
 }
+await fs.writeFile(out + "/r3-overlap.json", JSON.stringify({ capturedAt: new Date().toISOString(), results, validations }, null, 2) + "\n");
 const early = results.find(r => r.revision === "head" && r.key === "824x1678-next").samples[0];
 if (!early.labels.some(l => l.name === "新宿駅（都営大江戸線）ホーム")) {
   console.error("The clear platform pill next to the cat is absent in the early wide-phone preview");
