@@ -1467,7 +1467,7 @@ export function buildCrowd(
       // A leg or shoe can cross the target even when the body's centre is behind it.
       focusBounds.min.set(pos.x - 0.65 * L.sw, floorY, pos.z - 0.65 * L.sw);
       focusBounds.max.set(pos.x + 0.65 * L.sw, floorY + 1.95 * L.sh, pos.z + 0.65 * L.sw);
-      if (!blocksFocus && sign && focusBounds.distanceToPoint(cam) ** 2 < focusSegment.set(sign.x, sign.y, sign.z).distanceToSquared(cam)) {
+      if (!answer && !blocksFocus && sign && focusBounds.distanceToPoint(cam) ** 2 < focusSegment.set(sign.x, sign.y, sign.z).distanceToSquared(cam)) {
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let x = -1; x <= 1; x += 2) for (let y = 0; y <= 1; y++) for (let z = -1; z <= 1; z += 2) {
           projected.set(pos.x + x * 0.65 * L.sw, floorY + y * 1.95 * L.sh, pos.z + z * 0.65 * L.sw).applyMatrix4(viewProj);
