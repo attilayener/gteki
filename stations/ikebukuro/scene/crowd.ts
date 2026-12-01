@@ -1565,29 +1565,32 @@ export function buildCrowd(
   }
   update(0, 0);
 
-  geo.torso.computeBoundingBox();
-  const torsoBox = geo.torso.boundingBox!;
-  const lowTorsoBox = torsoBox.clone().translate(new THREE.Vector3(0, CHEST_Y, 0));
-  const posedTorso = lowTorsoBox.clone();
+  const position = geo.torso.getAttribute("position");
+  const torsoVertices = Array.from({ length: position.count }, (_, i) => {
+    const p = new THREE.Vector3().fromBufferAttribute(position, i);
+    if (lowMesh) p.y += CHEST_Y;
+    return p;
+  });
+  const posedTorso = torsoVertices.map(p => p.clone());
   const torsoMatrix = new THREE.Matrix4();
   return {
     group,
     update,
-    forEachCommuterTorso(visit: (box: THREE_NS.Box3, world: THREE_NS.Matrix4) => void) {
+    forEachCommuterTorso(visit: (vertices: readonly THREE_NS.Vector3[], world: THREE_NS.Matrix4, instance: number) => void) {
       const mesh = lowMesh ?? P.torso.mesh;
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, torsoMatrix);
-        if (torsoMatrix.elements[5] === 0) continue; // hidden instance
+        if (torsoMatrix.elements[5] === 0 || renderFades[i] === 0) continue;
         const crouch = lowReaction?.getY(i) ?? 0;
-        const box = lowMesh ? posedTorso.copy(lowTorsoBox) : torsoBox;
         if (crouch) {
           // Match the low-tier vertex shader's crouch and lean for the jacket.
-          for (const corner of [box.min, box.max]) {
-            corner.z += (clamp((corner.y - HIPS_Y) * 0.43, 0, 0.28) - RUB_HIP_BACK) * crouch;
-            corner.y -= RUB_DROP * crouch;
+          for (let j = 0; j < torsoVertices.length; j++) {
+            const p = posedTorso[j]!.copy(torsoVertices[j]!);
+            p.z += (clamp((p.y - HIPS_Y) * 0.43, 0, 0.28) - RUB_HIP_BACK) * crouch;
+            p.y -= RUB_DROP * crouch;
           }
         }
-        visit(box, torsoMatrix.premultiply(mesh.matrixWorld));
+        visit(crouch ? posedTorso : torsoVertices, torsoMatrix.premultiply(mesh.matrixWorld), i);
       }
     },
     ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
