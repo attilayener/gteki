@@ -3,10 +3,11 @@
 // Run with ego-browser nodejs against the production builds prepared by the capture runner.
 const fs = await import("node:fs/promises");
 const assert = (await import("node:assert/strict")).default;
-const { execFileSync } = await import("node:child_process");
 const out = "/private/tmp/gteki-1774-poi";
 const { main, head, baseline, candidate } = JSON.parse(await fs.readFile(out + "/r3-revisions.json", "utf8"));
-const task = await taskSpace("Shinjuku B1 POI labels #1774");
+const spaceName = "Shinjuku B1 POI labels #1774";
+const existing = (await listTaskSpaces()).find(space => space.name === spaceName);
+const task = await taskSpace(existing?.id ?? spaceName);
 await fs.writeFile(out + "/ego-space.txt", String(task.spaceId));
 const page = task.page("p1");
 const results = [];
@@ -202,8 +203,6 @@ for (const [width, height] of [[390, 844], [824, 1678]]) {
           const { data } = await page.cdp("Page.captureScreenshot", { format: "jpeg", quality: 88, captureBeyondViewport: false });
           await fs.writeFile(`${dir}/${String(i).padStart(4, "0")}.jpg`, Buffer.from(data, "base64"));
         }
-        execFileSync("nice", ["-n", "15", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", "15", "-i", `${dir}/%04d.jpg`,
-          "-c:v", "libx264", "-preset", "ultrafast", "-crf", "19", "-threads", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${out}/${slug}.mp4`]);
         const changes = {};
         const pills = new Set(frames.flatMap(f => f.labels));
         for (const id of pills) {
