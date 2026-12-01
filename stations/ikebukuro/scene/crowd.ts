@@ -1075,7 +1075,8 @@ export function buildCrowd(
       const left = Math.min(acrossA, acrossB) - 0.76;
       const right = Math.max(acrossA, acrossB) + 0.76;
       if (off > left && off < right) {
-        const bypass = left >= min && (right > max || off - left <= right - off) ? left : right <= max ? right : off;
+        const bypass = left >= min && (right > max || off - left <= right - off) ? left : right <= max ? right
+          : min - left < right - max ? min : max;
         desired = lerp(off, bypass, 1 - smoothstep(0.72, 1.95, ahead));
       }
     }
@@ -1449,6 +1450,9 @@ export function buildCrowd(
         else shown = false;
       }
       pos.y = floorY;
+      // A reply can start with a walker already inside the clearance, especially in a narrow lane.
+      // Keep it off screen until its walking path has cleared the pair.
+      const insideReply = obstacle && replyDistanceSq(pos, obstacle.feet, obstacle.cat) < REPLY_CLEARANCE_M ** 2;
       let blocksFocus = false;
       if (cameraFocus && !answer) {
         focusBody.set(pos.x, floorY + 0.9, pos.z).sub(cam);
@@ -1521,7 +1525,7 @@ export function buildCrowd(
       openingFades[i] = openingFade;
       focusFades[i] = focusFade;
       const hideFocus = blocksFocus && (!softenFocus || focusFade === 0);
-      if (excluded || !shown || hideFocus || nearDistanceSq < hideRadius * hideRadius) {
+      if (excluded || !shown || hideFocus || insideReply || (!answer && nearDistanceSq < hideRadius * hideRadius)) {
         hide(i);
         continue;
       }

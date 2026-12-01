@@ -4098,16 +4098,16 @@ export class Explorer {
     this.stationScene?.setCameraFocus?.(this.cameraFocus, this.cameraSignFocus, opening ? { camera: this.camera, floorY: this.pos.y } : null, avatar);
   }
 
-  private cameraFacingCatAnchor() {
+  private cameraFacingCatAnchor(padding = 0) {
     const box = this.catWorldBox();
     const anchor = this.catFocusAnchor;
     box.getCenter(anchor);
     const dx = anchor.x - this.camera.position.x, dz = anchor.z - this.camera.position.z;
-    const radius = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    const radius = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2 + padding;
     const distance = Math.hypot(dx, dz);
     anchor.halfWidthX = -dz / distance * radius;
     anchor.halfWidthZ = dx / distance * radius;
-    anchor.halfHeight = (box.max.y - box.min.y) / 2;
+    anchor.halfHeight = (box.max.y - box.min.y) / 2 + padding;
     return anchor;
   }
 
@@ -4262,7 +4262,7 @@ export class Explorer {
     const sign = this.mode === "guide" && this.guide
       ? this.guideSigns?.find(({ s, anchor }) => s >= this.guide!.s && guideSignInView(this.pos, position, forward, anchor))?.anchor ?? null
       : null;
-    this.setCameraFocus(target, verb?.toward || arrival > 0 ? this.cameraFacingCatAnchor() : sign);
+    this.setCameraFocus(target, verb?.toward ? this.cameraFacingCatAnchor(0.16) : arrival > 0 ? this.cameraFacingCatAnchor() : sign);
     this.applyAvatarFade(dt, snap);
   }
 
