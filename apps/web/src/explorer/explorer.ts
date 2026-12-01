@@ -500,6 +500,7 @@ export class Explorer {
   /** Screen-space layout runs when the view, label states or sizes change. */
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
+  private declutterVerbDock?: DOMRect;
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -3084,6 +3085,15 @@ export class Explorer {
   private updateDeclutter(): void {
     const labels = this.poiLabels;
     const view = this.camera.matrixWorld;
+    const { w: vw, h: vh } = this.viewSize;
+    const bar = this.catVerbBar;
+    const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
+      ? bar.getBoundingClientRect() : undefined;
+    const lastDock = this.declutterVerbDock;
+    if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
+      this.declutterDirty = true;
+      this.declutterVerbDock = dock;
+    }
     if (!this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
     (this.declutterView ??= new THREE.Matrix4()).copy(view);
@@ -3094,20 +3104,17 @@ export class Explorer {
       const { width: w, height: h } = el.getBoundingClientRect();
       if (w > 0 && h > 0) { l.size = { w, h }; this.declutterDirty = true; }
     }
-    const { w: vw, h: vh } = this.viewSize;
     const items: DeclutterItem[] = [];
     const byId = new Map<string, { label: PoiLabel; anchorX: number; anchorY: number }>();
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview) {
+    if (overview || dock) {
       const host = this.host.getBoundingClientRect();
-      blocked = [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
+      const rects = dock ? [dock] : [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
-        .map((el) => {
-          const q = el.getBoundingClientRect();
-          return { x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top };
-        });
+        .map((el) => el.getBoundingClientRect());
+      blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
     }
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
@@ -4123,16 +4130,16 @@ export class Explorer {
     this.stationScene?.setCameraFocus?.(this.cameraFocus, this.cameraSignFocus, opening ? { camera: this.camera, floorY: this.pos.y } : null, avatar);
   }
 
-  private cameraFacingCatAnchor() {
+  private cameraFacingCatAnchor(padding = 0) {
     const box = this.catWorldBox();
     const anchor = this.catFocusAnchor;
     box.getCenter(anchor);
     const dx = anchor.x - this.camera.position.x, dz = anchor.z - this.camera.position.z;
-    const radius = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    const radius = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2 + padding;
     const distance = Math.hypot(dx, dz);
     anchor.halfWidthX = -dz / distance * radius;
     anchor.halfWidthZ = dx / distance * radius;
-    anchor.halfHeight = (box.max.y - box.min.y) / 2;
+    anchor.halfHeight = (box.max.y - box.min.y) / 2 + padding;
     return anchor;
   }
 
@@ -4191,6 +4198,7 @@ export class Explorer {
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;
+    const phoneMeow = portrait && verb?.kind === "meow" && verb.toward;
     let verbTarget: THREE.Vector3 | undefined;
     if (verb && verbWeight > 0) {
       const cat = verb.rub ? this.avatar.position : this.pos;
@@ -4199,12 +4207,14 @@ export class Explorer {
         const between = person.clone().sub(this.pos).setY(0);
         const gap = between.length();
         const bearing = Math.atan2(-between.z, between.x);
-        const angle = bearing - (verb.rub ? 0.55 : 0.18);
-        const range = verb.rub ? 2.05 : (portrait ? 2.65 + 0.70 * gap : 2.15 + 0.45 * gap);
+        const angle = bearing - (phoneMeow ? Math.PI / 2 - 0.23 : verb.rub ? 0.55 : 0.18);
+        const range = phoneMeow ? 1.65 + 0.4 * Math.max(0, 1.15 - gap) : verb.rub ? 2.05 : 2.15 + 0.45 * gap;
         // Look across the pair, with room for the responder's shoulders as they move.
         verbTarget = verb.rub ? cat.clone().lerp(person, 0.48) : this.pos.clone().addScaledVector(between.normalize(), Math.max(0.43 * gap, 0.10 * range));
         verbTarget.y += verb.rub ? 0.69 : 0.86;
-        desired.lerp(verbTarget.clone().setY(cat.y + 0.36).add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
+        // In portrait, put the cat in the foreground and use the depth of the frame for the taller responder.
+        const shotOrigin = phoneMeow ? cat.clone().setY(cat.y + 0.75) : verbTarget.clone().setY(cat.y + 0.36);
+        desired.lerp(shotOrigin.add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
         // Leave room under the pair for the pinned phone controls.
         if (portrait && this.catVerbPhone.matches) verbTarget.y -= 0.20;
       } else {
@@ -4228,10 +4238,18 @@ export class Explorer {
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
-    const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
+    const followFov = lens + 12 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
-    this.setFov(THREE.MathUtils.lerp(rideFov, verb?.toward ? (portrait ? 70 : 59) : (portrait ? 59 : 48), verbWeight), snap, dt);
+    // Catch up with the walking pose as the wide shaft lens releases.
+    const walkingRelease = this.camera.fov > rideFov ? portraitWalk * (1 - ride) * (1 - verbWeight) : 0;
+    // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
+    const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
+      * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
+    const verbFov = verb?.toward ? (portrait && verb.rub ? 57 : 59) : (portrait ? 59 : 48);
+    this.setFov(THREE.MathUtils.lerp(rideFov + 21 * landing, verbFov, verbWeight), snap,
+      dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
@@ -4251,14 +4269,41 @@ export class Explorer {
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
     ), FOLLOW.aim);
-    if (verbTarget) target.lerp(position.clone().addScaledVector(verbTarget.sub(position).normalize(), FOLLOW.aim), verbWeight);
+    if (verbTarget) {
+      const direction = verbTarget.sub(position);
+      if (verb?.toward) {
+        const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
+        const catOffset = phoneMeow ? 0.10 : portrait && verb.rub ? 0.29 : 0.20;
+        let azimuth = Math.atan2(-cat.x, -cat.z) - Math.atan(catOffset * tanHalfFov * this.camera.aspect);
+        const range = Math.hypot(direction.x, direction.z);
+        if (phoneMeow) {
+          const feet = this.pos.clone().sub(position);
+          const head = phoneMeow.clone().sub(position);
+          const bottom = Math.atan2(feet.y, Math.max(0.1, Math.hypot(feet.x, feet.z) - 0.25));
+          const top = Math.atan2(head.y + 1.9, Math.hypot(head.x, head.z));
+          direction.y = range * Math.tan((bottom + top) / 2);
+        } else if (portrait && verb.rub) {
+          const person = verb.toward.clone().sub(position);
+          const distance = Math.hypot(person.x, person.z);
+          const personYaw = Math.atan2(-person.x, -person.z);
+          const shoulderRoom = Math.max(0, Math.atan(tanHalfFov * this.camera.aspect) - Math.atan2(0.52, distance));
+          azimuth = personYaw + THREE.MathUtils.clamp(angleDelta(personYaw, azimuth), -shoulderRoom, shoulderRoom);
+          const crouch = Math.min(1, verb.seconds / 0.32, Math.max(0, 2.7 - verb.seconds) / 0.42);
+          const head = Math.atan2(person.y + 1.85 - 0.38 * crouch, Math.max(0.1, distance - 0.20));
+          direction.y = Math.max(direction.y, range * Math.tan(head - Math.atan(tanHalfFov) + 0.035));
+        }
+        direction.x = -Math.sin(azimuth) * range;
+        direction.z = -Math.cos(azimuth) * range;
+      }
+      target.lerp(position.clone().addScaledVector(direction.normalize(), FOLLOW.aim), verbWeight);
+    }
     this.camera.lookAt(target);
     this.qaSceneTarget?.copy(target);
     const forward = this.camera.getWorldDirection(new THREE.Vector3());
     const sign = this.mode === "guide" && this.guide
       ? this.guideSigns?.find(({ s, anchor }) => s >= this.guide!.s && guideSignInView(this.pos, position, forward, anchor))?.anchor ?? null
       : null;
-    this.setCameraFocus(target, arrival > 0 ? this.cameraFacingCatAnchor() : sign);
+    this.setCameraFocus(target, verb?.toward ? this.cameraFacingCatAnchor(0.16) : arrival > 0 ? this.cameraFacingCatAnchor() : sign);
     this.applyAvatarFade(dt, snap);
   }
 

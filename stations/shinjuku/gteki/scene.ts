@@ -345,6 +345,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   // Decorative train rhythm (#870): the QA param, else the Tokyo clock, read once per build. Headless
   // builds (no `location`) get build.ts's "midday" default, so their output stays deterministic.
   const timeBand = typeof location === "undefined" ? undefined : currentTimeBand(location.search, new Date());
+  const crowdSeed = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("qaCrowdSeed");
   const sceneQuery = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaSceneQuery") === "1";
   // The kit may remove nosing triangles. Retain that procedural placeholder for camera queries.
   let nosingProxy: THREE.Mesh | undefined;
@@ -630,7 +631,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const crowdInterior = ctx.previewNext ? undefined : interior;
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
-      timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext)
+      timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
+      crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {
