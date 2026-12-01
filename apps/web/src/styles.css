@@ -284,9 +284,17 @@ button.on { border-color: var(--accent); color: var(--accent); }
   bottom: max(var(--hud-clear, 0px), calc(18px + env(safe-area-inset-bottom) + var(--credit-extra) + var(--hud-height, 0px) + 8px));
 }
 .cat-verbs[hidden], html[lang=ja] .cat-verbs [lang=en], html:not([lang=ja]) .cat-verbs [lang=ja] { display: none; }
-.app:has(.greybox-legend:not([hidden])) .cat-verbs { margin-bottom: 26px; }
+.app:where(:not([data-mode="guide"])):has(.greybox-legend:not([hidden])) .cat-verbs { margin-bottom: 26px; }
 .cat-verbs-left { right: auto; left: 16px; }
 .cat-verbs-covered { visibility: hidden; }
+.app[data-mode="guide"]:has(.cat-verbs:not([hidden])) {
+  --cat-verbs-bottom: calc(var(--cat-verb-hud-bottom, 18px) + env(safe-area-inset-bottom) + var(--credit-extra) + var(--hud-height, 0px) + 8px);
+}
+.app[data-mode="guide"] .cat-verbs {
+  left: auto; right: max(16px, env(safe-area-inset-right)); grid-auto-flow: column; visibility: visible;
+  bottom: var(--cat-verbs-bottom);
+}
+.app[data-mode="guide"]:has(.cat-verbs:not([hidden])) .greybox-legend { bottom: calc(var(--cat-verbs-bottom) + 48px); }
 .app:has(.cat-verbs-shot) .hint { visibility: hidden; }
 .cat-verbs button { min-height: 44px; padding: 4px 5px; font-size: 14px; background: var(--glass-strong); touch-action: manipulation; }
 .cat-verbs .cat-verb-short { display: none; }
@@ -300,7 +308,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud {
     right: max(16px, env(safe-area-inset-right));
   }
-  .app[data-mode="walk"] .cat-verbs {
+  .app:is([data-mode="walk"], [data-mode="guide"]) .cat-verbs {
     left: auto; right: max(16px, env(safe-area-inset-right)); grid-auto-flow: column; gap: 2px;
     bottom: var(--cat-verbs-bottom); visibility: visible;
   }
@@ -317,7 +325,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .rail-launch { max-width: 200px; padding: 4px 8px; font-size: 12px; }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 720px) {
-  .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .minimap { left: max(16px, env(safe-area-inset-left)); right: auto; }
+  .app:is([data-mode="walk"], [data-mode="guide"]):has(.cat-verbs:not([hidden])) .minimap { left: max(16px, env(safe-area-inset-left)); right: auto; }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud-row > button { padding: 5px 8px; font-size: 12px; }
 }
 
