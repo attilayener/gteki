@@ -66,6 +66,8 @@ import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
 
+const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 720px)";
+
 export type ExplorerMode = "overview" | "walk" | "guide";
 
 export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode }
@@ -411,6 +413,7 @@ export class Explorer {
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
+  private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
   private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
@@ -3652,17 +3655,11 @@ export class Explorer {
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
     const bar = this.catVerbBar;
-    if (bar && !bar.hidden) {
+    if (bar && !bar.hidden && !this.catVerbPhone.matches) {
       const cat = this.catScreenBox();
       const controls = bar.getBoundingClientRect();
-      const phone = innerWidth <= 720;
-      const previousY = phone ? parseFloat(bar.style.getPropertyValue("--cat-verbs-y")) || 0 : 0;
-      const top = controls.top - previousY;
-      const bottom = controls.bottom - previousY;
-      const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < bottom && cat.bottom > top;
-      const y = phone && overlaps ? Math.floor(cat.top - bottom - 4) : 0;
-      if (y !== previousY) bar.style.setProperty("--cat-verbs-y", `${y}px`);
-      bar.classList.toggle("cat-verbs-covered", !phone && overlaps);
+      const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < controls.bottom && cat.bottom > controls.top;
+      bar.classList.toggle("cat-verbs-covered", overlaps);
     }
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
@@ -3731,19 +3728,26 @@ export class Explorer {
     const bar = document.createElement("div");
     bar.className = "cat-verbs";
     bar.hidden = true;
-    for (const [verb, key, en, ja] of [
-      ["meow", "M", "Meow", "鳴く"], ["sit", "G", "Sit / groom", "座る・毛づくろい"], ["rub", "R", "Rub / sniff", "すり寄る・嗅ぐ"],
+    for (const [verb, key, en, ja, shortEn, shortJa] of [
+      ["meow", "M", "Meow", "鳴く", "Meow", "鳴く"],
+      ["sit", "G", "Sit / groom", "座る・毛づくろい", "Groom", "座る"],
+      ["rub", "R", "Rub / sniff", "すり寄る・嗅ぐ", "Rub", "こする"],
     ] as const) {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.verb = verb;
       button.setAttribute("aria-keyshortcuts", key);
       button.title = key;
-      for (const [lang, text] of [["en", en], ["ja", ja]] as const) {
+      for (const [lang, text, short] of [["en", en, shortEn], ["ja", ja, shortJa]] as const) {
         const label = document.createElement("span");
         label.lang = lang;
         label.textContent = text;
-        button.append(label);
+        const compactLabel = document.createElement("span");
+        compactLabel.className = "cat-verb-short";
+        compactLabel.lang = lang;
+        compactLabel.textContent = short;
+        compactLabel.setAttribute("aria-hidden", "true");
+        button.append(label, compactLabel);
       }
       button.addEventListener("click", () => this.catVerb(verb));
       bar.append(button);
@@ -3819,7 +3823,7 @@ export class Explorer {
     this.catScreen.copy(this.avatar.position);
     this.catScreen.y += 0.2;
     this.catScreen.project(this.camera);
-    if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15) {
+    if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15 && !this.catVerbPhone.matches) {
       bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
     }
   }
@@ -4169,6 +4173,8 @@ export class Explorer {
         verbTarget = verb.rub ? cat.clone().lerp(person, 0.48) : this.pos.clone().addScaledVector(between.normalize(), Math.max(0.43 * gap, 0.10 * range));
         verbTarget.y += verb.rub ? 0.69 : 0.86;
         desired.lerp(verbTarget.clone().setY(cat.y + 0.36).add(new THREE.Vector3(Math.sin(angle) * range, 0, Math.cos(angle) * range)), verbWeight);
+        // Leave room under the pair for the pinned phone controls.
+        if (portrait && this.catVerbPhone.matches) verbTarget.y -= 0.20;
       } else {
         verbTarget = cat.clone().add(new THREE.Vector3(0, 0.18, 0));
         const range = portrait ? 1.43 : 1.08;
