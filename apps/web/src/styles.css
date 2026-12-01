@@ -468,6 +468,16 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .minimap-reopen { background: var(--glass-strong); }
 .app:has(.minimap:not([hidden])) .hint { top: calc(60px + env(safe-area-inset-top) + 190px + 190px); }
 .app:has(.minimap:not([hidden])[data-collapsed="true"]) .hint { top: calc(100px + env(safe-area-inset-top)); }
+@media (min-width: 721px) and (max-height: 800px) and (pointer: fine) {
+  .app[data-mode="walk"]:has(.cat-verbs:not([hidden], .cat-verbs-left)) .minimap:not([data-collapsed="true"]),
+  .app[data-mode="walk"]:has(.cat-verbs:not([hidden], .cat-verbs-left)):has(.minimap:not([data-collapsed="true"])) .hint {
+    right: 176px;
+  }
+  .app[data-mode="walk"]:has(.cat-verbs:not([hidden], .cat-verbs-left)) .minimap {
+    --minimap-size: 144px;
+    & .minimap-floor { max-width: calc(var(--minimap-size) - 24px); }
+  }
+}
 @media (max-width: 720px) {
   .minimap { --minimap-size: 128px; font-size: 11px; }
   .minimap-north { font-size: 17px; }
