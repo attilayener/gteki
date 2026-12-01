@@ -75,6 +75,10 @@ describe("i18n", () => {
     expect(paths(strings("en")).sort()).toEqual(paths(strings("ja")).sort());
   });
 
+  it("uses standard Japanese characters in the greybox badge", () => {
+    expect(strings("ja").greyboxLegend).toMatch(/非実測/u);
+  });
+
   it("has the guide step and arrival follow-up strings in both languages", () => {
     const en = strings("en");
     const ja = strings("ja");

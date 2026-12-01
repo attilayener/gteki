@@ -109,7 +109,22 @@ export function composeCreditLine(sources: readonly Source[]): string {
   return groupByAttribution(sources).map((g) => g.attribution).join(" / ");
 }
 
-/** Credit line for a station bundle. */
-export function creditLineFor(bundle: CreditBundle): string {
-  return composeCreditLine(drawnSources(bundle));
+const creditGlossEn: Record<string, string> = {
+  "mlit-hokonavi-e27-nwd": "Adapted from MLIT's pedestrian network data for Shinjuku Station (Toei Oedo Line)",
+  "mlit-hokonavi-e27-stationmap": "Adapted from MLIT's station map for Shinjuku Station (Toei Oedo Line)",
+  "plateau-13104-shinjuku-ku-2025": "Adapted from MLIT's Project PLATEAU 3D city model (building bases aligned to ground level)",
+  "tokyo-s03-zip": "Tokyo Metropolitan Government Bureau of Urban Development: facility information around Shinjuku Station",
+  "toei-shinjuku-nishiguchi-stores-2026-10": "Tokyo Metropolitan Bureau of Transportation: shops inside the station",
+  "ksj-n02-2025": "Adapted from MLIT's National Land Numerical Information",
+};
+
+/** Credit line for a station bundle, including the original attribution beside any English gloss. */
+export function creditLineFor(bundle: CreditBundle, lang: Lang = "ja"): string {
+  const sources = drawnSources(bundle);
+  if (lang === "ja") return composeCreditLine(sources);
+  return groupByAttribution(sources).map(({ attribution, sources: [source] }) => {
+    const gloss = creditGlossEn[source!.id] ?? (attribution.startsWith("出典：国土交通省 Project PLATEAU（3D都市モデル）")
+      ? "Adapted from MLIT's Project PLATEAU 3D city model" : undefined);
+    return gloss ? `${gloss} — ${attribution}` : attribution;
+  }).join(" / ");
 }
