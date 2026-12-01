@@ -214,13 +214,7 @@ export class App {
     this.explorer.setMinimap(this.ui.minimap.el);
     this.explorer.setLegend(this.ui.greyboxLegend);
     if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(() => {
-        const { hud, railBtn } = this.ui;
-        this.root.style.setProperty("--hud-height", `${hud.offsetHeight}px`);
-        if (this.explorer.previewNext) {
-          this.root.style.setProperty("--ride-train-clear", `${hud.offsetHeight - railBtn.offsetTop}px`);
-        }
-      }).observe(this.ui.hud);
+      new ResizeObserver(() => this.root.style.setProperty("--hud-height", `${this.ui.hud.offsetHeight}px`)).observe(this.ui.hud);
     }
     const updateTopbarBottom = () => this.root.style.setProperty("--topbar-bottom", `${Math.round(this.ui.topbar.getBoundingClientRect().bottom)}px`);
     updateTopbarBottom();

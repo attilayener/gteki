@@ -295,7 +295,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 }
 @media (max-width: 720px), (pointer: coarse) and (max-height: 720px) {
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) {
-    --cat-verbs-bottom: calc(var(--cat-verb-hud-bottom, 18px) + env(safe-area-inset-bottom) + var(--credit-extra) + var(--ride-train-clear, 0px) + 8px);
+    --cat-verbs-bottom: calc(var(--cat-verb-hud-bottom, 18px) + env(safe-area-inset-bottom) + var(--credit-extra) + var(--hud-height, 0px) + 8px);
   }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud {
     right: max(16px, env(safe-area-inset-right));
