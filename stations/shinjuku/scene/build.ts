@@ -1434,7 +1434,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     finish.shade(mat.ceiling, "ceiling");
     for (const m of [mat.stair, mat.riser, mat.nosing, mat.escTruss, mat.tactile]) finish.shade(m, "tread");
     if (opts.exitLook) finish.shade(mat.escStep, "tread");
-    else finish.shadeShaft(mat.escStep, "step");
+    else {
+      finish.shadeShaft(mat.escStep, "step");
+      if (finish.arrivalLight) root.add(finish.arrivalLight, finish.arrivalLight.target);
+    }
     finish.shade(mat.steel, "fitting", "guard");
     finish.shade(mat.glass, "fitting", "guard");
     for (const m of [mat.darkSteel, mat.rubber, mat.gateBody, mat.gateTop, mat.gateIc,
