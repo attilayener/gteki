@@ -93,6 +93,7 @@ export class TriangleBvh {
     const vert = (t: number, k: number) => (index ? index.getX(t * 3 + k) : t * 3 + k);
     const src = new Float32Array(n * 9);
     const cent = new Float32Array(n * 3);
+    const triangleBounds = new Float32Array(n * 6);
     for (let t = 0; t < n; t++) {
       for (let k = 0; k < 3; k++) {
         const v = vert(t, k);
@@ -100,7 +101,12 @@ export class TriangleBvh {
         src[t * 9 + k * 3 + 1] = position.getY(v);
         src[t * 9 + k * 3 + 2] = position.getZ(v);
       }
-      for (let a = 0; a < 3; a++) cent[t * 3 + a] = (src[t * 9 + a]! + src[t * 9 + 3 + a]! + src[t * 9 + 6 + a]!) / 3;
+      for (let axis = 0; axis < 3; axis++) {
+        const a = src[t * 9 + axis]!, b = src[t * 9 + 3 + axis]!, c = src[t * 9 + 6 + axis]!;
+        cent[t * 3 + axis] = (a + b + c) / 3;
+        triangleBounds[t * 6 + axis] = Math.min(a, b, c);
+        triangleBounds[t * 6 + 3 + axis] = Math.max(a, b, c);
+      }
     }
     const order = new Uint32Array(n);
     for (let t = 0; t < n; t++) order[t] = t;
@@ -116,18 +122,21 @@ export class TriangleBvh {
       let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
       for (let i = start; i < end; i++) {
         const t = order[i]!;
-        for (let k = 0; k < 9; k += 3) {
-          const x = src[t * 9 + k]!, y = src[t * 9 + k + 1]!, z = src[t * 9 + k + 2]!;
-          if (x < x0) x0 = x; if (x > x1) x1 = x;
-          if (y < y0) y0 = y; if (y > y1) y1 = y;
-          if (z < z0) z0 = z; if (z > z1) z1 = z;
-        }
+        const at = t * 6;
+        if (triangleBounds[at]! < x0) x0 = triangleBounds[at]!;
+        if (triangleBounds[at + 1]! < y0) y0 = triangleBounds[at + 1]!;
+        if (triangleBounds[at + 2]! < z0) z0 = triangleBounds[at + 2]!;
+        if (triangleBounds[at + 3]! > x1) x1 = triangleBounds[at + 3]!;
+        if (triangleBounds[at + 4]! > y1) y1 = triangleBounds[at + 4]!;
+        if (triangleBounds[at + 5]! > z1) z1 = triangleBounds[at + 5]!;
         const cx = cent[t * 3]!, cy = cent[t * 3 + 1]!, cz = cent[t * 3 + 2]!;
         if (cx < cx0) cx0 = cx; if (cx > cx1) cx1 = cx;
         if (cy < cy0) cy0 = cy; if (cy > cy1) cy1 = cy;
         if (cz < cz0) cz0 = cz; if (cz > cz1) cz1 = cz;
       }
-      bounds.splice(node * 6, 6, x0, y0, z0, x1, y1, z1);
+      const at = node * 6;
+      bounds[at] = x0; bounds[at + 1] = y0; bounds[at + 2] = z0;
+      bounds[at + 3] = x1; bounds[at + 4] = y1; bounds[at + 5] = z1;
       nodes[node * 3 + 1] = start;
       nodes[node * 3 + 2] = end - start;
       if (end - start <= LEAF) continue;
@@ -147,7 +156,10 @@ export class TriangleBvh {
     }
 
     const tris = new Float32Array(n * 9);
-    for (let i = 0; i < n; i++) tris.set(src.subarray(order[i]! * 9, order[i]! * 9 + 9), i * 9);
+    for (let i = 0; i < n; i++) {
+      const from = order[i]! * 9, to = i * 9;
+      for (let k = 0; k < 9; k++) tris[to + k] = src[from + k]!;
+    }
     return new TriangleBvh(tris, order, new Float32Array(bounds), new Int32Array(nodes));
   }
 

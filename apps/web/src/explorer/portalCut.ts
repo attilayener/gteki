@@ -263,7 +263,11 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
       instance.instanceMatrix.needsUpdate = true; instance.boundingBox = null; instance.boundingSphere = null;
       return;
     }
-    for (const region of relevant) opts.portalMeshes.set(region.key, [...(opts.portalMeshes.get(region.key) ?? []), mesh]);
+    for (const region of relevant) {
+      const meshes = opts.portalMeshes.get(region.key);
+      if (meshes) meshes.push(mesh);
+      else opts.portalMeshes.set(region.key, [mesh]);
+    }
     if (!position || (mesh as THREE.SkinnedMesh).isSkinnedMesh || Object.keys(geometry.morphAttributes).length || geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity) {
       result.skipped.push(`${mesh.name || mesh.uuid}: unsupported geometry`); return;
     }
@@ -314,34 +318,30 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     const activeIndex = new Map(active.map((region, n) => [region, n] as const));
     const nearby: CutRegion[] = [], nearbyStamp = new Map<CutRegion, number>();
     let nearbyTick = 0;
-    const nearbyRegions = (): CutRegion[] => {
+    const nearbyRegions = (): readonly CutRegion[] => {
+      const x0 = Math.floor(triangleBounds.min.x / GRID_CELL_M), x1 = Math.floor(triangleBounds.max.x / GRID_CELL_M);
+      const z0 = Math.floor(triangleBounds.min.z / GRID_CELL_M), z1 = Math.floor(triangleBounds.max.z / GRID_CELL_M);
+      // A small mesh-local region list can be cheaper than walking the triangle's cells.
+      if (active.length <= (x1 - x0 + 1) * (z1 - z0 + 1)) return active;
       nearbyTick++; nearby.length = 0;
-      for (let ix = Math.floor(triangleBounds.min.x / GRID_CELL_M); ix <= Math.floor(triangleBounds.max.x / GRID_CELL_M); ix++) {
-        for (let iz = Math.floor(triangleBounds.min.z / GRID_CELL_M); iz <= Math.floor(triangleBounds.max.z / GRID_CELL_M); iz++) {
-          for (const region of grid.get(cellKey(ix, iz)) ?? []) {
+      for (let ix = x0; ix <= x1; ix++) {
+        for (let iz = z0; iz <= z1; iz++) {
+          const cell = grid.get(cellKey(ix, iz));
+          if (!cell) continue;
+          for (const region of cell) {
             if (!activeIndex.has(region) || nearbyStamp.get(region) === nearbyTick) continue;
             nearbyStamp.set(region, nearbyTick); nearby.push(region);
           }
         }
       }
-      return nearby.sort((x, y) => activeIndex.get(x)! - activeIndex.get(y)!);
+      if (nearby.length > 1) nearby.sort((x, y) => activeIndex.get(x)! - activeIndex.get(y)!);
+      return nearby;
     };
-    // Without a BVH: one pass over the triangles, each tested only against the active regions in its grid cells.
+    // Without a BVH: one pass over the triangles, each tested only against nearby active regions.
     const flatCut = (): boolean => {
-      const activeSet = new Set(active), seen = new Map<CutRegion, number>();
-      let stamp = 0;
       for (const group of groups) for (let i = group.start; i + 2 < Math.min(group.start + group.count, count); i += 3) {
         readTriangle(i);
-        stamp++;
-        for (let ix = Math.floor(triangleBounds.min.x / GRID_CELL_M); ix <= Math.floor(triangleBounds.max.x / GRID_CELL_M); ix++) {
-          for (let iz = Math.floor(triangleBounds.min.z / GRID_CELL_M); iz <= Math.floor(triangleBounds.max.z / GRID_CELL_M); iz++) {
-            for (const region of grid.get(cellKey(ix, iz)) ?? []) {
-              if (!activeSet.has(region) || seen.get(region) === stamp) continue;
-              seen.set(region, stamp);
-              if (cutBy(region)) return true;
-            }
-          }
-        }
+        for (const region of nearbyRegions()) if (cutBy(region)) return true;
       }
       return false;
     };
@@ -387,8 +387,16 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     const output: Record<string, number[]> = Object.fromEntries(attrs.map(([name]) => [name, []]));
     const outGroups: { start: number; count: number; materialIndex: number }[] = [];
     let removed = 0;
-    const touchedRegions = (normal: THREE.Vector3) => nearbyRegions().filter(region => triangleBounds.intersectsBox(region.bounds) && region.accepts(normal)
-      && !region.planes.some(plane => plane(vertices[0]!) < 0 && plane(vertices[1]!) < 0 && plane(vertices[2]!) < 0));
+    const touched: CutRegion[] = [];
+    const touchedRegions = () => {
+      touched.length = 0;
+      let normal: THREE.Vector3 | undefined;
+      for (const region of nearbyRegions()) {
+        if (triangleBounds.intersectsBox(region.bounds) && region.accepts(normal ??= readNormal())
+          && !region.planes.some(plane => plane(vertices[0]!) < 0 && plane(vertices[1]!) < 0 && plane(vertices[2]!) < 0)) touched.push(region);
+      }
+      return touched;
+    };
     const finishInclines = active.some(region => region.finishIncline);
     const isInclined = (normal: THREE.Vector3) => Math.abs(normal.y) > 0.9 && triangleBounds.max.y - triangleBounds.min.y > 1e-5;
     const clipTriangle = (touched: CutRegion[], normal: THREE.Vector3, countRemoval: boolean): Vertex[][] => {
@@ -490,7 +498,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
               previousPiece = i;
               readTriangle(i);
               const normal = readNormal();
-              if (isInclined(normal)) clipTriangle(touchedRegions(normal), normal, false);
+              if (isInclined(normal)) clipTriangle(touchedRegions(), normal, false);
             }
             for (let j = 0; j < 3; j++, p += 2) {
               const u = replaying.weights[p]!, w = replaying.weights[p + 1]!;
@@ -510,9 +518,8 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
       const start = output.position!.length / position.itemSize;
       for (let i = group.start; i + 2 < Math.min(group.start + group.count, count); i += 3) {
         readTriangle(i);
-        const normal = readNormal();
-        const touched = touchedRegions(normal);
-        if (!touched.length) {
+        const regionsToClip = touchedRegions();
+        if (!regionsToClip.length) {
           // Nothing changes the triangle: copy its attributes through unchanged, without objects.
           if (draft) draft.codes.push(i * 2);
           for (let j = 0; j < 3; j++) {
@@ -522,7 +529,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
           continue;
         }
         const corners = [0, 1, 2].map(j => (index ? index.getX(i + j) : i + j));
-        for (const poly of clipTriangle(touched, normal, true)) for (let j = 1; j + 1 < poly.length; j++) {
+        for (const poly of clipTriangle(regionsToClip, faceNormal, true)) for (let j = 1; j + 1 < poly.length; j++) {
           const tri = [poly[0]!, poly[j]!, poly[j + 1]!];
           if (draft) { draft.codes.push(i * 2 + 1); for (const v of tri) { const [u, w] = baryUV(v); draft.weights.push(u, w); } }
           for (const v of tri) for (const [name, attr] of attrs) for (let n = 0; n < attr.itemSize; n++) output[name]!.push(componentOf(v, attr, n, corners));
