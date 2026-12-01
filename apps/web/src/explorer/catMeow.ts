@@ -4,7 +4,7 @@
  */
 export const MEOW_SECONDS = 1.1;
 
-export type CatPose = "meow" | "sit" | "rub" | "sniff" | "idle";
+export type CatPose = "meow" | "sit" | "rub" | "sniff" | "idle" | "swat";
 export const CAT_VERB_SECONDS = 3;
 
 export interface MeowPose {

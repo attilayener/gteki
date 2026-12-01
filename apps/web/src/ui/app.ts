@@ -391,7 +391,10 @@ export class App {
           boot.classList.add("lifting");
           const finishLift = () => {
             this.removeBootCard();
-            if (this.coldOpen) cold.hidden = false;
+            if (this.coldOpen) {
+              cold.hidden = false;
+              requestAnimationFrame(() => this.explorer.startPlayablePresentation());
+            }
           };
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishLift();
           else setTimeout(finishLift, poster ? 400 : 250);
@@ -421,6 +424,7 @@ export class App {
   private layoutText(): void {
     const t = this.t;
     this.ui.greyboxLegend.textContent = t.greyboxLegend;
+    this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) {
       boot.querySelector<HTMLElement>(".boot-title")!.textContent = t.boot.title;
@@ -501,8 +505,10 @@ export class App {
     this.ui.stationSelect.innerHTML = "";
     for (const e of this.s.entries) {
       const fullLabel = e.synthetic ? `⚠ ${e.label}` : e.label;
-      const shortLabel = shortStationLabel(e.label, this.s.lang);
-      const o = el("option", undefined, e.synthetic ? `⚠ ${isPhone ? shortLabel : e.label}` : isPhone ? shortLabel : e.label);
+      const [ja, en] = e.label.split(" · ");
+      const localizedLabel = this.s.lang === "en" ? en ?? e.label : ja!;
+      const label = isPhone ? shortStationLabel(e.label, this.s.lang) : localizedLabel;
+      const o = el("option", undefined, e.synthetic ? `⚠ ${label}` : label);
       o.value = e.key;
       o.title = fullLabel;
       this.ui.stationSelect.append(o);
@@ -2030,7 +2036,7 @@ export class App {
   /** The persistent credit line (bottom strip, above the safe-area inset): drawn sources' attributions, each once; "Credits" opens the full list. */
   private renderCredit(): void {
     const b = this.s.loaded?.bundle;
-    const text = b ? creditLineFor(b) : "";
+    const text = b ? creditLineFor(b, this.s.lang) : "";
     const box = this.ui.credit;
     box.innerHTML = "";
     box.hidden = !text;

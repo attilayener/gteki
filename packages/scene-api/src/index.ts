@@ -106,6 +106,13 @@ export interface StationScene {
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
+  /** Start optional presentation downloads after the host renders its first controllable walk frame. */
+  startPlayablePresentation?(): void;
+  /** The reachable prop's world position; null outside its interaction window. */
+  swatTarget?(position: THREE.Vector3): THREE.Vector3 | null;
+  /** Returns the avatar's per-frame motion and the weight of the paw reach. */
+  startSwat?(position: THREE.Vector3, audio?: SceneContext["audio"]):
+    (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
   spawnPoints?: SpawnPoint[];

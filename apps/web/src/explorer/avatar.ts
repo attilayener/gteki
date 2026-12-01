@@ -18,7 +18,7 @@ export interface AvatarRig {
   setLookPitch?(pitch: number): void;
   /** Start the meow overlay; false when it's already playing or this rig has none. */
   meow?(): boolean;
-  setCatPose?(pose: import("./catMeow.ts").CatPose | null, seconds: number, rubSide?: number): void;
+  setCatPose?(pose: import("./catMeow.ts").CatPose | null, seconds: number, rubSide?: number, pawTarget?: THREE.Vector3, pawWeight?: number): void;
   /** How far the body still has to turn, radians, positive = counter-clockwise from above; only the cat reacts. */
   setTurnLead?(radians: number): void;
   setEnvMap(env: THREE.Texture | null, intensity?: number): void;

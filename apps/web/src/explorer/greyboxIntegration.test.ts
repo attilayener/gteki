@@ -372,7 +372,7 @@ describe("greybox station integration", () => {
     state.mode = "overview";
     state.updateGreyboxLegend();
     expect(notify).toHaveBeenLastCalledWith(true);
-    expect(strings("ja").greyboxLegend).toBe("示意，非實測");
+    expect(strings("ja").greyboxLegend).toBe("概略表示・非実測");
     expect(strings("en").greyboxLegend).toBe("Approximate, not surveyed");
   });
 });
