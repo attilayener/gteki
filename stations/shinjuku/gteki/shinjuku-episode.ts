@@ -92,7 +92,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
   mat.scale.set(1.28, 1.04, 1);
   right.attach(mat);
   commuter.root.position.copy(feet);
-  commuter.root.rotation.y = yaw + 0.38;
+  commuter.root.rotation.y = yaw;
   const fruit = buildFruitScene(T, parts, envMap, hallY);
   const root = new T.Group();
   root.add(commuter.root, fruit.root);
