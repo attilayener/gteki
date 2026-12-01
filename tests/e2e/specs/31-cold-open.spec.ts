@@ -155,6 +155,73 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
     .toEqual(["episode-commuter", "episode-fruit-owner"]);
 });
 
+test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page }, info) => {
+  if (info.project.name.startsWith("phone")) await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await ready(page, "/?next=1", info);
+  await page.waitForFunction(() => (window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"));
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".cold-open .primary").click({ timeout: 60_000 });
+
+  const readFruit = () => {
+    const e = (window as any).__gteki.scanProbe().explorer;
+    const owner = e.world.getObjectByName("episode-fruit-owner");
+    const fruit = owner.getObjectByName("episode-tangerine");
+    const p = fruit.getWorldPosition(e.pos.clone());
+    const toward = owner.worldToLocal(e.pos.clone());
+    const head = owner.getObjectByName("head").rotation.y;
+    const error = head - Math.atan2(toward.x, toward.z);
+    let clearance = Infinity;
+    const { pts } = e.guide;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (Math.abs(p.y - a.y) > 0.4 || Math.abs(p.y - b.y) > 0.4) continue;
+      const segment = b.clone().sub(a).setY(0);
+      if (segment.lengthSq() === 0) continue;
+      const offset = p.clone().sub(a).setY(0);
+      const t = Math.max(0, Math.min(1, offset.dot(segment) / segment.lengthSq()));
+      clearance = Math.min(clearance, offset.addScaledVector(segment, -t).length());
+    }
+    return {
+      inBag: fruit.parent.name === "episode-bag",
+      x: p.x, z: p.z, height: p.y - e.pos.y, clearance,
+      wallSide: p.z > e.pos.z && Math.hypot(p.x - owner.position.x, p.z - owner.position.z) < 0.3,
+      inFrame: p.project(e.camera).toArray().every((value: number) => Math.abs(value) < 1),
+      headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
+    };
+  };
+  await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    // Start on the B1 approach, then walk the last metres through the normal guide.
+    g.seekGuide(39);
+    for (let i = 0; e.guide.s < 41.82 && i < 300; i++) e.step(1 / 60, e.timer.getElapsed());
+    e.setGuidePaused(true);
+    g.simulate(0);
+  });
+  const swat = page.locator('[data-verb="swat"]');
+  await expect(swat, "Swat must appear as the cat reaches the fruit owner").toBeVisible();
+  const before = await page.evaluate(readFruit);
+  expect(before.inBag).toBe(true);
+  expect(before.inFrame).toBe(true);
+  await swat.click();
+  await page.evaluate(() => (window as any).__gteki.simulate(0.65));
+  const rolling = await page.evaluate(readFruit);
+  expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
+  await page.evaluate(() => (window as any).__gteki.simulate(0.75));
+  const stopped = await page.evaluate(readFruit);
+  await page.evaluate(() => (window as any).__gteki.simulate(1.6));
+  const after = await page.evaluate(readFruit);
+  expect(Math.hypot(stopped.x - rolling.x, stopped.z - rolling.z)).toBeGreaterThan(0.04);
+  expect(Math.hypot(after.x - stopped.x, after.z - stopped.z)).toBeLessThan(0.01);
+  expect(after.height).toBeCloseTo(0.047, 2);
+  expect(after.clearance).toBeGreaterThan(0.18);
+  expect(after.wallSide).toBe(true);
+  expect(after.inFrame).toBe(true);
+  expect(before.headError - after.headError).toBeGreaterThan(0.6);
+  expect(after.headError).toBeLessThan(0.1);
+});
+
 for (const url of ["/", "/?next=1", "/?open=world"])
 test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info) => {
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
@@ -191,6 +258,10 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.audio().state)).toBe("running");
   await expect(page.locator(".cold-open")).toBeHidden();
+  if (url === "/") {
+    expect(await page.evaluate(() => Boolean((window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner")))).toBe(false);
+    await expect(page.locator('[data-verb="swat"]')).toBeHidden();
+  }
 });
 
 
