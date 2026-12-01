@@ -242,7 +242,12 @@ export class App {
     }
     const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
-    await this.openStation(entry, params.get("from"), params.get("to"));
+    const from = params.get("from");
+    const to = params.get("to");
+    const jump = params.get("jump");
+    const arrival = wanted === "ikebukuro" && from === null && to === null &&
+      (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
+    await this.openStation(entry, from, to, false, arrival);
   }
 
   // ---- Layout ----------------------------------------------------------------------
@@ -280,7 +285,7 @@ export class App {
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(this.ui.feedbackBtn);
+    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -439,6 +444,19 @@ export class App {
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
     document.documentElement.lang = this.s.lang;
+    const picker = this.root.querySelector<HTMLElement>(".landmark-picker")!;
+    picker.setAttribute("aria-label", t.landmarkPicker.title);
+    picker.replaceChildren(el("strong", undefined, t.landmarkPicker.title));
+    const places = [
+      [t.landmarkPicker.shinjuku, "station=shinjuku"],
+      [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
+      [t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"],
+    ];
+    for (const [label, query] of places) {
+      const link = el("a", undefined, label);
+      link.href = `?${query}&lang=${this.s.lang}`;
+      picker.append(link);
+    }
     this.ui.langBtn.textContent = t.language;
     this.ui.feedbackBtn.textContent = feedbackStrings(this.feedbackLanguage()).title;
     this.ui.langBtn.dataset.short = this.s.lang === "ja" ? "EN" : "日本語";
@@ -520,7 +538,7 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
@@ -607,6 +625,21 @@ export class App {
       if (first) this.panelFold.fold();
     } else {
       if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
+      if (jump) {
+        const bundle = this.s.loaded.bundle;
+        const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_mid";
+        const heading = jump === "sunshine"
+          ? spawnHeading(null, null, [
+            bundle.nodes.find((node) => node.id === nodeId)!.position,
+            bundle.nodes.find((node) => node.id === "sunshine-city-alpa")!.position,
+          ])
+          : spawnHeading(bundle, { kind: "node", nodeId }, []);
+        if (!this.explorer.walkFromNode(bundle, nodeId, heading)) {
+          this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
+          return;
+        }
+        this.panelFold.fold();
+      }
       this.refreshAll();
       this.updateUrl();
     }
@@ -1203,6 +1236,7 @@ export class App {
 
   private updateUrl(): void {
     const p = new URLSearchParams(location.search);
+    if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (this.s.entry) p.set("station", this.s.entry.key);
     if (this.coldOpen) { p.delete("from"); p.delete("to"); history.replaceState(null, "", `${location.pathname}?${p.toString()}`); return; }
     if (this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
