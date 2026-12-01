@@ -3655,7 +3655,7 @@ export class Explorer {
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
     const bar = this.catVerbBar;
-    if (bar && !bar.hidden && !this.catVerbPhone.matches) {
+    if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const cat = this.catScreenBox();
       const controls = bar.getBoundingClientRect();
       const overlaps = !!cat && cat.left < controls.right && cat.right > controls.left && cat.top < controls.bottom && cat.bottom > controls.top;
@@ -3758,7 +3758,7 @@ export class Explorer {
 
   private catVerbsActive(): boolean {
     return this.previewNext && this.catAvatar && this.station?.key === "shinjuku" &&
-      this.phase === "ready" && this.mode === "walk" && this.openingState !== "active";
+      this.phase === "ready" && this.mode !== "overview" && this.openingState !== "active" && !this.catRidingEscalator();
   }
 
   private catVerb(verb: "meow" | "sit" | "rub"): void {
@@ -3823,7 +3823,7 @@ export class Explorer {
     this.catScreen.copy(this.avatar.position);
     this.catScreen.y += 0.2;
     this.catScreen.project(this.camera);
-    if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15 && !this.catVerbPhone.matches) {
+    if ((!pose || pose.kind === "idle") && Math.abs(this.catScreen.x) > 0.15 && !this.catVerbPhone.matches && this.mode === "walk") {
       bar.classList.toggle("cat-verbs-left", this.catScreen.x > 0);
     }
   }
@@ -3966,7 +3966,8 @@ export class Explorer {
     }
     const total = g.cum[g.cum.length - 1]!;
     // Arrive at a stop, never beyond it, and wait there until resumed.
-    const stopped = g.paused ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    const verbPlaying = this.catPose && this.catPose.kind !== "idle";
+    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
@@ -4154,7 +4155,7 @@ export class Explorer {
         if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
       }
     }
-    const verb = this.mode === "walk" && this.catPose?.kind !== "idle" ? this.catPose : null;
+    const verb = this.catPose?.kind !== "idle" ? this.catPose : null;
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;
@@ -4212,7 +4213,9 @@ export class Explorer {
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
     const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
     const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(-19), ride);
-    const elevation = THREE.MathUtils.lerp(shaftElevation, pitch, arrival);
+    // Leave room under the cat for the pinned phone controls during the guide.
+    const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
+    const elevation = THREE.MathUtils.lerp(shaftElevation, pitch, arrival) - dockClearance;
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
     ), FOLLOW.aim);
