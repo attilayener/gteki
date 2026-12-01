@@ -420,7 +420,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                outgoingLight += diffuseColor.rgb * (.13 + .31 * light.r) * vec3(.96, 1., 1.05);
+                outgoingLight += diffuseColor.rgb * (.17 + .31 * light.r) * vec3(.96, 1., 1.05);
               ` : ""}
               ${reflectFloor ? `
                 if (abs(deckHeight) < .02 && flatFloor) {
@@ -457,7 +457,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${preview ? `
                 float mouth = (s2Pitch.x < 0. ? 1. - atlas.x : atlas.x) * s2Bounds.z;
                 float landing = 1. - smoothstep(0., 20., mouth);
-                finish *= mix(vec3(1.13, 1.05, .96), vec3(1.44, 1.48, 1.50), landing);
+                finish *= mix(vec3(2.85, 2.65, 2.42), vec3(3.95, 3.86, 3.70), landing);
               ` : ""}
               outgoingLight = mix(outgoingLight, finish + min(outgoingLight, vec3(1.)) * .045, fade);
             }
