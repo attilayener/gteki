@@ -929,8 +929,8 @@ export function buildCrowd(
       shader.fragmentShader = shader.fragmentShader
         .replace("void main() {", "uniform vec2 uNearFade;\nvarying float vOpeningFade;\nvoid main() {")
         .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-          if (vOpeningFade <= 1.0 && (uNearFade.y > 0.0 || vOpeningFade < 1.0)) {
-            float crowdFade = vOpeningFade * (uNearFade.y > 0.0 ? smoothstep(uNearFade.x, uNearFade.y, length(vViewPosition)) : 1.0);
+          if (vOpeningFade <= 1.0 && (uNearFade.y > uNearFade.x || vOpeningFade < 1.0)) {
+            float crowdFade = vOpeningFade * (uNearFade.y > uNearFade.x ? smoothstep(uNearFade.x, uNearFade.y, length(vViewPosition)) : 1.0);
             float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (ign >= crowdFade) discard;
           }`);
@@ -959,8 +959,8 @@ export function buildCrowd(
       shader.fragmentShader = shader.fragmentShader
         .replace("void main() {", "uniform vec2 uNearFade;\nvarying float vOpeningFade;\nvarying vec3 vCrowdView;\nvoid main() {")
         .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-          if (vOpeningFade <= 1.0 && (uNearFade.y > 0.0 || vOpeningFade < 1.0)) {
-            float crowdFade = vOpeningFade * (uNearFade.y > 0.0 ? smoothstep(uNearFade.x, uNearFade.y, length(vCrowdView)) : 1.0);
+          if (vOpeningFade <= 1.0 && (uNearFade.y > uNearFade.x || vOpeningFade < 1.0)) {
+            float crowdFade = vOpeningFade * (uNearFade.y > uNearFade.x ? smoothstep(uNearFade.x, uNearFade.y, length(vCrowdView)) : 1.0);
             float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (ign >= crowdFade) discard;
           }`);
