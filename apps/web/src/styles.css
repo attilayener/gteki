@@ -304,6 +304,9 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="guide"]:is(:not(.arrival), .arrival-bottom):has(.cat-verbs:not([hidden])) .greybox-legend { bottom: calc(var(--cat-verbs-bottom) + 48px); }
 .app:has(.cat-verbs-shot) .hint { visibility: hidden; }
 .cat-verbs button { min-height: 44px; padding: 4px 5px; font-size: 14px; background: var(--glass-strong); touch-action: manipulation; }
+.cat-verbs [data-verb="swat"] { position: absolute; right: 0; bottom: calc(100% + 4px); }
+.cat-verbs [data-verb="swat"][hidden] { display: none; }
+.app[data-mode="guide"] .cat-verbs [data-verb="swat"] { right: calc(100% + 4px); bottom: 0; }
 .cat-verbs .cat-verb-short { display: none; }
 @media (pointer: fine) {
   .cat-verbs button::after { content: attr(title); margin-left: 4px; color: var(--muted); }
@@ -322,6 +325,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="walk"]:has(.greybox-legend:not([hidden])) .cat-verbs { margin-bottom: 0; }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .greybox-legend { bottom: calc(var(--cat-verbs-bottom) + 48px); }
   .cat-verbs button { width: 44px; padding: 2px; font-size: 11px; line-height: 1.1; white-space: nowrap; }
+  .app[data-mode="walk"] .cat-verbs [data-verb="swat"] { right: calc(100% + 2px); bottom: 0; }
   .cat-verbs button > :not(.cat-verb-short) { position: absolute; clip-path: inset(50%); }
   .cat-verbs .cat-verb-short { display: inline; }
   .cat-verbs button::after { content: none; }
