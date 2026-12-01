@@ -125,7 +125,7 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
     },
     swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
     startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
-      episode!.startSwat(position, audio);
+      return episode!.startSwat(position, audio);
     },
     update(dt: number, t: number, camera?: THREE.Camera) {
       scene.update?.(dt, t, camera);

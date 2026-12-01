@@ -165,7 +165,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     let catPose: CatPose | null = null;
     let poseSeconds = 0;
     let rubSide = 1;
-    let swatTarget: THREE.Vector3 | undefined;
+    let pawTarget: THREE.Vector3 | undefined;
+    let pawWeight = 0;
     let turnLead = 0;
     const animate = opts.cat
       ? catClips(mixer, gltf.animations, catCalibration(gltf.scene),
@@ -218,8 +219,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           meowClock = 0;
           return true;
         },
-        setCatPose(pose: CatPose | null, seconds: number, side = 1, target?: THREE.Vector3) {
-          catPose = pose; poseSeconds = seconds; rubSide = side; swatTarget = target;
+        setCatPose(pose: CatPose | null, seconds: number, side = 1, target?: THREE.Vector3, weight = 0) {
+          catPose = pose; poseSeconds = seconds; rubSide = side; pawTarget = target; pawWeight = weight;
         },
         setTurnLead(radians: number) {
           turnLead = Number.isFinite(radians) ? radians : 0;
@@ -285,9 +286,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
             if (name === "tail_03" || name === "tail_04") rotateAbout(bone, forward, -0.48 * flank * rubSide);
           }
         }
-        if (catPose === "swat" && swatTarget && upper && lower && paw) {
-          const swat = smooth(t, 0, 0.24) * (1 - smooth(t, 0.24, 0.53));
-          groomPaw(upper, lower, paw, swatTarget, swat);
+        if (pawTarget && upper && lower && paw) {
+          groomPaw(upper, lower, paw, pawTarget, pawWeight);
         } else if (groom > 0 && muzzle && upper && lower && paw) {
           const chin = muzzle.aperture.getWorldPosition(new THREE.Vector3());
           chin.y -= 0.025;

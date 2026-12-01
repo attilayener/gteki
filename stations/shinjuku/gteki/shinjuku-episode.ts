@@ -164,6 +164,17 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
       const local = owner.root.worldToLocal(position.clone());
       turn = Math.atan2(local.x, local.z);
       audio = output;
+      return (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => {
+        if (seconds >= 0.65) return 0;
+        const heading = Math.atan2(position.x - lip.x, position.z - lip.z) - avatar.rotation.y;
+        const reach = smooth(seconds, 0, 0.17) * (1 - smooth(seconds, 0.50, 0.65));
+        avatar.rotation.y += Math.atan2(Math.sin(heading), Math.cos(heading)) * reach;
+        const spring = smooth(seconds, 0.08, 0.24) * (1 - smooth(seconds, 0.24, 0.52));
+        const step = lip.clone().sub(position).setY(0).multiplyScalar(0.73);
+        avatar.position.addScaledVector(step, spring);
+        avatar.position.y += 0.235 * spring;
+        return smooth(seconds, 0, 0.24) * (1 - smooth(seconds, 0.24, 0.53));
+      };
     },
     update(dt: number) {
       if (elapsed === undefined || elapsed >= 3) return;

@@ -418,7 +418,7 @@ export class Explorer {
   private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
@@ -3852,9 +3852,9 @@ export class Explorer {
     const target = station.swatTarget(this.pos);
     if (!target) return;
     this.catStillSeconds = 0;
-    this.catPose = { kind: "swat", seconds: 0, toward: target };
     const audio = this.ensureAudio() ? this.audio! : null;
-    station.startSwat!(this.pos, audio ? { context: audio.context, destination: audio.master } : undefined);
+    const swat = station.startSwat!(this.pos, audio ? { context: audio.context, destination: audio.master } : undefined);
+    this.catPose = { kind: "swat", seconds: 0, toward: target, swat };
   }
 
   private stepCatVerbs(dt: number, speed: number): void {
@@ -3876,18 +3876,9 @@ export class Explorer {
     if (!this.catPose && this.catStillSeconds >= 5) this.catPose = { kind: "idle", seconds: 0 };
     const pose = this.catPose;
     if (pose) pose.seconds += dt;
-    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side, pose?.toward);
-    if (pose?.kind === "swat" && pose.toward && pose.seconds < 0.65) {
-      const { x, z } = pose.toward;
-      const turn = Math.atan2(this.pos.x - x, this.pos.z - z);
-      const reach = THREE.MathUtils.smoothstep(pose.seconds, 0, 0.17) * (1 - THREE.MathUtils.smoothstep(pose.seconds, 0.50, 0.65));
-      this.avatar.rotation.y += angleDelta(this.bodyYaw, turn) * reach;
-      const spring = THREE.MathUtils.smoothstep(pose.seconds, 0.08, 0.24) *
-        (1 - THREE.MathUtils.smoothstep(pose.seconds, 0.24, 0.52));
-      const step = pose.toward.clone().sub(this.pos).setY(0).multiplyScalar(0.73);
-      this.avatar.position.addScaledVector(step, spring);
-      this.avatar.position.y += 0.235 * spring;
-    }
+    const pawWeight = pose?.swat?.(this.avatar, this.pos, pose.seconds);
+    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side,
+      pose?.kind === "swat" ? pose.toward : undefined, pawWeight);
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
       const { target, blend, heading: arcHeading } = this.catRubFrame(yaw, side, shin, seconds);
