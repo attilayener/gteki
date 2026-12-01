@@ -169,8 +169,12 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
     const fruit = owner.getObjectByName("episode-tangerine");
     const p = fruit.getWorldPosition(e.pos.clone());
     const toward = owner.worldToLocal(e.pos.clone());
+    const chest = owner.getObjectByName("chest").rotation.y;
     const head = owner.getObjectByName("head").rotation.y;
-    const error = head - Math.atan2(toward.x, toward.z);
+    const error = chest + head - Math.atan2(toward.x, toward.z);
+    const paw = e.avatar.getObjectByName("forepaw_L").getWorldPosition(e.pos.clone());
+    const shoe = owner.getObjectByName("shoe").getWorldPosition(e.pos.clone());
+    const inFrame = (point: typeof p) => point.clone().project(e.camera).toArray().every((value: number) => Math.abs(value) < 1);
     let clearance = Infinity;
     const { pts } = e.guide;
     for (let i = 1; i < pts.length; i++) {
@@ -186,7 +190,10 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
       inBag: fruit.parent.name === "episode-bag",
       x: p.x, z: p.z, height: p.y - e.pos.y, clearance,
       wallSide: p.z > e.pos.z && Math.hypot(p.x - owner.position.x, p.z - owner.position.z) < 0.3,
-      inFrame: p.project(e.camera).toArray().every((value: number) => Math.abs(value) < 1),
+      inFrame: inFrame(p),
+      contactInFrame: inFrame(p) && inFrame(paw) && inFrame(shoe),
+      pawGap: paw.distanceTo(p),
+      shoulderTurn: Math.abs(chest),
       headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
     };
   };
@@ -205,10 +212,17 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(before.inBag).toBe(true);
   expect(before.inFrame).toBe(true);
   await swat.click();
-  await page.evaluate(() => (window as any).__gteki.simulate(0.65));
+  await page.evaluate(() => (window as any).__gteki.simulate(0.25));
+  const atStrike = await page.evaluate(readFruit);
+  await page.evaluate(() => (window as any).__gteki.simulate(0.25));
+  const held = await page.evaluate(readFruit);
+  expect(atStrike.inBag && held.inBag, "The tangerine stays in the bag through the paw strike").toBe(true);
+  expect(held.contactInFrame, "Tangerine, paw and shoe share the follow frame").toBe(true);
+  expect(held.pawGap).toBeLessThan(0.10);
+  await page.evaluate(() => (window as any).__gteki.simulate(0.50));
   const rolling = await page.evaluate(readFruit);
   expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
-  await page.evaluate(() => (window as any).__gteki.simulate(0.75));
+  await page.evaluate(() => (window as any).__gteki.simulate(0.90));
   const stopped = await page.evaluate(readFruit);
   await page.evaluate(() => (window as any).__gteki.simulate(1.6));
   const after = await page.evaluate(readFruit);
@@ -220,6 +234,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(after.inFrame).toBe(true);
   expect(before.headError - after.headError).toBeGreaterThan(0.6);
   expect(after.headError).toBeLessThan(0.1);
+  expect(Math.abs(after.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
 });
 
 for (const url of ["/", "/?next=1", "/?open=world"])
