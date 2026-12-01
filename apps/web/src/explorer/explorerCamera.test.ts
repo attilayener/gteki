@@ -678,6 +678,27 @@ describe("Explorer guide stair lens", () => {
     } else expect(state.setFov.mock.lastCall?.[0]).toBe(50);
   });
 
+  it("keeps the cat large enough one second after a portrait escalator ride", () => {
+    const state = Object.assign(cameraStand(), {
+      previewNext: true, catAvatar: true, mode: "guide", camDistance: CAT_SCALE.distance,
+      escalatorProgress: 1, pitch: CAT_SCALE.pitch,
+    });
+    state.camera.aspect = 390 / 844;
+    state.camera.fov = 105;
+    state.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
+      (Explorer.prototype as unknown as { setFov(target: number, snap: boolean, dt: number): void }).setFov.call(state, target, snap, dt);
+    });
+    for (let i = 0; i < 60; i++) {
+      state.pos.z -= 0.9 / 60;
+      place(state);
+    }
+    state.camera.updateMatrixWorld();
+    // Project the cat's floor-to-head height, without counting a raised tail.
+    const feet = state.pos.clone().project(state.camera);
+    const head = state.pos.clone().add(new THREE.Vector3(0, 0.19, 0)).project(state.camera);
+    expect((head.y - feet.y) / 2).toBeGreaterThanOrEqual(0.14);
+  });
+
   it.each(["stairs", "escalator"] as const)("widens on shallow %s and holds across a short landing", (mode) => {
     const state = Object.assign(cameraStand(), { mode: "guide", lastAvatarPos: new THREE.Vector3(), teleported: false, bodyYaw: 0 });
     const route = [

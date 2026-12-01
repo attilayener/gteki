@@ -107,6 +107,8 @@ const HEAD_PIVOT_DY = 0.44; // head pivot above the chest pivot
 const HEAD_SCALE = 1.08;
 const TORSO_DEPTH = 0.72; // z radius / x radius of the torso section
 const TAIL_TOP = 0.99; // waist line where a long coat / skirt starts
+const RUB_DROP = 0.36;
+const RUB_HIP_BACK = 0.13;
 
 /* ------------------------------------------------------------------------------------------ */
 /* walk cycle (foot trajectory after the player avatar: stance is linear so planted feet do not */
@@ -786,7 +788,7 @@ export function buildCrowd(
     for (const side of [1, -1]) {
       const hip = HIPS_Y + THIGH_DY, shoulder = CHEST_Y + SHOULDER_DY;
       add(geo.thigh, 5, 0, side * THIGH_X, hip, 1, hip, side * 0.32);
-      add(geo.shin, 5, 0, side * THIGH_X, hip - L_THIGH, 1, hip, side * 0.32);
+      add(geo.shin, 5, catReactions ? -1 : 0, side * THIGH_X, hip - L_THIGH, 1, hip, side * 0.32);
       add(geo.shoe, 6, 0, side * THIGH_X, ANKLE_H, 1, hip, side * 0.32);
       add(geo.upperArm, 0, 0, side * SHOULDER_X, shoulder, 1, shoulder, -side * 0.25);
       add(geo.foreArm, 0, 0, side * SHOULDER_X, shoulder - L_UPPER_ARM, 1, shoulder, -side * 0.25);
@@ -815,9 +817,21 @@ export function buildCrowd(
         attribute vec4 part, palette0, palette1, look;
         attribute float phase, stride;
         ${catReactions ? "attribute vec2 catReaction;" : ""}
+        ${catReactions ? `
+        // Two-bone bend in the sagittal plane, with the ankle fixed at its rest position.
+        vec2 crowdKneeAngles() {
+          float rise = ${HIPS_Y + THIGH_DY - ANKLE_H} - ${RUB_DROP} * catReaction.y;
+          float back = ${RUB_HIP_BACK} * catReaction.y;
+          float lengthSq = rise * rise + back * back;
+          float distance = sqrt(lengthSq);
+          float tilt = atan(back, rise);
+          float thigh = acos(clamp((lengthSq + ${L_THIGH ** 2 - L_SHIN ** 2}) / (${2 * L_THIGH} * distance), -1.0, 1.0));
+          float shin = acos(clamp((lengthSq + ${L_SHIN ** 2 - L_THIGH ** 2}) / (${2 * L_SHIN} * distance), -1.0, 1.0));
+          return vec2(-tilt - thigh, shin - tilt);
+        }` : ""}
         float crowdLegPhase() { return mod(phase + (part.w < 0.0 ? ${Math.PI} : 0.0), ${TAU}); }
         float crowdFootForward() {
-          ${catReactions ? "if (catReaction.y > 0.0) return 0.0;" : ""}
+          ${catReactions ? "if (catReaction.x > 0.0) return 0.0;" : ""}
           float p = crowdLegPhase() / ${TAU};
           // Phase advances by speed / (stride * body width): world stance velocity is exactly -speed.
           if (p >= 0.5) return stride * (0.75 - p);
@@ -826,7 +840,14 @@ export function buildCrowd(
         }
         float crowdAngle() {
           ${catReactions ? `if (part.z < 0.0) return catReaction.x;
-          if (catReaction.y > 0.0) return 0.0;` : ""}
+          if (catReaction.y > 0.0) {
+            if (part.x == 5.0) {
+              vec2 angles = crowdKneeAngles();
+              return part.y < 0.0 ? angles.y : angles.x;
+            }
+            if (part.w > 0.0 && part.z > ${HIPS_Y}) return -0.30 * catReaction.y;
+          }
+          if (catReaction.x > 0.0) return 0.0;` : ""}
           if (part.x == 6.0) return 0.0; // a flat sole has a fixed contact vertex throughout stance
           if (part.x == 5.0) return -asin(crowdFootForward() / (${HIPS_Y + THIGH_DY - ANKLE_H}));
           return sin(phase) * part.w;
@@ -836,7 +857,7 @@ export function buildCrowd(
           return vec3(v.x, cos(a) * v.y - sin(a) * v.z, sin(a) * v.y + cos(a) * v.z);
         }
         float crowdLegOffset() {
-          ${catReactions ? "if (catReaction.y > 0.0) return 0.0;" : ""}
+          ${catReactions ? "if (catReaction.x > 0.0) return 0.0;" : ""}
           if (part.x != 5.0 && part.x != 6.0) return 0.0;
           float a = crowdAngle();
           float low = 1e9;
@@ -856,21 +877,31 @@ export function buildCrowd(
         objectNormal = crowdSwing(objectNormal);
       `).replace("#include <begin_vertex>", `#include <begin_vertex>
         float tag = part.y;
-        bool shown = tag == 0.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
+        bool shown = tag <= 0.0 || (tag == 1.0 && look.x > 0.5) || (tag == 2.0 && look.y > 0.5)
           || (tag >= 3.0 && tag <= 5.0 && tag - 3.0 == look.z)
           || (tag == 6.0 && look.w == 1.0) || (tag == 7.0 && abs(look.w) == 2.0);
         if (tag == 2.0 && look.y == 1.0) transformed.y = ${TAIL_TOP} + (transformed.y - ${TAIL_TOP}) * 0.62;
         if (tag == 7.0 && look.w < 0.0) transformed.xz *= -1.0;
-        transformed.y -= abs(part.z);
+        float pivot = abs(part.z);
+        ${catReactions ? `if (tag < 0.0 && catReaction.y > 0.0) pivot -= ${L_THIGH};` : ""}
+        transformed.y -= pivot;
         transformed = crowdSwing(transformed);
-        transformed.y += abs(part.z);
+        transformed.y += pivot;
         // Ground the flat sole and align its rigid leg's ankle; only the swing side lifts.
         transformed.y += crowdLegOffset();
         if (part.x == 6.0) transformed.z += crowdFootForward();
         ${catReactions ? `
-          float bend = smoothstep(${HIPS_Y}, ${CHEST_Y + 0.28}, transformed.y);
-          transformed.z += 0.30 * catReaction.y * bend;
-          transformed.y -= 0.25 * catReaction.y * smoothstep(0.24, ${HIPS_Y}, transformed.y);
+          if (catReaction.y > 0.0 && part.x != 6.0) {
+            if (tag < 0.0) {
+              float shin = crowdKneeAngles().y;
+              transformed.y += ${ANKLE_H} + ${L_SHIN} * cos(shin) - pivot;
+              transformed.z += ${L_SHIN} * sin(shin);
+            } else {
+              transformed.y -= ${RUB_DROP} * catReaction.y;
+              float lean = part.x == 5.0 ? 0.0 : clamp((transformed.y + ${RUB_DROP} * catReaction.y - ${HIPS_Y}) * 0.43, 0.0, 0.28);
+              transformed.z += (lean - ${RUB_HIP_BACK}) * catReaction.y;
+            }
+          }
         ` : ""}
         if (!shown) transformed = vec3(0.0);
       `);
@@ -1082,13 +1113,13 @@ export function buildCrowd(
 
     // pelvis: bob, sway towards the stance foot, roll, counter-rotating yaw
     const hipsY = standing ? ANKLE_H - THIGH_DY + (L_THIGH + L_SHIN) * 0.992 : 0.918 + 0.026 * bob - L.stoop * 0.12;
-    loc(mHipsL, 0.012 * stanceSide, hipsY - 0.24 * crouch, -0.10 * crouch, 0.02, -0.075 * fl, 0.035 * stanceSide);
+    loc(mHipsL, 0.012 * stanceSide, hipsY - RUB_DROP * crouch, -RUB_HIP_BACK * crouch, 0.02, -0.075 * fl, 0.035 * stanceSide);
     mHips.multiplyMatrices(bodyBase, mHipsL);
     mHipsInv.copy(mHipsL).invert();
     qHipsL.setFromRotationMatrix(mHipsL);
 
     // chest: lean, counter-twist, counter-roll
-    loc(mT, 0, CHEST_DY, 0, 0.03 + L.stoop + 0.49 * crouch, 0.11 * fl, -0.5 * 0.035 * stanceSide);
+    loc(mT, 0, CHEST_DY, 0, 0.03 + L.stoop + 0.30 * crouch, 0.11 * fl, -0.5 * 0.035 * stanceSide);
     mChest.multiplyMatrices(mHips, mT);
     // head: stabilised against the trunk, a slow look-around, optional phone-down tilt
     const gaze = Math.sin(clock * L.glanceRate * TAU + L.glance);
@@ -1114,11 +1145,12 @@ export function buildCrowd(
       const abduct = bagArm ? 0.05 : 0.035 + 0.015 * Math.abs(fs); // sideways angle: arms hang close to the body (<= 3 deg)
       const fwd = -fs * amp + 0.07;
       const fwdN = bagArm ? 0.3 : clamp(0.5 - 0.5 * fs, 0, 1);
-      eul.set(-fwd - (bagArm ? 0.05 : 0), 0, s * abduct, "XZY");
+      const reach = s === -1 ? crouch : 0;
+      eul.set(-fwd - (bagArm ? 0.05 : 0) - 0.58 * reach, 0, s * abduct, "XZY");
       mT.makeRotationFromEuler(eul).setPosition(s * SHOULDER_X, SHOULDER_DY, 0);
       mA.multiplyMatrices(mChest, mT); // upper arm
       put(P.upperArm, i, sd, mA);
-      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)), 0, 0);
+      loc(mT, 0, -L_UPPER_ARM, 0, -(0.2 + 0.24 * fwdN + (bagArm ? 0.18 : 0)) * (1 - reach), 0, 0);
       mB.multiplyMatrices(mA, mT); // forearm
       put(P.foreArm, i, sd, mB);
       loc(mT, 0, -L_FOREARM, 0, -0.1, 0, 0);
@@ -1217,7 +1249,7 @@ export function buildCrowd(
       const target = catTargets?.[i];
       if (target) target.x = Infinity;
       const answer = reaction?.index === i ? reaction : null;
-      const paused = answer?.rub === true;
+      const paused = answer !== null;
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
         const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
@@ -1231,7 +1263,7 @@ export function buildCrowd(
       const L = looks[i]!;
       // Walk by the distance actually walked: a queued person stands still, and a stand-holding
       // person's feet keep their phase instead of skating.
-      const step = person || paused ? 0 : a.speed * dt * (answer ? 0.30 : 1);
+      const step = person || paused ? 0 : a.speed * dt;
       const gi = lineOf[i]!;
       let move = step;
       if (gi >= 0) {
@@ -1348,11 +1380,14 @@ export function buildCrowd(
       if (answer) {
         answer.feet.copy(pos);
         const remaining = answer.until - clock;
-        const weight = Math.min(1, (catReactionSeconds - remaining) / 0.32, remaining / 0.42);
+        const elapsedReply = catReactionSeconds - remaining;
+        const weight = Math.min(1, elapsedReply / 0.32, remaining / 0.42);
         const turn = Math.atan2(answer.cat.x - pos.x, answer.cat.z - pos.z) - heading;
-        heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;
-        glanceDown = (paused ? 0.84 : 1.02) * weight;
-        crouch = paused ? weight : 0;
+        const bodyTurn = answer.rub ? weight : Math.min(1, elapsedReply / 0.55, remaining / 0.42);
+        heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * bodyTurn;
+        const nod = Math.sin(Math.PI * clamp((elapsedReply - 0.34) / 0.55, 0, 1));
+        glanceDown = (answer.rub ? 0.65 : 0.64 + 0.32 * nod) * weight;
+        crouch = answer.rub ? weight : 0;
       }
       q.setFromAxisAngle(up, heading);
       base.compose(pos, q, bodyScale.set(L.sw, L.sh, L.sw)); // rendered pose: the feet stand on the true floor

@@ -498,6 +498,7 @@ export class Explorer {
   /** Screen-space layout runs when the view, label states or sizes change. */
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
+  private declutterVerbDock?: DOMRect;
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -3053,6 +3054,15 @@ export class Explorer {
   private updateDeclutter(): void {
     const labels = this.poiLabels;
     const view = this.camera.matrixWorld;
+    const { w: vw, h: vh } = this.viewSize;
+    const bar = this.catVerbBar;
+    const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
+      ? bar.getBoundingClientRect() : undefined;
+    const lastDock = this.declutterVerbDock;
+    if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
+      this.declutterDirty = true;
+      this.declutterVerbDock = dock;
+    }
     if (!this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
     (this.declutterView ??= new THREE.Matrix4()).copy(view);
@@ -3063,20 +3073,17 @@ export class Explorer {
       const { width: w, height: h } = el.getBoundingClientRect();
       if (w > 0 && h > 0) { l.size = { w, h }; this.declutterDirty = true; }
     }
-    const { w: vw, h: vh } = this.viewSize;
     const items: DeclutterItem[] = [];
     const byId = new Map<string, { label: PoiLabel; anchorX: number; anchorY: number }>();
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview) {
+    if (overview || dock) {
       const host = this.host.getBoundingClientRect();
-      blocked = [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
+      const rects = dock ? [dock] : [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
-        .map((el) => {
-          const q = el.getBoundingClientRect();
-          return { x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top };
-        });
+        .map((el) => el.getBoundingClientRect());
+      blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
     }
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
@@ -4196,7 +4203,9 @@ export class Explorer {
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
-    const followFov = lens + downhill * 8 + stairWeight * (portrait ? 18 : 8);
+    // Keep the cat readable on the portrait walk as the shaft lens eases out.
+    const walkZoom = portrait ? 16 * (1 - downhill) * (1 - arrival) : 0;
+    const followFov = lens - walkZoom + downhill * 8 + stairWeight * (portrait ? 18 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
     const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : 106, ride);
     this.setFov(THREE.MathUtils.lerp(rideFov, verb?.toward ? (portrait ? 70 : 59) : (portrait ? 59 : 48), verbWeight), snap, dt);
