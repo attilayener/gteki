@@ -108,8 +108,8 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
   const { THREE: T } = ctx;
   // Street-side shoulder beside the canopy, outside the guarded stair footprint.
   const side = Math.max(1.80, exit.halfWidth) + 0.35;
-  const x = exit.top.x - 1.35 * exit.u.x + side * exit.u.y;
-  const y = exit.top.y - 1.35 * exit.u.y - side * exit.u.x;
+  const x = exit.top.x - 1.60 * exit.u.x + side * exit.u.y;
+  const y = exit.top.y - 1.60 * exit.u.y - side * exit.u.x;
   const feet = new T.Vector3(...ctx.enuToRenderer({ x, y, z: 0 }));
   const yaw = Math.atan2(exit.top.x - x, y - exit.top.y);
   let disposed = false;

@@ -20,7 +20,7 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
   };
   const part = (joint: THREE.Group, geometry: THREE.BufferGeometry, mat: THREE.Material) => joint.add(new T.Mesh(geometry, mat));
 
-  const thighPitch = standing ? 0 : -0.72, shinPitch = standing ? 0 : 0.62;
+  const thighPitch = standing ? 0 : -1.22, shinPitch = standing ? 0 : 0.94;
   const hips = pivot(root, "hips", 0, ANKLE_H - THIGH_DY + L_THIGH * Math.cos(thighPitch) + L_SHIN * Math.cos(shinPitch), standing ? 0 : -0.08);
   const chest = pivot(hips, "chest", 0, CHEST_DY);
   chest.rotation.order = "YXZ";
@@ -43,10 +43,10 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
     part(ankle, geo.shoe, shoes);
 
     const shoulder = pivot(chest, "shoulder", side * SHOULDER_X, SHOULDER_DY);
-    shoulder.rotation.x = standing ? (side < 0 ? -0.22 : -0.06) : -0.28;
+    shoulder.rotation.x = standing ? (side < 0 ? -0.48 : -0.06) : -1.08;
     part(shoulder, geo.upperArm, coat);
     const elbow = pivot(shoulder, "elbow", 0, -L_UPPER_ARM);
-    elbow.rotation.x = standing ? (side < 0 ? -0.18 : -0.19) : -0.50;
+    elbow.rotation.x = standing ? (side < 0 ? -0.07 : -0.19) : -0.59;
     part(elbow, geo.foreArm, coat);
     const hand = pivot(elbow, "hand", 0, -L_FOREARM);
     part(hand, geo.hand, skin);
@@ -87,12 +87,12 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
     mat.add(thread);
   }
   mat.position.copy(left.getWorldPosition(new T.Vector3())).lerp(right.getWorldPosition(new T.Vector3()), 0.5);
-  mat.position.y += 0.045;
-  mat.position.z += 0.085;
-  mat.rotation.x = -0.30;
+  mat.position.z += 0.064;
+  mat.rotation.x = -0.12;
+  mat.scale.set(1.28, 1.04, 1);
   right.attach(mat);
   commuter.root.position.copy(feet);
-  commuter.root.rotation.y = yaw;
+  commuter.root.rotation.y = yaw + 0.38;
   const fruit = buildFruitScene(T, parts, envMap, hallY);
   const root = new T.Group();
   root.add(commuter.root, fruit.root);
@@ -118,7 +118,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c, true);
   owner.root.name = "episode-fruit-owner";
   // Along the south shoulder of the eastbound hall, just past the B1 junction.
-  owner.root.position.set(-40.22, floorY, -195.48);
+  owner.root.position.set(-40.74, floorY, -195.48);
   owner.root.rotation.y = -1.66;
   owner.chest.rotation.y = 0.26;
   owner.head.rotation.set(0.10, 0.68, 0, "YXZ");
@@ -142,14 +142,16 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   panel(0.29, 0.14, 0.018, 0, -0.108, 0.095);
   for (const side of [-1, 1]) panel(0.02, 0.2, 0.19, side * 0.137, -0.083, 0);
   panel(0.255, 0.07, 0.158, 0, -0.069, 0);
-  owner.root.worldToLocal(hand.getWorldPosition(bag.position));
-  bag.position.add(new T.Vector3(-0.015, -0.155, 0.13));
-  bag.rotation.x = 0.43;
+  // The near rim sits level with the owner's knee and presents its outside wall to the cat.
+  const kneeY = owner.root.getObjectByName("knee")!.getWorldPosition(new T.Vector3()).y;
+  bag.position.copy(owner.root.worldToLocal(new T.Vector3(-41.30, kneeY + 0.038, -195.785)));
   owner.root.add(bag);
+  bag.rotation.y = -owner.root.rotation.y;
   hand.attach(bag);
+  const grip = bag.worldToLocal(hand.getWorldPosition(new T.Vector3()));
   const handle = new T.TubeGeometry(new T.QuadraticBezierCurve3(
     new T.Vector3(-0.10, 0.053, -0.084),
-    new T.Vector3(0, 0.30, -0.054),
+    grip.multiplyScalar(2).add(new T.Vector3(0, -0.053, 0.084)),
     new T.Vector3(0.10, 0.053, -0.084),
   ), 12, 0.010, 5);
   bagParts.push(handle);
@@ -173,12 +175,12 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   const orange = oranges[0]!;
   orange.name = "episode-tangerine";
 
-  const lip = bag.localToWorld(new T.Vector3(-0.065, 0.014, 0.102));
-  // Strike across the opening so the reaching foreleg is on the camera side.
-  const strikeYaw = Math.atan2(-0.08, -0.26);
-  const strikeShoulder = lip.clone().add(new T.Vector3(-0.105, -0.045, -0.055));
+  const lip = bag.localToWorld(new T.Vector3(0, -0.038, 0.104));
+  lip.y -= 0.018;
+  const strikeYaw = -Math.PI / 2;
   const start = orange.getWorldPosition(new T.Vector3());
-  const impact = bag.localToWorld(new T.Vector3(-0.01, 0, 0.31)).setY(floorY + radius);
+  const spill = bag.localToWorld(new T.Vector3(0.20, 0.085, 0.015));
+  const impact = bag.localToWorld(new T.Vector3(0.29, 0, 0.14)).setY(floorY + radius);
   const shoe = ankle.localToWorld(new T.Vector3(0, 0, 0.18));
   const end = shoe.clone().setY(floorY + radius);
   end.addScaledVector(impact.clone().sub(end).normalize(), radius + 0.015);
@@ -191,8 +193,9 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   return {
     root: owner.root,
     swatTarget(position: THREE.Vector3) {
-      return elapsed === undefined && position.x < lip.x - 0.22
-        && Math.hypot(position.x - lip.x, position.z - lip.z) <= 0.90 ? lip : null;
+      const x = position.x + 0.17;
+      if (elapsed !== undefined || Math.abs(x - lip.x) > 0.17 || position.z < lip.z + 0.108 || position.z > lip.z + 0.172) return null;
+      return lip.clone().setX(T.MathUtils.clamp(x, lip.x - 0.116, lip.x + 0.116)).setZ(lip.z + 0.024);
     },
     startSwat(position: THREE.Vector3, output?: SceneContext["audio"]) {
       elapsed = 0;
@@ -200,15 +203,16 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
       turn = Math.atan2(local.x, local.z);
       audio = output;
       return (avatar: THREE.Object3D, _position: THREE.Vector3, seconds: number) => {
-        if (seconds >= 0.83) return 0;
-        const shoulder = avatar.getObjectByName("foreleg_upper_L");
-        if (!shoulder) return 0; // The GLB can still be loading over the fallback mesh.
-        const reach = smooth(seconds, 0, 0.22) * (1 - smooth(seconds, 0.52, 0.83));
+        if (seconds >= 0.85) return 0;
+        // A standing jump at about 9.8 m/s², with the strike across the rim near the apex.
+        const flight = T.MathUtils.clamp((seconds - 0.18) / 0.54, 0, 1);
+        const height = 1.43 * flight * (1 - flight);
+        const turnWeight = smooth(seconds, 0, 0.18) * (1 - smooth(seconds, 0.72, 0.85));
         const heading = strikeYaw - avatar.rotation.y;
-        avatar.rotation.y += Math.atan2(Math.sin(heading), Math.cos(heading)) * reach;
-        const step = strikeShoulder.clone().sub(shoulder.getWorldPosition(new T.Vector3()));
-        avatar.position.addScaledVector(step, reach);
-        return reach;
+        avatar.rotation.y += Math.atan2(Math.sin(heading), Math.cos(heading)) * turnWeight;
+        avatar.rotateX(0.24 * Math.sin(2 * Math.PI * flight));
+        avatar.position.y += height;
+        return smooth(seconds, 0.31, 0.42) * (1 - smooth(seconds, 0.48, 0.61));
       };
     },
     update(dt: number) {
@@ -219,8 +223,11 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
         if (orange.parent === bag) owner.root.attach(orange);
         const fall = T.MathUtils.clamp((elapsed - 0.52) / 0.36, 0, 1);
         const travel = 1 - (1 - T.MathUtils.clamp((elapsed - 0.88) / 0.88, 0, 1)) ** 2;
-        const p = start.clone().lerp(impact, fall).lerp(end, travel);
-        p.y = T.MathUtils.lerp(start.y, impact.y, fall ** 2);
+        const p = fall < 0.42
+          ? start.clone().lerp(spill, 1 - (1 - fall / 0.42) ** 2)
+          : spill.clone().lerp(impact, (fall - 0.42) / 0.58);
+        p.y = fall < 0.42 ? p.y : T.MathUtils.lerp(spill.y, impact.y, ((fall - 0.42) / 0.58) ** 2);
+        p.lerp(end, travel);
         orange.position.copy(owner.root.worldToLocal(p));
         orange.quaternion.setFromAxisAngle(rollAxis, travel * impact.distanceTo(end) / radius);
       }

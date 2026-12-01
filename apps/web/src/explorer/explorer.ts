@@ -3708,7 +3708,7 @@ export class Explorer {
     if (this.catAvatar) this.avatarRig?.setLookPitch?.(this.mode === "overview" ? 0 : this.pitch);
     this.stepPaws(dt, motion.speed);
     this.avatar.position.copy(this.pos);
-    this.avatar.rotation.y = this.bodyYaw;
+    this.avatar.rotation.set(0, this.bodyYaw, 0);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" ? 0 : motion.speed);
     const bar = this.catVerbBar;

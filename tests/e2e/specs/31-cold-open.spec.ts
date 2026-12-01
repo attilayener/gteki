@@ -194,6 +194,13 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
     const head = owner.getObjectByName("head").rotation.y;
     const error = chest + head - Math.atan2(toward.x, toward.z);
     const paw = e.avatar.getObjectByName("forepaw_L").getWorldPosition(e.pos.clone());
+    const bag = owner.getObjectByName("episode-bag");
+    const front = bag.children.reduce((near: any, piece: any) => piece.position.z > near.position.z ? piece : near);
+    front.geometry.computeBoundingBox();
+    const face = front.geometry.boundingBox;
+    const rim = front.localToWorld(face.max.clone().setX(0));
+    const localPaw = front.worldToLocal(paw.clone());
+    const knee = owner.getObjectByName("knee").getWorldPosition(e.pos.clone());
     const shoe = owner.getObjectByName("shoe").getWorldPosition(e.pos.clone());
     const inFrame = (point: typeof p) => point.clone().project(e.camera).toArray().every((value: number) => Math.abs(value) < 1);
     let clearance = Infinity;
@@ -212,8 +219,9 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
       x: p.x, z: p.z, height: p.y - e.pos.y, clearance,
       wallSide: p.z > e.pos.z && Math.hypot(p.x - owner.position.x, p.z - owner.position.z) < 0.3,
       inFrame: inFrame(p),
-      contactInFrame: inFrame(p) && inFrame(paw) && inFrame(shoe),
-      pawGap: paw.distanceTo(p),
+      contactInFrame: inFrame(rim) && inFrame(paw) && inFrame(shoe),
+      rimHeight: rim.y - knee.y,
+      pawGap: face.distanceToPoint(localPaw),
       shoulderTurn: Math.abs(chest),
       headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
     };
@@ -232,14 +240,15 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   const before = await page.evaluate(readFruit);
   expect(before.inBag).toBe(true);
   expect(before.inFrame).toBe(true);
+  expect(Math.abs(before.rimHeight), "The front rim is level with the owner's knee").toBeLessThan(0.05);
   await swat.click();
-  await page.evaluate(() => (window as any).__gteki.simulate(0.25));
+  await page.evaluate(() => (window as any).__gteki.simulate(0.45));
   const atStrike = await page.evaluate(readFruit);
-  await page.evaluate(() => (window as any).__gteki.simulate(0.25));
+  await page.evaluate(() => (window as any).__gteki.simulate(0.05));
   const held = await page.evaluate(readFruit);
   expect(atStrike.inBag && held.inBag, "The tangerine stays in the bag through the paw strike").toBe(true);
-  expect(held.contactInFrame, "Tangerine, paw and shoe share the follow frame").toBe(true);
-  expect(Math.max(atStrike.pawGap, held.pawGap)).toBeLessThan(0.075);
+  expect(atStrike.contactInFrame, "Basket rim, paw and shoe share the follow frame").toBe(true);
+  expect(atStrike.pawGap, "The paw reaches the outside of the basket").toBeLessThan(0.045);
   await page.evaluate(() => (window as any).__gteki.simulate(0.50));
   const rolling = await page.evaluate(readFruit);
   expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
