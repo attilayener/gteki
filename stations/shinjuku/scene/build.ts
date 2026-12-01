@@ -25,7 +25,7 @@ import type { TimeBand } from "../../ikebukuro/scene/time-band.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
 import { previewUndergroundLight, type UndergroundEmitter } from "./underground-look.ts";
-import type { loadArrivalDoors, loadExitLook } from "./exit-look.ts";
+import type { loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
@@ -73,6 +73,7 @@ export interface BuildOptions {
   previewLook?: {
     opening: NonNullable<Parameters<typeof buildSurface>[2]["exitLook"]>;
     doors: Awaited<ReturnType<typeof loadArrivalDoors>>;
+    shaft: Awaited<ReturnType<typeof loadShaftLook>>;
   };
   quality: "low" | "high";
   previewNext?: boolean;
@@ -887,7 +888,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
     // platform: platform doors along trackside walls + track bed beyond
     if (isPlatform) {
-      const plinth = opts.exitLook?.platform.plinth;
+      const plinth = platformDoors && platformDoors.plinth;
       if (plinth) {
         const bases = coalesceWallPanels(lv.walls).filter((w) =>
           (w.kind === "room" || (w.kind === "wall" && !w.finish)) &&
@@ -1018,7 +1019,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     root.add(mesh);
   }
   const escalators: BuiltStation["escalators"] = [];
-  const dressedEscalators = opts.exitLook ? new Set([
+  const shaftLook = opts.exitLook?.escalator ?? (opts.previewLook && track(opts.previewLook.shaft).root);
+  const dressedEscalators = shaftLook ? new Set([
     "e:ac906cd95e89401b9b11858e02f20895",
     "e:2768d162a2d648cf9df2fc76ca89257f",
     "e:fc787100b15241da8b07d38622acbfd7",
@@ -1111,7 +1113,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         }
       } else {
         if (dressedEscalators?.has(r.edgeId)) {
-          const model = opts.exitLook!.escalator.clone();
+          const model = shaftLook!.clone();
           model.position.copy(v3(lo));
           model.rotation.y = Math.atan2(-dx, dy);
           model.scale.set(1, dz / 19.13, L / 35.55);
@@ -1459,7 +1461,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   if (!opts.exitLook) bakeFloorLightPools(layout, root, [mat.floor, mat.floorPaid, mat.floorPlatform], track);
   if (opts.previewNext) track(previewUndergroundLight(layout,
     fixtures.map(({ a, b, ground }) => ({ a, b, ground, strength: 1 })),
-    [mat.wall, mat.wallRoom, mat.ceiling, mat.floor, mat.floorPaid, mat.escStep, mat.escTruss, mat.stair, mat.riser],
+    [mat.wall, mat.wallRoom, mat.ceiling], [mat.floor, mat.floorPaid, mat.escStep, mat.escTruss, mat.stair, mat.riser],
     mat.floorPlatform));
   // Batch names say what is inside. The steel batch is the stair handrails and brackets, escalator trusses and
   // skirts, fare/access fence rails and posts, lift-portal door finishes and level trim: ~50k triangles in all,

@@ -2725,18 +2725,24 @@ export class Explorer {
 
   private arrivalBeaconTime: number | null = null;
 
+  private catPlatformBeacon(): boolean {
+    return this.catAvatar && Boolean(this.look || (this.previewNext && this.station?.key === "shinjuku"))
+      && this.arrivalDestination === "poi:platform:oedo";
+  }
+
   setArrivalBeacon(arrived: boolean): void {
     if (arrived === (this.arrivalBeaconTime !== null)) return;
     this.arrivalBeaconTime = arrived ? 0 : null;
-    const catFootprint = arrived && this.look && this.catAvatar && this.arrivalDestination === "poi:platform:oedo";
+    const catFootprint = arrived && this.catPlatformBeacon();
+    const quiet = this.look || catFootprint;
     for (const g of this.routeGroup.children) {
       if (!g.userData.routeMarker || g.userData.routeStart) continue;
       const ring = g.userData.pulse as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
       ring.geometry.dispose();
       ring.geometry = new THREE.RingGeometry(catFootprint ? .25 : this.look ? .34 : 0.6,
         catFootprint ? .30 : arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
-      ring.material.opacity = arrived ? (this.look ? .26 : 0.4) : (this.look ? .5 : 0.85);
-      (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = this.look ? .14 : 0.28;
+      ring.material.opacity = arrived ? (quiet ? .26 : 0.4) : (this.look ? .5 : 0.85);
+      (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = quiet ? .14 : 0.28;
       g.visible = this.routeMarkersVisible && !this.routeQuiet;
     }
   }
@@ -3587,10 +3593,11 @@ export class Explorer {
     if (this.arrivalBeaconTime !== null) {
       this.arrivalBeaconTime += dt;
       const fade = 1 - Math.max(0, Math.min(1, (this.arrivalBeaconTime - 2) / 0.5));
+      const quiet = this.look || this.catPlatformBeacon();
       for (const g of this.routeGroup.children) if (g.userData.routeMarker && !g.userData.routeStart) {
         const ring = g.userData.pulse as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-        ring.material.opacity = (this.look ? .26 : 0.4) * fade;
-        (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = (this.look ? .14 : 0.28) * fade;
+        ring.material.opacity = (quiet ? .26 : 0.4) * fade;
+        (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = (quiet ? .14 : 0.28) * fade;
         g.visible = this.routeMarkersVisible && !this.routeQuiet && fade > 0;
       }
     }

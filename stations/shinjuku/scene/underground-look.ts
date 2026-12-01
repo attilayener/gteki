@@ -147,17 +147,23 @@ function platformLightmap(layout: Layout, emitters: UndergroundEmitter[], reflec
 
 /** Preview light for the long shaft and platform surfaces. */
 export function previewUndergroundLight(
-  layout: Layout, emitters: UndergroundEmitter[], shaftSurfaces: THREE.MeshStandardMaterial[],
+  layout: Layout, emitters: UndergroundEmitter[],
+  cladding: THREE.MeshStandardMaterial[], shaftFloors: THREE.MeshStandardMaterial[],
   platformFloor: THREE.MeshStandardMaterial,
 ) {
   const shaft = s2Shaft(layout);
   const deck = platformLightmap(layout, emitters, true);
-  for (const material of shaftSurfaces) if (shaft) {
-    shadePreview(material, "shaft", {
-      shaftOrigin: { value: shaft.origin }, shaftAxis: { value: shaft.axis },
-      shaftBounds: { value: shaft.bounds },
-      shaftPitch: { value: new THREE.Vector2(shaft.slope, shaft.clearance) },
-    }, "uniform vec3 shaftOrigin; uniform vec2 shaftAxis, shaftPitch; uniform vec4 shaftBounds;", `
+  const shaftUniforms = shaft && {
+    shaftOrigin: { value: shaft.origin }, shaftAxis: { value: shaft.axis },
+    shaftBounds: { value: shaft.bounds },
+    shaftPitch: { value: new THREE.Vector2(shaft.slope, shaft.clearance) },
+  };
+  const shaftDecl = shaft ? "uniform vec3 shaftOrigin; uniform vec2 shaftAxis, shaftPitch; uniform vec4 shaftBounds;" : "";
+  const deckUniforms = deck && {
+    deckLight: { value: deck.texture }, deckBounds: { value: deck.bounds }, deckHeight: { value: deck.height },
+  };
+  const deckDecl = "uniform vec4 deckBounds; uniform vec2 deckHeight;";
+  const shaftLight = (scatter: string, reflected: string) => shaft ? `{
       vec2 offset = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z) - shaftOrigin.xy;
       vec2 metres = vec2(dot(offset, shaftAxis), dot(offset, vec2(-shaftAxis.y, shaftAxis.x)));
       vec2 at = metres - shaftBounds.xy;
@@ -168,16 +174,26 @@ export function previewUndergroundLight(
         smoothstep(-.55, -.10, height) * (1. - smoothstep(shaftPitch.y + .25, shaftPitch.y + .7, height));
       // The lower opening lights the last stretch of the incline. The shaft
       // itself picks up the warmer colour of the strips inside it.
-      float landing = 1. - smoothstep(0., 17., mouth);
-      vec3 warm = vec3(1.07, .96, .80);
-      vec3 lit = outgoingLight * mix(warm * .80, vec3(1.10, 1.22, 1.35), landing);
-      lit += diffuseColor.rgb * mix(.08 * warm, vec3(.39, .46, .54), landing);
+      float landing = 1. - smoothstep(0., 23., mouth);
+      vec3 tint = mix(vec3(1.08, .99, .87), vec3(.98, 1.05, 1.14), landing);
+      vec3 lit = diffuseColor.rgb * (${scatter}) * tint + ${reflected} * outgoingLight;
       outgoingLight = mix(outgoingLight, lit, extent);
-    `);
+    }` : "";
+  for (const material of cladding) {
+    shadePreview(material, `cladding-${!!shaft}-${!!deck}`, { ...shaftUniforms, ...deckUniforms },
+      shaftDecl + (deck ? deckDecl : ""), shaftLight("2.15 + 1.15 * landing", ".06") + (deck ? `{
+      vec2 at = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z) - deckBounds.xy;
+      float deckY = vPreviewLightPoint.y - deckHeight.x;
+      if (deckY > -.12 && deckY < deckHeight.y + .15 && all(greaterThan(at, vec2(0.))) &&
+          all(lessThan(at, deckBounds.zw))) {
+        outgoingLight += diffuseColor.rgb * .47 * vec3(.96, .99, 1.02);
+      }
+    }` : ""));
   }
-  if (deck) shadePreview(platformFloor, "platform", {
-    deckLight: { value: deck.texture }, deckBounds: { value: deck.bounds }, deckHeight: { value: deck.height },
-  }, "uniform sampler2D deckLight; uniform vec4 deckBounds; uniform vec2 deckHeight;", `
+  if (shaftUniforms) for (const material of shaftFloors) {
+    shadePreview(material, "shaft-floor", shaftUniforms, shaftDecl, shaftLight(".57 + .90 * landing", ".55"));
+  }
+  if (deckUniforms) shadePreview(platformFloor, "platform", deckUniforms, "uniform sampler2D deckLight;" + deckDecl, `
     vec2 at = vec2(vPreviewLightPoint.x, -vPreviewLightPoint.z);
     vec2 uv = (at - deckBounds.xy) / deckBounds.zw;
     if (abs(vPreviewLightPoint.y - deckHeight.x) < .12) {
@@ -187,7 +203,7 @@ export function previewUndergroundLight(
       vec2 reflected = (mirror - deckBounds.xy) / deckBounds.zw;
       float gloss = texture2D(deckLight, reflected).a * smoothstep(.08, .30, viewDir.y);
       vec3 spill = vec3(.93, .98, 1.04);
-      outgoingLight = outgoingLight * .95 + diffuseColor.rgb * (.24 + .72 * pool) * spill + .13 * gloss * spill;
+      outgoingLight = outgoingLight * .95 + diffuseColor.rgb * (.35 + .72 * pool) * spill + .13 * gloss * spill;
     }
   `);
   return { dispose() { deck?.texture.dispose(); } };
