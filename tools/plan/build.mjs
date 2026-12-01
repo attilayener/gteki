@@ -91,7 +91,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log('Plan schema and journey freshness OK');
   } else {
     fs.writeFileSync(journeyFile,journey);
-    const sha = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+    let sha = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
+    if (!sha) {
+      try {
+        sha = execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+      } catch (error) {
+        if (error.status !== 128 || !error.stderr?.includes('not a git repository')) throw error;
+        sha = 'unavailable';
+      }
+    }
     const builtAt = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date()) + ' JST';
     const output = path.join(root,'deploy/cloudflare-pages/dist/plan');
     fs.mkdirSync(output,{recursive:true});
