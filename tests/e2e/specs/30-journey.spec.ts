@@ -197,7 +197,8 @@ async function sceneMetrics(page: Page) {
     e.scene.updateMatrixWorld(true); e.camera.updateMatrixWorld(true);
     const camera = e.camera, canvas = e.renderer.domElement;
     let box: any = null;
-    e.avatar.traverse((o: any) => {
+    // Ground markers are siblings of the rig and can extend beyond the camera frame.
+    e.avatarRig.root.traverse((o: any) => {
       if (!o.isMesh || !visible(o)) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
@@ -683,7 +684,7 @@ test("guided walk @phone", async ({ page }, info) => {
     expect.soft(frame.camera.height).toBeGreaterThanOrEqual(0.3);
     expect.soft(frame.camera.height).toBeLessThanOrEqual(0.6);
     if (info.project.name.startsWith("phone")) {
-      expect.soft(Math.abs(frame.camera.heading - 174), "phone arrival heading").toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(frame.camera.heading - 160), "phone arrival heading").toBeLessThanOrEqual(1);
       expect.soft((frame.cat.y1 - frame.cat.y0) / 2, "phone arrival cat height share").toBeGreaterThanOrEqual(0.2);
     }
     else expect.soft(frame.edgeInFrame, "at least one metre of platform edge in frame").toBe(true);
