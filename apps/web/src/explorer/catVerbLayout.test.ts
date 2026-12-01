@@ -6,7 +6,38 @@ import * as THREE from "three";
 import { expect, it } from "vitest";
 import { strings } from "../i18n.ts";
 import { InteractionPrompt } from "../ui/interactionPrompt.ts";
+import { Minimap } from "../ui/minimap.ts";
 import { Explorer } from "./explorer.ts";
+
+it("keeps the expanded minimap out of the desktop verb column at 1280 × 720", () => {
+  const stylesheet = document.createElement("style");
+  stylesheet.textContent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../styles.css"), "utf8");
+  document.head.append(stylesheet);
+  // jsdom cannot evaluate desktop media queries or measure the dock. Use the
+  // recorded right inset of Meow's left edge and apply its viewport's CSS.
+  stylesheet.textContent += Array.from(stylesheet.sheet!.cssRules)
+    .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule &&
+      Array.from(rule.conditionText.matchAll(/\((min|max)-(width|height): (\d+)px\)/g)).every(([, bound, axis, pixels]) => {
+        const size = axis === "width" ? 1280 : 720;
+        return bound === "min" ? size >= Number(pixels) : size <= Number(pixels);
+      }) && !/pointer: coarse|prefers-reduced-motion/.test(rule.conditionText))
+    .flatMap(rule => Array.from(rule.cssRules, child => child.cssText)).join("\n");
+  const app = document.createElement("div");
+  app.className = "app";
+  app.dataset.mode = "walk";
+  const minimap = new Minimap(() => null);
+  const bar = document.createElement("div");
+  bar.className = "cat-verbs";
+  app.append(minimap.el, bar);
+  document.body.append(app);
+  try {
+    expect(parseFloat(getComputedStyle(minimap.el).right)).toBeGreaterThan(124.15625);
+  } finally {
+    minimap.dispose();
+    app.remove();
+    stylesheet.remove();
+  }
+});
 
 it("keeps phone verb controls on the same side as the cat crosses the screen", () => {
   const host = document.createElement("div");
