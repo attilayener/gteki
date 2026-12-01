@@ -3087,6 +3087,7 @@ export class Explorer {
     const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
     const sphere = new THREE.Sphere(new THREE.Vector3(), 0.85);
+    const torso = new THREE.Box3();
     const project = (p: THREE.Vector3) => {
       point.copy(p).applyMatrix4(viewProjection);
       if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: p.clone() };
@@ -3130,13 +3131,29 @@ export class Explorer {
         if (p) points.push(p);
       }
       const inView = points.filter(p => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
-      if (!inView.length) return;
+      if (!points.length) return;
+      if (!inView.length) {
+        // A jacket can cross an edge of the viewport with every vertex outside it.
+        torso.makeEmpty();
+        for (const vertex of vertices) torso.expandByPoint(vertex);
+        const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const x of [torso.min.x, torso.max.x]) for (const y of [torso.min.y, torso.max.y]) for (const z of [torso.min.z, torso.max.z]) {
+          world.set(x, y, z).applyMatrix4(matrix).applyMatrix4(camera.matrixWorldInverse);
+          world.z = Math.min(world.z, -camera.near);
+          world.applyMatrix4(camera.projectionMatrix);
+          const px = (1 + world.x) * w / 2, py = (1 - world.y) * h / 2;
+          box.x0 = Math.min(box.x0, px); box.x1 = Math.max(box.x1, px);
+          box.y0 = Math.min(box.y0, py); box.y1 = Math.max(box.y1, py);
+        }
+        if (!intersectsRect(view, box)) return;
+      }
+      const samples = inView.length ? inView : points;
       const centre = world.set(0, 0, 0);
-      for (const p of inView) centre.add(p.world);
-      centre.multiplyScalar(1 / inView.length);
+      for (const p of samples) centre.add(p.world);
+      centre.multiplyScalar(1 / samples.length);
       // Fully hidden people are common behind the hall walls. Check the chest and four edges first.
-      const silhouette = [inView.reduce((a, b) => a.x < b.x ? a : b), inView.reduce((a, b) => a.x > b.x ? a : b),
-        inView.reduce((a, b) => a.y < b.y ? a : b), inView.reduce((a, b) => a.y > b.y ? a : b)];
+      const silhouette = [samples.reduce((a, b) => a.x < b.x ? a : b), samples.reduce((a, b) => a.x > b.x ? a : b),
+        samples.reduce((a, b) => a.y < b.y ? a : b), samples.reduce((a, b) => a.y > b.y ? a : b)];
       if (clear(centre) || silhouette.some(p => clear(p.world))) add("commuter", instance, points);
     });
     const cat: Vertex[] = [];
