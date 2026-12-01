@@ -294,7 +294,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   left: auto; right: max(16px, env(safe-area-inset-right)); grid-auto-flow: column; visibility: visible;
   bottom: var(--cat-verbs-bottom);
 }
-.app[data-mode="guide"]:has(.cat-verbs:not([hidden])) .greybox-legend { bottom: calc(var(--cat-verbs-bottom) + 48px); }
+.app[data-mode="guide"]:is(:not(.arrival), .arrival-bottom):has(.cat-verbs:not([hidden])) .greybox-legend { bottom: calc(var(--cat-verbs-bottom) + 48px); }
 .app:has(.cat-verbs-shot) .hint { visibility: hidden; }
 .cat-verbs button { min-height: 44px; padding: 4px 5px; font-size: 14px; background: var(--glass-strong); touch-action: manipulation; }
 .cat-verbs .cat-verb-short { display: none; }
