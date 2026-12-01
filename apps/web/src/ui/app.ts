@@ -1799,7 +1799,7 @@ export class App {
     const box = el("div", "hud-line");
     const ins = this.s.instructions[this.s.activeInstruction]!;
     const exit = this.provisionalExit(this.s.destination);
-    if (exit && this.arrived) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
+    if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
       let distance = 0;
       let start = this.s.polyline[0];
@@ -1825,8 +1825,7 @@ export class App {
     requestAnimationFrame(() => {
       if (!instruction.isConnected) return;
       const overflow = line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight;
-      const detail = exit && !this.arrived ? [card.detail ?? card.line, this.provisionalNote()].join(" ") : card.detail;
-      if (!detail && !overflow) return;
+      if (!card.detail && !overflow) return;
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
       const label = el("span", "guide-card-line", card.line);
@@ -1837,7 +1836,7 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.textContent = open ? detail ?? card.line : card.line;
+        label.textContent = open ? card.detail ?? card.line : card.line;
       });
       instruction.replaceWith(button);
     });

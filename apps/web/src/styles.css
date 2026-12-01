@@ -698,6 +698,12 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="guide"] .cat-verbs button::after { content: none; }
   .app[data-mode="guide"]:not(.arrival) .greybox-legend { top: calc(var(--topbar-bottom) + 44px); bottom: auto; }
 }
+@media (max-width: 480px) {
+  .app[data-mode="guide"]:not(.arrival) .guide-actions { bottom: env(safe-area-inset-bottom); }
+  .app[data-mode="guide"]:not(.arrival) .credit-line { left: max(68px, calc(env(safe-area-inset-left) + 52px)); right: 0; }
+  .app[data-mode="guide"]:not(.arrival) .minimap { top: calc(60px + env(safe-area-inset-top)); }
+  .app[data-mode="guide"]:not(.arrival) .hud-line { max-width: calc(100% - 104px); }
+}
 
 .app.arrival[data-mode="guide"] .minimap { display: none; }
 .app.arrival[data-mode="guide"] .panel-entry { left: max(84px, calc(var(--brand-right, 0px) + 8px)); top: calc(2px + env(safe-area-inset-top)); padding: 2px 6px; font-size: 12px; }
