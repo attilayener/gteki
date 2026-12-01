@@ -259,7 +259,6 @@ export class Explorer {
   private reducedMotion = false;
   private readonly streetProbe = { at: new THREE.Vector3(Infinity, 0, 0), wait: 0, outdoors: false, level: true };
   coldOpenStreet = false;
-  openingControlsVisible = false;
   coldOpenStreetEnding = false;
   private readonly probeDown = new THREE.Vector3(0, -1, 0);
   private readonly probeNormal = new THREE.Vector3();
@@ -3544,9 +3543,12 @@ export class Explorer {
     const dt = Math.min(0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
+    if (!this.coldOpenStreet) this.startPlayablePresentation();
+  }
+
+  startPlayablePresentation(): void {
     const station = this.stationScene;
-    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview" &&
-        (!this.coldOpenStreet || this.openingControlsVisible)) {
+    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview") {
       const start = station.startPlayablePresentation;
       station.startPlayablePresentation = undefined;
       start();

@@ -391,8 +391,10 @@ export class App {
           boot.classList.add("lifting");
           const finishLift = () => {
             this.removeBootCard();
-            if (this.coldOpen) cold.hidden = false;
-            this.explorer.openingControlsVisible = true;
+            if (this.coldOpen) {
+              cold.hidden = false;
+              requestAnimationFrame(() => this.explorer.startPlayablePresentation());
+            }
           };
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishLift();
           else setTimeout(finishLift, poster ? 400 : 250);
