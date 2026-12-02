@@ -88,9 +88,10 @@ export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distanc
   "poi:platform:oedo": { desktop: { heading: 186, distance: 3.8, height: 1.1, pitch: -6, fov: 55 }, phone: { heading: 160, distance: 3.6, height: 1.4, pitch: -10, fov: 72 } },
 };
 
-/** Authored exit-mouth opening framing; shoulder places the cat just left of centre. */
+/** Authored landmark opening framing; shoulder places the cat just left of centre. */
 export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
+  c_mid: { desktop: { heading: 52, distance: 1.22, height: 0.85, pitch: -19, fov: 62, shoulder: 0.08 }, phone: { heading: 52, distance: 1.22, height: 0.85, pitch: -19, fov: 66, shoulder: 0.04 } },
 };
 
 /** Hold immediately in next mode, then release once on guide start or visitor input. */

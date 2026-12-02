@@ -4,6 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Explorer } from "../explorer/explorer.ts";
+import { OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
@@ -193,7 +194,10 @@ export class App {
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
-      onWalkStart: () => this.panelFold.fold(true),
+      onWalkStart: () => {
+        this.ui.hint.hidden = false;
+        this.panelFold.fold(true);
+      },
       onInteraction: (state) => this.interactionPrompt.render(state),
       onGreyboxLegend: (visible) => { this.ui.greyboxLegend.hidden = !visible; },
       onGuideProgress: (p) => this.onGuideProgress(p),
@@ -450,8 +454,10 @@ export class App {
     const places = [
       [t.landmarkPicker.shinjuku, "station=shinjuku"],
       [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
-      [t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"],
     ];
+    if (new URLSearchParams(location.search).get("next") === "1") {
+      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
+    }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
       link.href = `?${query}&lang=${this.s.lang}`;
@@ -542,6 +548,7 @@ export class App {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
+    this.ui.hint.hidden = Boolean(jump);
     // A later selection supersedes this one: never let a slow station overwrite the one now selected.
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
@@ -633,11 +640,12 @@ export class App {
             bundle.nodes.find((node) => node.id === nodeId)!.position,
             bundle.nodes.find((node) => node.id === "sunshine-city-alpa")!.position,
           ])
-          : spawnHeading(bundle, { kind: "node", nodeId }, []);
+          : OPENING_SHOTS.c_mid!.desktop.heading;
         if (!this.explorer.walkFromNode(bundle, nodeId, heading)) {
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
           return;
         }
+        if (jump === "central") this.explorer.setOpeningShot(nodeId);
         this.panelFold.fold();
       }
       this.refreshAll();

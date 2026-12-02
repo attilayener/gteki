@@ -915,7 +915,7 @@ export class Explorer {
     return out;
   }
 
-  /** Hold the exit-mouth composition until the guide or visitor takes over. */
+  /** Hold the landmark composition until the guide or visitor takes over. */
   setOpeningShot(origin: string | null): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
@@ -2219,6 +2219,7 @@ export class Explorer {
 
   setMode(mode: ExplorerMode): void {
     if (this.mode === mode) return;
+    if (mode === "overview" && this.openingOrigin === "c_mid") this.setOpeningShot(null);
     const previous = this.mode;
     this.arrivalState = "ended";
     this.arrivalRearm = false;
@@ -4482,7 +4483,7 @@ export class Explorer {
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
       this.stairsLens = false;
-      const shots = catScale ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
+      const shots = catScale && this.openingOrigin === "poi:exit:1" ? CAT_SCALE.opening : OPENING_SHOTS[this.openingOrigin!]!;
       const shot = this.camera.aspect < 1 ? shots.phone : shots.desktop;
       const yaw = -THREE.MathUtils.degToRad(shot.heading);
       const pitch = THREE.MathUtils.degToRad(shot.pitch);
