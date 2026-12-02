@@ -226,17 +226,36 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
       headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
     };
   };
-  await page.evaluate(() => {
+  const offerSeconds = await page.evaluate(() => {
     const g = (window as any).__gteki;
     const e = g.scanProbe().explorer;
+    const offer = document.querySelector<HTMLButtonElement>('[data-verb="swat"]')!;
     // Start on the B1 approach, then walk the last metres through the normal guide.
     g.seekGuide(39);
-    for (let i = 0; e.guide.s < 41.82 && i < 300; i++) e.step(1 / 60, e.timer.getElapsed());
-    e.setGuidePaused(true);
+    for (let i = 0; offer.hidden && i < 300; i++) e.step(1 / 60, e.timer.getElapsed());
+    const offeredAt = e.guide.s;
+    let frames = 0;
+    while (!offer.hidden && frames < 90) {
+      e.step(1 / 60, e.timer.getElapsed());
+      frames++;
+    }
+    g.seekGuide(offeredAt);
+    e.step(0, e.timer.getElapsed());
     g.simulate(0);
+    return frames / 60;
   });
   const swat = page.locator('[data-verb="swat"]');
   await expect(swat, "Swat must appear as the cat reaches the fruit owner").toBeVisible();
+  const stillMoving = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const offeredAt = e.guide.s;
+    g.simulate(0.6);
+    return !e.guide.paused && e.guide.s > offeredAt;
+  });
+  expect(stillMoving, "The guide is still moving after the player has had time to react").toBe(true);
+  expect(await swat.isVisible(), "Swat still accepts a click 600 ms after it appears").toBe(true);
+  expect(offerSeconds, "Swat stays offered for at least 1.5 seconds along the guide").toBeGreaterThanOrEqual(1.5);
   const before = await page.evaluate(readFruit);
   expect(before.inBag).toBe(true);
   expect(before.inFrame).toBe(true);

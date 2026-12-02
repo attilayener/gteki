@@ -194,7 +194,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
     root: owner.root,
     swatTarget(position: THREE.Vector3) {
       const x = position.x + 0.17;
-      if (elapsed !== undefined || Math.abs(x - lip.x) > 0.17 || position.z < lip.z + 0.108 || position.z > lip.z + 0.172) return null;
+      if (elapsed !== undefined || Math.abs(position.y - floorY) > 0.3 || Math.abs(x - lip.x) > 0.17 || position.z < lip.z + 0.108 || position.z > lip.z + 0.172) return null;
       return lip.clone().setX(T.MathUtils.clamp(x, lip.x - 0.116, lip.x + 0.116)).setZ(lip.z + 0.024);
     },
     startSwat(position: THREE.Vector3, output?: SceneContext["audio"]) {
