@@ -11,7 +11,7 @@ const goldenQuery = "&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0";
 
 type Feature = { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number };
 type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" | "ikebukuro-exit-stair-enclosures" };
-type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; lens?: { offsetX: number; phoneFov: number; phonePitch: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
+type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; position?: { x: number; y: number; z: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
 const config = JSON.parse(fs.readFileSync(new URL("../golden-cameras.json", import.meta.url), "utf8")) as {
   thresholds: Record<"voidRatio" | "flatRatio" | "nearBlack", number>;
   cameras: Camera[];
@@ -105,12 +105,15 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
       phases.hold = Date.now() - phaseStart;
       phaseStart = Date.now();
       if (camera.kind === "node") {
-        const result = await page.evaluate(({ node, headingDeg, pitch }) => {
+        const result = await page.evaluate(({ node, position, headingDeg, pitch }) => {
           const qa = (window as any).__gteki;
           // Pitch is in radians; unconfigured shots use the default cat's resting pitch.
           qa.setCamera({ pitch: pitch ?? 0 });
-          return qa.setView({ node, headingDeg });
-        }, { node: camera.node!, headingDeg: camera.headingDeg!, pitch: phone ? camera.lens?.phonePitch ?? camera.pitch : camera.pitch }) as { placed: boolean; placeMs: number; turnMs: number };
+          if (!position) return qa.setView({ node, headingDeg });
+          const started = performance.now();
+          const placed = qa.scanProbe().explorer.walkFrom(position, headingDeg);
+          return { placed, placeMs: performance.now() - started, turnMs: 0 };
+        }, { node: camera.node!, position: camera.position, headingDeg: camera.headingDeg!, pitch: camera.pitch }) as { placed: boolean; placeMs: number; turnMs: number };
         diagnostics.placement = result;
         if (!result.placed) throw new Error(`setView ${camera.node} failed: node or walkable ground unavailable`);
       } else {
@@ -120,19 +123,7 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
       }
       phases.place = Date.now() - phaseStart;
       phaseStart = Date.now();
-      diagnostics.frame = await page.evaluate(({ lens, phone }) => {
-        const qa = (window as any).__gteki;
-        const frame = qa.goldenFrame();
-        if (lens) {
-          // Keep the follow camera inside the enclosure. Frame the offset lower turn with the lens.
-          const { explorer } = qa.scanProbe();
-          const camera = explorer.camera;
-          if (phone) camera.zoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(lens.phoneFov * Math.PI / 360);
-          camera.setViewOffset(camera.aspect, 1, camera.aspect * lens.offsetX, 0, camera.aspect, 1);
-          explorer.render(0);
-        }
-        return frame;
-      }, { lens: camera.lens, phone });
+      diagnostics.frame = await page.evaluate(() => (window as any).__gteki.goldenFrame());
       phases.frame = Date.now() - phaseStart;
       phaseStart = Date.now();
       diagnostics.screenshotBefore = await page.evaluate(() => (window as any).__gteki.goldenRenderState());

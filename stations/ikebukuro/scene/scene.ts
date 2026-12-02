@@ -41,6 +41,7 @@ import litMeta from "../gteki/assets/ikebukuro_b1_lit.meta.json";
 
 import type { AcousticZone, SceneContext, SpawnPoint, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges } from "@gteki/scene-api";
+import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import wallPropPlacements from "./wall-props.ts";
 
 type ThreeNS = typeof THREE_NS;
@@ -416,6 +417,22 @@ export function tileCollision(THREE: ThreeNS, world: { walkable: THREE_NS.Object
   return { walkable: raycastTiles(THREE, world.walkable, true), colliders: raycastTiles(THREE, world.colliders) };
 }
 
+/** Clear the surveyed side faces, ceiling fragments and daylight cap inside the x39 enclosure. */
+function cutX39Shell(THREE: ThreeNS, root: THREE_NS.Object3D, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
+  const bounds = new THREE.Box3().setFromPoints([toRenderer(168.1, -178.31, 29.85), toRenderer(176.35, -182.55, 35.05)]);
+  const { min, max } = bounds;
+  const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  cutRegions(root, [{
+    key: bounds, bounds, clip: null,
+    planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],
+    accepts: () => true,
+    rejectsMesh: mesh => !["wall", "ceiling", "portals"].includes(mesh.userData.gteki_role ?? mesh.name),
+    admits: (_piece, mesh, triangle) => (mesh.userData.gteki_role ?? mesh.name) !== "portals" ||
+      (triangle[0]!.y > 31 && triangle.every(p => Math.abs(p.y - triangle[0]!.y) < 0.01)),
+  }], resources, new Set(), false);
+  return resources;
+}
+
 /** Approximate enclosure panels around the surveyed exit flights, in ENU metres. */
 function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3, low: boolean) {
   const positions: number[] = [], colors: number[] = [];
@@ -462,12 +479,13 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
 
   // x39: enclose the upper switchback up to the open street mouth at the east end.
   const x39 = (x: number, y: number, height = 35.05) => toRenderer(x, y, height);
-  panel(x39(168.1, -177), x39(175.3, -177), x39(175.3, -182.55), x39(168.1, -182.55), roof);
+  panel(x39(168.1, -177), x39(176.35, -177), x39(176.35, -182.55), x39(168.1, -182.55), roof);
   panel(x39(168.1, -177, 29.3), x39(168.1, -182.55, 29.3), x39(168.1, -182.55), x39(168.1, -177), wall);
-  panel(x39(168.1, -182.55, 29.3), x39(175.3, -182.55, 29.3), x39(175.3, -182.55), x39(168.1, -182.55), wall);
+  panel(x39(168.1, -182.55, 29.3), x39(176.35, -182.55, 29.3), x39(176.35, -182.55), x39(168.1, -182.55), wall);
   // The north side follows the upper stair edge and meets the surveyed ceiling
   // of the lower flight at 31.84 m, leaving the passage below it clear.
-  panel(x39(168.1, -178.31, 31.84), x39(175.3, -178.31, 31.84), x39(175.3, -178.31), x39(168.1, -178.31), wall);
+  panel(x39(168.1, -178.31, 31.84), x39(176.35, -178.31, 31.84), x39(176.35, -178.31), x39(168.1, -178.31), wall);
+  panel(x39(176.35, -178.31, 29.3), x39(176.35, -182.55, 29.3), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
   for (const y of [-178.4, -181.25]) {
     panel(x39(169.2, y, 35.025), x39(173.6, y, 35.025), x39(173.6, y + 0.09, 35.025), x39(169.2, y + 0.09, 35.025), lamp);
   }
@@ -487,12 +505,21 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const topLeft = x39(172.46, -178.32, 32.645), topRight = x39(173.02, -179.78, 32.645);
   const footLeft = x39(170.79, -178.48, 31.57), footRight = x39(171.36, -179.94, 31.57);
   stairSlab(topLeft, topRight, footLeft, footRight);
+  stairSlab(x39(171.302, -179.986, 31.07), x39(170.414, -181.159, 31.07),
+    x39(172.545, -180.926, 30.01), x39(171.657, -182.1, 30.01));
 
   // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
   const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
   panel(a, b, topRight, topLeft, slab);
+  const eastNorth = x39(176.35, -178.31, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
+  panel(b, eastSouth, eastSouth.clone().setY(32.47), b.clone().setY(32.47), wall);
   const thresholdStart = positions.length;
-  panel(a, x39(176.35, -178.31, 32.79), x39(176.35, -179.78, 32.79), b, slab);
+  panel(a, eastNorth, eastSouth, b, slab);
+  // Continue the lower landing under the stair stringer to the south wall.
+  panel(x39(168.1, -178.31, 29.84), x39(172.9, -178.31, 29.84),
+    x39(172.9, -182.55, 29.84), x39(168.1, -182.55, 29.84), slab);
+  panel(x39(172.9, -181.15, 29.84), x39(173.9, -181.15, 29.84),
+    x39(173.9, -182.55, 29.84), x39(172.9, -182.55, 29.84), slab);
   // Continue the x35 upper tread back to the canopy mouth across the street landing.
   panel(x35(-3.4, -4.15, 31.265), x35(-0.035, -4.15, 31.265),
     x35(-0.035, 1.7, 31.265), x35(-3.4, 1.7, 31.265), slab);
@@ -527,10 +554,12 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     section.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     mesh.add(section);
   };
+  const raised = (p: THREE_NS.Vector3) => p.clone().add(new THREE.Vector3(0, 0.9, 0));
+  rail(raised(b), raised(eastSouth));
+  for (const point of [b, b.clone().lerp(eastSouth, 0.5), eastSouth]) rail(point, raised(point));
   for (const inset of [0.06, 0.94]) {
     const top = topLeft.clone().lerp(topRight, inset);
     const foot = footLeft.clone().lerp(footRight, inset);
-    const raised = (p: THREE_NS.Vector3) => p.clone().add(new THREE.Vector3(0, 0.9, 0));
     rail(raised(top), raised(foot));
     rail(top, raised(top));
     rail(foot, raised(foot));
@@ -541,7 +570,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight };
+  const x39LandingGuard = { a: { x: b.x, y: -b.z }, b: { x: eastSouth.x, y: -eastSouth.z }, zMin: b.y, zMax: raised(b).y };
+  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -557,7 +587,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // display stairs, suspended connector lights and short rail sections.
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight } =
+  root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -570,6 +601,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     baked = false;
   }
   gltf.scene.updateMatrixWorld(true);
+  const x39Cut = cutX39Shell(THREE, gltf.scene, toRenderer);
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
@@ -860,6 +892,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,
+    walls: [x39LandingGuard],
     cameraBlockers: [...contextBlockers.meshes, stairEnclosureBlocker],
     cameraGateAisles: builtKit.cameraGateAisles,
     spawnPoints,
@@ -937,6 +970,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       signs.dispose();
       envTarget.dispose();
       lightmap?.dispose();
+      disposePortalCuts(x39Cut);
       gltf.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
       for (const e of extra) e.geometry.dispose();
       bridges?.geometry.dispose();
