@@ -237,9 +237,9 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
       const foot = smooth(elapsed, 1.43, 1.67) * (1 - smooth(elapsed, 1.74, 1.86));
       ankle.rotation.x = -0.10 * foot;
       const look = smooth(elapsed, 1.87, 3.17);
-      owner.chest.rotation.y = T.MathUtils.lerp(0.26, turn * 0.40, look);
+      owner.chest.rotation.y = T.MathUtils.lerp(0.26, turn * 0.33, look);
       owner.chest.rotation.x = 0.24 * look;
-      owner.head.rotation.y = T.MathUtils.lerp(0.68, turn * 0.60, look);
+      owner.head.rotation.y = T.MathUtils.lerp(0.68, turn * 0.67, look);
       owner.head.rotation.x = T.MathUtils.lerp(0.10, 0.55, look);
       bag.position.copy(owner.root.worldToLocal(hand.getWorldPosition(gripPosition))).y -= drop;
     },
