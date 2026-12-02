@@ -107,8 +107,8 @@ type Crowd = ReturnType<typeof buildCrowd>;
 function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
   // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
-  const feet = new T.Vector3(-58.92, -3.23, -205.03);
-  const yaw = -2.58;
+  const feet = new T.Vector3(-58.85, -3.23, -205.45);
+  const yaw = -2.48;
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {

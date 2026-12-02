@@ -20,7 +20,7 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
   };
   const part = (joint: THREE.Group, geometry: THREE.BufferGeometry, mat: THREE.Material) => joint.add(new T.Mesh(geometry, mat));
 
-  const thighPitch = standing ? 0 : -1.22, shinPitch = standing ? 0 : 0.94;
+  const thighPitch = standing ? -0.32 : -1.22, shinPitch = standing ? 0.32 : 0.94;
   const hips = pivot(root, "hips", 0, ANKLE_H - THIGH_DY + L_THIGH * Math.cos(thighPitch) + L_SHIN * Math.cos(shinPitch), standing ? 0 : -0.08);
   const chest = pivot(hips, "chest", 0, CHEST_DY);
   chest.rotation.order = "YXZ";
@@ -43,10 +43,10 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
     part(ankle, geo.shoe, shoes);
 
     const shoulder = pivot(chest, "shoulder", side * SHOULDER_X, SHOULDER_DY);
-    shoulder.rotation.x = standing ? (side < 0 ? -0.48 : -0.06) : -1.08;
+    shoulder.rotation.x = standing ? (side < 0 ? -0.48 : -0.06) : -0.35;
     part(shoulder, geo.upperArm, coat);
     const elbow = pivot(shoulder, "elbow", 0, -L_UPPER_ARM);
-    elbow.rotation.x = standing ? (side < 0 ? -0.07 : -0.19) : -0.59;
+    elbow.rotation.x = standing ? (side < 0 ? -0.07 : -0.19) : -1.75;
     part(elbow, geo.foreArm, coat);
     const hand = pivot(elbow, "hand", 0, -L_FOREARM);
     part(hand, geo.hand, skin);
@@ -58,6 +58,11 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
 export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, feet: THREE.Vector3, yaw: number, hallY: number) {
   const commuter = buildCommuter(T, parts, envMap, 0x66533d, 0x333d43);
   commuter.root.name = "episode-commuter";
+  const seatGeometry = new RoundedBoxGeometry(0.54, 0.40, 0.40, 1, 0.024);
+  const seatMaterial = new T.MeshStandardMaterial({ color: 0x686968, roughness: 0.85, envMap });
+  const seat = new T.Mesh(seatGeometry, seatMaterial);
+  seat.position.set(0, 0.20, -0.13);
+  commuter.root.add(seat);
   const { hand: left } = commuter.limbs[0]!, { hand: right } = commuter.limbs[1]!;
   const mat = new T.Group();
   mat.name = "episode-navy-mat";
@@ -106,6 +111,8 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
       root.removeFromParent();
       fruit.dispose();
       commuter.dispose();
+      seatGeometry.dispose();
+      seatMaterial.dispose();
       layer.dispose();
       stitch.dispose();
       navy.dispose();
@@ -117,8 +124,8 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, floorY: number) {
   const owner = buildCommuter(T, parts, envMap, 0x38756c, 0x40394c, true);
   owner.root.name = "episode-fruit-owner";
-  // Along the south shoulder of the eastbound hall, just past the B1 junction.
-  owner.root.position.set(-40.74, floorY, -195.48);
+  // Along the shoulder of the eastbound hall, just past the B1 junction.
+  owner.root.position.set(-40.82, floorY, -195.42);
   owner.root.rotation.y = -1.66;
   owner.chest.rotation.y = 0.26;
   owner.head.rotation.set(0.10, 0.68, 0, "YXZ");
@@ -142,18 +149,20 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   panel(0.29, 0.14, 0.018, 0, -0.108, 0.095);
   for (const side of [-1, 1]) panel(0.02, 0.2, 0.19, side * 0.137, -0.083, 0);
   panel(0.255, 0.07, 0.158, 0, -0.069, 0);
-  // The near rim sits level with the owner's knee and presents its outside wall to the cat.
+  // Hang the basket under the grip, with its low rim facing the guide.
   const kneeY = owner.root.getObjectByName("knee")!.getWorldPosition(new T.Vector3()).y;
-  bag.position.copy(owner.root.worldToLocal(new T.Vector3(-41.30, kneeY + 0.038, -195.785)));
   owner.root.add(bag);
-  bag.rotation.y = -owner.root.rotation.y;
-  hand.attach(bag);
-  const grip = bag.worldToLocal(hand.getWorldPosition(new T.Vector3()));
-  const handle = new T.TubeGeometry(new T.QuadraticBezierCurve3(
-    new T.Vector3(-0.10, 0.053, -0.084),
-    grip.multiplyScalar(2).add(new T.Vector3(0, -0.053, 0.084)),
-    new T.Vector3(0.10, 0.053, -0.084),
-  ), 12, 0.010, 5);
+  const gripPosition = owner.root.worldToLocal(hand.getWorldPosition(new T.Vector3()));
+  const drop = gripPosition.y - (kneeY - floorY - 0.008);
+  bag.position.copy(gripPosition).y -= drop;
+  bag.rotation.y = Math.PI - owner.root.rotation.y;
+  const handlePath = new T.CurvePath<THREE.Vector3>();
+  const leftShoulder = new T.Vector3(-0.132, drop - 0.09, 0);
+  const rightShoulder = new T.Vector3(0.132, drop - 0.09, 0);
+  handlePath.add(new T.LineCurve3(new T.Vector3(-0.132, -0.015, 0), leftShoulder));
+  handlePath.add(new T.QuadraticBezierCurve3(leftShoulder, new T.Vector3(0, drop + 0.09, 0), rightShoulder));
+  handlePath.add(new T.LineCurve3(rightShoulder, new T.Vector3(0.132, -0.015, 0)));
+  const handle = new T.TubeGeometry(handlePath, 24, 0.010, 5);
   bagParts.push(handle);
   bag.add(new T.Mesh(handle, bagMat));
 
@@ -175,12 +184,10 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   const orange = oranges[0]!;
   orange.name = "episode-tangerine";
 
-  const lip = bag.localToWorld(new T.Vector3(0, -0.038, 0.104));
-  lip.y -= 0.018;
-  const strikeYaw = -Math.PI / 2;
+  const lip = bag.localToWorld(new T.Vector3(0.107, -0.047, 0.118));
   const start = orange.getWorldPosition(new T.Vector3());
-  const spill = bag.localToWorld(new T.Vector3(0.20, 0.085, 0.015));
-  const impact = bag.localToWorld(new T.Vector3(0.29, 0, 0.14)).setY(floorY + radius);
+  const spill = bag.localToWorld(new T.Vector3(-0.20, 0.085, -0.015));
+  const impact = bag.localToWorld(new T.Vector3(-0.29, 0, -0.14)).setY(floorY + radius);
   const shoe = ankle.localToWorld(new T.Vector3(0, 0, 0.18));
   const end = shoe.clone().setY(floorY + radius);
   end.addScaledVector(impact.clone().sub(end).normalize(), radius + 0.015);
@@ -193,26 +200,21 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   return {
     root: owner.root,
     swatTarget(position: THREE.Vector3) {
-      const x = position.x + 0.17;
-      if (elapsed !== undefined || Math.abs(position.y - floorY) > 0.3 || Math.abs(x - lip.x) > 0.17 || position.z < lip.z + 0.108 || position.z > lip.z + 0.172) return null;
-      return lip.clone().setX(T.MathUtils.clamp(x, lip.x - 0.116, lip.x + 0.116)).setZ(lip.z + 0.024);
+      const ahead = lip.x - position.x;
+      if (elapsed !== undefined || Math.abs(position.y - floorY) > 0.3 || ahead < -0.025 || ahead > 0.09 || Math.abs(position.z - lip.z) > 0.14) return null;
+      return lip.clone();
     },
     startSwat(position: THREE.Vector3, output?: SceneContext["audio"]) {
       elapsed = 0;
       const local = owner.root.worldToLocal(position.clone());
       turn = Math.atan2(local.x, local.z);
       audio = output;
+      const strikeYaw = Math.atan2(position.x - lip.x, position.z - lip.z);
       return (avatar: THREE.Object3D, _position: THREE.Vector3, seconds: number) => {
-        if (seconds >= 0.85) return 0;
-        // A standing jump at about 9.8 m/s², with the strike across the rim near the apex.
-        const flight = T.MathUtils.clamp((seconds - 0.18) / 0.54, 0, 1);
-        const height = 1.43 * flight * (1 - flight);
-        const turnWeight = smooth(seconds, 0, 0.18) * (1 - smooth(seconds, 0.72, 0.85));
+        const turnWeight = smooth(seconds, 0, 0.18) * (1 - smooth(seconds, 0.75, 0.94));
         const heading = strikeYaw - avatar.rotation.y;
         avatar.rotation.y += Math.atan2(Math.sin(heading), Math.cos(heading)) * turnWeight;
-        avatar.rotateX(0.24 * Math.sin(2 * Math.PI * flight));
-        avatar.position.y += height;
-        return smooth(seconds, 0.31, 0.42) * (1 - smooth(seconds, 0.48, 0.61));
+        return smooth(seconds, 0.14, 0.40) * (1 - smooth(seconds, 0.70, 0.94));
       };
     },
     update(dt: number) {
@@ -239,6 +241,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
       owner.chest.rotation.x = 0.24 * look;
       owner.head.rotation.y = T.MathUtils.lerp(0.68, turn * 0.60, look);
       owner.head.rotation.x = T.MathUtils.lerp(0.10, 0.55, look);
+      bag.position.copy(owner.root.worldToLocal(hand.getWorldPosition(gripPosition))).y -= drop;
     },
     dispose() {
       owner.dispose();

@@ -4045,7 +4045,7 @@ export class Explorer {
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
-    const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.015 : 1;
+    const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
