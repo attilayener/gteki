@@ -205,16 +205,22 @@ for (const key of STATIONS) {
     // Exercise the patrol's English exit search even when decluttering hides no labels on Ikebukuro.
     // Run after the measurements above because searching changes the selection.
     let reach: { label: string; shownAfterSelect: boolean | null; error?: string } | null = null;
-    const target = exitsHidden.find((b) => b.text && !b.searchOnly)?.text ?? (key === "ikebukuro" ? "Exit 27" : null);
+    const hiddenExit = exitsHidden.find((b) => b.text && !b.searchOnly);
+    const target = hiddenExit?.text ?? (key === "ikebukuro" ? "Exit 27" : null);
     if (target) {
       try {
         const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const capture = key === "ikebukuro" ? shotPath(testInfo, "ikebukuro-exit-search.png") : undefined;
         await chooseBySearch(page, "to", target, new RegExp(`^${esc}$`), capture);
-        await page.waitForTimeout(500);
-        await settleLabels(page, 400, 4000);
-        const after = (await labelBoxes(page)).boxes;
-        reach = { label: target, shownAfterSelect: after.some((b) => b.text === target && b.selected && b.visible) };
+        reach = { label: target, shownAfterSelect: null };
+        if (hiddenExit) {
+          await page.waitForTimeout(500);
+          await settleLabels(page, 400, 4000);
+          const after = (await labelBoxes(page)).boxes;
+          reach.shownAfterSelect = after.some((b) => b.text === target && b.selected && b.visible);
+        } else {
+          await expect(page).toHaveURL((url) => url.searchParams.get("to") === "exit-27");
+        }
       } catch (e) {
         reach = { label: target, shownAfterSelect: null, error: String(e).slice(0, 300) };
       }
