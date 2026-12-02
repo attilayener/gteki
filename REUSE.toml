@@ -33,7 +33,7 @@ SPDX-License-Identifier = "Apache-2.0"
 # stations/ikebukuro/gteki/assets/, so the PLATEAU annotation in section 4a (which globs that folder) does not
 # touch them. The GLBs' embedded licence strings read UNDECIDED until the kit's EMBED_SPDX rebuild; this is the record.
 [[annotations]]
-path = ["assets/library/**", "docs/assets/img/**", "stations/*/gteki/kit/**"]
+path = ["assets/library/**", "docs/assets/img/**", "stations/*/gteki/kit/**", "apps/web/src/kit-sheet/assets/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
