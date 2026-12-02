@@ -7,7 +7,7 @@ import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StationBundle } from "@gteki/schema";
 import { createRouter } from "@gteki/navigation";
-import { centroid, cutWallsByVoids, pointInRings, roomFloorFill, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { centroid, cutWallsByVoids, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
 import { prepareLayout } from "./build-cache.ts";
 import { gateMachines, accessSigns, ACCESS_WORDING } from "./fare-fence.ts";
@@ -702,7 +702,7 @@ function cylAlong(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 8): THREE
 // ---------------------------------------------------------------- main
 export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptions): BuiltStation {
   // `let`, not `const`: both are cleared before returning (see the end of this function).
-  let { layout, protection, cached } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
+  let { layout, protection, roomFill, cached } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
   // Build callbacks share this scope; release the large fetch text before retaining any of them.
   opts = { ...opts, layoutBakeText: undefined };
   markScene("build-layout");
@@ -808,7 +808,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   if (opts.previewNext) root.userData.platformEdges = layout.levels.flatMap((lv) => lv.walls.filter((w) => w.kind === "trackside").map((w) => ({ a: [w.a.x, lv.z, -w.a.y], b: [w.b.x, lv.z, -w.b.y] })));
   const platformTactile: { geometry: THREE.BufferGeometry; source?: { dataId: string; floorId: string } }[] = [];
   const fasciaGeos: THREE.BufferGeometry[] = [];
-  const roomFill = roomFloorFill(layout, plan);
   // ---- per level: slabs, ceilings, walls, railings, lights
   for (const lv of layout.levels) {
     const g = new THREE.Group();
@@ -2002,6 +2001,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // for callers that want it (the lane app, tests); the shared explorer's scene drops `built`.
   layout = undefined as never;
   protection = undefined as never;
+  roomFill = undefined as never;
   markScene("build-geometry");
   return built;
 }
@@ -2280,22 +2280,35 @@ function buildUndergroundLighting(
   type Fixture = { a: XYZ; b: XYZ; ground: XYZ; upright: boolean; edgeId: string; sample: number; roof: Omit<Soffit, "kind"> };
   const batches = new Map<string, Fixture[]>();
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
+  const bounded = <T extends Omit<Soffit, "kind">>(roof: T) => {
+    const min = { x: Infinity, y: Infinity }, max = { x: -Infinity, y: -Infinity };
+    for (const { x, y } of roof.rings[0] ?? []) {
+      min.x = Math.min(min.x, x); min.y = Math.min(min.y, y);
+      max.x = Math.max(max.x, x); max.y = Math.max(max.y, y);
+    }
+    return { roof, min, max };
+  };
   const roofs = [...layout.levels.flatMap((lv) => lv.ceilings.map((s) => ({ ...s, floorId: lv.floorId }))),
-    ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes, ...extraRoofs];
+    ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes, ...extraRoofs].map(bounded);
   const shafts = stairShaftGroups(layout.runs);
+  const sharedRoofs = (layout.shaftCeilingPreview?.roofs ?? []).map((roof) => ({
+    ...bounded(roof),
+    edges: new Set(shafts[Number(roof.spaceId.split(":")[1])]?.map((run) => run.edgeId)),
+  }));
   const runEdges = new Set(layout.runs.map((r) => r.edgeId));
   const ceilingAt = (p: XYZ, edgeId?: string, floorId?: string): { z: number; floorId: string; roof: Omit<Soffit, "kind">; shared?: Soffit } | null => {
     let best: { z: number; floorId: string; roof: Omit<Soffit, "kind">; shared?: Soffit } | null = null;
-    for (const s of layout.shaftCeilingPreview?.roofs ?? []) {
-      const ownsShaft = shafts[Number(s.spaceId.split(":")[1])]?.some((r) => r.edgeId === edgeId);
-      if (!ownsShaft && (runEdges.has(edgeId!) || s.floorId !== floorId)) continue;
+    for (const { roof: s, min, max, edges } of sharedRoofs) {
+      if (p.x < min.x || p.x > max.x || p.y < min.y || p.y > max.y) continue;
+      if (!edges.has(edgeId!) && (runEdges.has(edgeId!) || s.floorId !== floorId)) continue;
       const z = soffitHeight(s, p);
       if (z < p.z + 2.5 || z > p.z + 5.2 || (best && best.z <= z) || !pointInRings(p, s.rings)) continue;
       best = { z, floorId: s.floorId, roof: s, shared: s };
     }
     if (best) return best;
     // Shared landing soffits can span floor labels; geometry and physical clearance own them.
-    for (const s of roofs) {
+    for (const { roof: s, min, max } of roofs) {
+      if (p.x < min.x || p.x > max.x || p.y < min.y || p.y > max.y) continue;
       const z = soffitHeight(s, p);
       if (z < p.z + 2.5 || z > p.z + 5.2 || (best && best.z <= z) || !pointInRings(p, s.rings)) continue;
       best = { z, floorId: s.floorId, roof: s };
@@ -2303,7 +2316,7 @@ function buildUndergroundLighting(
     return best;
   };
   const seen = new Set<string>();
-  const placed: { a: XYZ; b: XYZ }[] = [];
+  const placed: { a: XYZ; b: XYZ; corners: XY[]; minX: number; maxX: number; minY: number; maxY: number }[] = [];
   for (const e of bundle.edges) {
     if (e.mode === "elevator") continue;
     const a = nodes.get(e.from)!, b = nodes.get(e.to)!;
@@ -2358,19 +2371,22 @@ function buildUndergroundLighting(
           y: cy + along * dy * 0.52 + side * ux * 0.15,
         })));
       };
-      const overlaps = (other: { a: XYZ; b: XYZ }) => {
-        if (Math.abs((candidate.a.z + candidate.b.z - other.a.z - other.b.z) / 2) >= 0.5) return false;
-        const ca = corners(candidate), cb = corners(other);
+      const ca = corners(candidate);
+      const minX = Math.min(...ca.map(p => p.x)), maxX = Math.max(...ca.map(p => p.x));
+      const minY = Math.min(...ca.map(p => p.y)), maxY = Math.max(...ca.map(p => p.y));
+      const overlaps = (other: (typeof placed)[number]) => {
+        if (maxX < other.minX || minX > other.maxX || maxY < other.minY || minY > other.maxY
+          || Math.abs((candidate.a.z + candidate.b.z - other.a.z - other.b.z) / 2) >= 0.5) return false;
         return [candidate, other].every((f) => {
           const dx = f.b.x - f.a.x, dy = f.b.y - f.a.y;
           return [[dx, dy], [-dy, dx]].every(([x, y]) => {
-            const pa = ca.map((p) => p.x * x! + p.y * y!), pb = cb.map((p) => p.x * x! + p.y * y!);
+            const pa = ca.map((p) => p.x * x! + p.y * y!), pb = other.corners.map((p) => p.x * x! + p.y * y!);
             return Math.max(...pa) > Math.min(...pb) && Math.max(...pb) > Math.min(...pa);
           });
         });
       };
       if (placed.some(overlaps)) continue;
-      placed.push(candidate);
+      placed.push({ ...candidate, corners: ca, minX, maxX, minY, maxY });
       const fixtures = batches.get(rm.floorId) ?? [];
       fixtures.push({ ...candidate, ground: m, upright, edgeId: e.id, sample: i, roof: rm.roof });
       batches.set(rm.floorId, fixtures);

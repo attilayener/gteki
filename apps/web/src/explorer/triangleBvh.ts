@@ -93,6 +93,7 @@ export class TriangleBvh {
     const vert = (t: number, k: number) => (index ? index.getX(t * 3 + k) : t * 3 + k);
     const src = new Float32Array(n * 9);
     const cent = new Float32Array(n * 3);
+    const triangleBounds = new Float32Array(n * 6);
     for (let t = 0; t < n; t++) {
       for (let k = 0; k < 3; k++) {
         const v = vert(t, k);
@@ -100,7 +101,12 @@ export class TriangleBvh {
         src[t * 9 + k * 3 + 1] = position.getY(v);
         src[t * 9 + k * 3 + 2] = position.getZ(v);
       }
-      for (let a = 0; a < 3; a++) cent[t * 3 + a] = (src[t * 9 + a]! + src[t * 9 + 3 + a]! + src[t * 9 + 6 + a]!) / 3;
+      for (let axis = 0; axis < 3; axis++) {
+        const a = src[t * 9 + axis]!, b = src[t * 9 + 3 + axis]!, c = src[t * 9 + 6 + axis]!;
+        cent[t * 3 + axis] = (a + b + c) / 3;
+        triangleBounds[t * 6 + axis] = Math.min(a, b, c);
+        triangleBounds[t * 6 + 3 + axis] = Math.max(a, b, c);
+      }
     }
     const order = new Uint32Array(n);
     for (let t = 0; t < n; t++) order[t] = t;
@@ -112,25 +118,29 @@ export class TriangleBvh {
     const stack: [number, number, number][] = [[root, 0, n]];
     while (stack.length) {
       const [node, start, end] = stack.pop()!;
-      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      nodes[node * 3 + 1] = start;
+      nodes[node * 3 + 2] = end - start;
+      if (end - start <= LEAF) {
+        const at = node * 6;
+        bounds[at] = bounds[at + 1] = bounds[at + 2] = Infinity;
+        bounds[at + 3] = bounds[at + 4] = bounds[at + 5] = -Infinity;
+        for (let i = start; i < end; i++) {
+          const from = order[i]! * 6;
+          for (let axis = 0; axis < 3; axis++) {
+            if (triangleBounds[from + axis]! < bounds[at + axis]!) bounds[at + axis] = triangleBounds[from + axis]!;
+            if (triangleBounds[from + axis + 3]! > bounds[at + axis + 3]!) bounds[at + axis + 3] = triangleBounds[from + axis + 3]!;
+          }
+        }
+        continue;
+      }
       let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
       for (let i = start; i < end; i++) {
-        const t = order[i]!;
-        for (let k = 0; k < 9; k += 3) {
-          const x = src[t * 9 + k]!, y = src[t * 9 + k + 1]!, z = src[t * 9 + k + 2]!;
-          if (x < x0) x0 = x; if (x > x1) x1 = x;
-          if (y < y0) y0 = y; if (y > y1) y1 = y;
-          if (z < z0) z0 = z; if (z > z1) z1 = z;
-        }
-        const cx = cent[t * 3]!, cy = cent[t * 3 + 1]!, cz = cent[t * 3 + 2]!;
+        const at = order[i]! * 3;
+        const cx = cent[at]!, cy = cent[at + 1]!, cz = cent[at + 2]!;
         if (cx < cx0) cx0 = cx; if (cx > cx1) cx1 = cx;
         if (cy < cy0) cy0 = cy; if (cy > cy1) cy1 = cy;
         if (cz < cz0) cz0 = cz; if (cz > cz1) cz1 = cz;
       }
-      bounds.splice(node * 6, 6, x0, y0, z0, x1, y1, z1);
-      nodes[node * 3 + 1] = start;
-      nodes[node * 3 + 2] = end - start;
-      if (end - start <= LEAF) continue;
       // Split at the middle of the longest centroid extent; fall back to halves if that separates nothing.
       const ex = cx1 - cx0, ey = cy1 - cy0, ez = cz1 - cz0;
       const axis = ex >= ey && ex >= ez ? 0 : ey >= ez ? 1 : 2;
@@ -146,8 +156,22 @@ export class TriangleBvh {
       stack.push([left, start, split], [left + 1, split, end]);
     }
 
+    // Children are allocated after their parent. Union their bounds instead of scanning every triangle again.
+    for (let node = nodes.length / 3 - 1; node >= 0; node--) {
+      const child = nodes[node * 3]!;
+      if (child < 0) continue;
+      const at = node * 6, left = child * 6, right = left + 6;
+      for (let axis = 0; axis < 3; axis++) {
+        bounds[at + axis] = Math.min(bounds[left + axis]!, bounds[right + axis]!);
+        bounds[at + axis + 3] = Math.max(bounds[left + axis + 3]!, bounds[right + axis + 3]!);
+      }
+    }
+
     const tris = new Float32Array(n * 9);
-    for (let i = 0; i < n; i++) tris.set(src.subarray(order[i]! * 9, order[i]! * 9 + 9), i * 9);
+    for (let i = 0; i < n; i++) {
+      const from = order[i]! * 9, to = i * 9;
+      for (let k = 0; k < 9; k++) tris[to + k] = src[from + k]!;
+    }
     return new TriangleBvh(tris, order, new Float32Array(bounds), new Int32Array(nodes));
   }
 
