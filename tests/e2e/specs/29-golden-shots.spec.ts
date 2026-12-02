@@ -10,14 +10,60 @@ test.use({ trace: "off", video: "off", screenshot: "off" });
 const goldenQuery = "&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0";
 
 type Feature = { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number };
-type Camera = { features?: Feature[]; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
+type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" };
+type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
 const config = JSON.parse(fs.readFileSync(new URL("../golden-cameras.json", import.meta.url), "utf8")) as {
   thresholds: Record<"voidRatio" | "flatRatio" | "nearBlack", number>;
   cameras: Camera[];
 };
 
 
-test("golden cameras: void, coverage and flat frames", async ({ page: initialPage, context }, testInfo) => {
+async function probeStairView(page: Page, features: StairFeature[]) {
+  return page.evaluate((features) => {
+    const { explorer, castAll } = (window as any).__gteki.scanProbe();
+    const { camera, world, avatar } = explorer;
+    const meshes: any[] = [];
+    world.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    world.traverseVisible((object: any) => {
+      if (object.isMesh && !avatar.getObjectById(object.id)) meshes.push(object);
+    });
+    const ray = new explorer.ray.constructor();
+    const pick = (x: number, y: number, far: number) => {
+      ray.setFromCamera({ x, y }, camera);
+      ray.near = camera.near;
+      ray.far = far;
+      return castAll(ray, meshes).find(({ object, face }: any) => {
+        const material = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
+        return material.visible && (!material.transparent || material.depthWrite);
+      });
+    };
+    return {
+      position: camera.position.toArray(),
+      features: features.map(({ name, surface, points }) => ({
+        name,
+        samples: points.map(([east, north, height]) => {
+          const point = camera.position.clone().set(east, height, -north);
+          const { x, y, z } = point.clone().project(camera);
+          const inFrame = Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1;
+          const hit = inFrame ? pick(x, y, camera.position.distanceTo(point) + 0.07) : null;
+          const handrail = hit?.object.geometry.type === "CylinderGeometry" && hit.object.parent?.name === "ikebukuro-exit-stair-enclosures";
+          const floor = hit?.object.name === "floor" || hit?.object.name === "ikebukuro-x35-landing";
+          const matchingSurface = surface === "handrail" ? handrail : surface === "floor" ? floor : hit?.object.name === surface;
+          return { x, y, inFrame, hit: hit?.object.name, point: hit?.point.toArray(), visible: Boolean(matchingSurface && hit.point.distanceTo(point) < 0.07) };
+        }),
+      })),
+      // The sky and street backdrop are outside the station world. At the foot
+      // of an interior shot the first surface should belong to the station.
+      bottom: [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].map(x => {
+        const hit = pick(x, -0.95, camera.far);
+        return hit ? { name: hit.object.name, point: hit.point.toArray() } : null;
+      }),
+    };
+  }, features);
+}
+
+test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async ({ page: initialPage, context }, testInfo) => {
   test.setTimeout(700_000);
   let page = initialPage;
   const filter = process.env.GTEKI_GOLDEN_STATION;
@@ -33,7 +79,7 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
   const rows: object[] = [], failures: string[] = [];
   let station: StationKey | undefined, tier = "", renderer: unknown = null;
   let nodeFloors = new Map<string, string>();
-  for (const camera of config.cameras.filter(c => !filter || c.station === filter)) {
+  for (const camera of config.cameras.filter(c => (!filter || c.station === filter) && (testInfo.project.name === "desktop-chromium" || c.stairFeatures))) {
     const started = Date.now();
     const phases = { setup: 0, hold: 0, place: 0, frame: 0, screenshotBefore: 0, screenshot: 0, screenshotAfter: 0, probe: 0, flat: 0, image: 0, release: 0 };
     const diagnostics: Record<string, unknown> = {};
@@ -103,6 +149,14 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
         checks.push(check);
       }
       diagnostics.features = probe.features;
+      if (camera.stairFeatures) {
+        const stair = await probeStairView(page, camera.stairFeatures);
+        diagnostics.stair = stair;
+        for (const feature of stair.features) {
+          checks.push(evaluateCheck(`feature:${feature.name}`, feature.samples.filter(p => p.visible).length, 1));
+        }
+        checks.push(evaluateCheck("feature:closed bottom", stair.bottom.filter(Boolean).length, stair.bottom.length));
+      }
       const failedChecks = checks.filter(c => c.status === "fail");
       if (camera.knownIssue) {
         console.log(`[golden] ${camera.id}: KNOWN #${camera.knownIssue}${failedChecks.length ? "" : " now passes, remove the entry"}`);

@@ -55,7 +55,10 @@
       "kind": "node",
       "node": "x35",
       "headingDeg": 306,
-      "expect": "Ikebukuro passage and station features at x35 are visible."
+      "expect": "The upper landing and closed stairwell at x35 are visible.",
+      "stairFeatures": [
+        { "name": "x35 landing", "surface": "floor", "points": [[154.44, 18.16, 31.265], [154.67, 17.98, 31.265], [154.95, 17.97, 31.265]] }
+      ]
     },
     {
       "id": "ike-x39",
@@ -64,7 +67,13 @@
       "node": "x39",
       "headingDeg": 264,
       "pitch": -1.08,
-      "expect": "The upper stair, handrails and lower switchback landing at x39 are visible."
+      "expect": "The upper stair, handrails and lower switchback landing at x39 are visible.",
+      "stairFeatures": [
+        { "name": "x39 lower landing", "surface": "floor", "points": [[172.36, -181.41, 29.86], [172.66, -181.41, 29.86], [172.96, -181.77, 29.86]] },
+        { "name": "x39 upper flight", "surface": "stairs_ramps", "points": [[171.228, -179.008, 31.719], [171.344, -178.73, 31.874], [171.473, -178.602, 32.028]] },
+        { "name": "x39 north handrail", "surface": "handrail", "points": [[171.241, -178.445, 32.739], [171.659, -178.488, 33.008], [172.076, -178.53, 33.276]] },
+        { "name": "x39 south handrail", "surface": "handrail", "points": [[171.736, -179.73, 32.739], [172.154, -179.772, 33.008], [172.571, -179.814, 33.276]] }
+      ]
     },
     {
       "id": "ike-c_mid",
