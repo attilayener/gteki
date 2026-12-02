@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { loadShinjukuBundle } from "../data/bundle.ts";
-import { buildLayout, type Plan } from "../scene/layout.ts";
+import { buildLayout, roomFloorFill, type Plan } from "../scene/layout.ts";
 import { protectFareAndAccess } from "../scene/fare-fence.ts";
 import { contentKey } from "../scene/content-key.ts";
 import { encodeLayoutSnapshot } from "../scene/layout-codec.ts";
@@ -27,8 +27,9 @@ export function layoutBakedText(): string {
   const plan = JSON.parse(readFileSync(join(here, "../data/plan.json"), "utf8")) as Plan;
   const layout = buildLayout(bundle, plan, { pitchedCeilings: true });
   const protection = protectFareAndAccess(layout, plan, bundle);
+  const roomFill = roomFloorFill(layout, plan);
   return JSON.stringify({ inputKey: layoutInputKey(bundle, plan), sourceKey: layoutSourceKey(), verified: true,
-    snapshot: encodeLayoutSnapshot({ layout, protection }) } satisfies LayoutBake) + "\n";
+    snapshot: encodeLayoutSnapshot({ layout, protection, roomFill }) } satisfies LayoutBake) + "\n";
 }
 export function bakeLayoutFile(check = false) {
   const text = layoutBakedText();

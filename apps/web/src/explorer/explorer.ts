@@ -3082,7 +3082,7 @@ export class Explorer {
     }
   }
 
-  private poiSubjects(): { kind: "cat" | "commuter"; instance: number; box: ScreenRect }[] {
+  private poiSubjects(includeCat = true): { kind: "cat" | "commuter"; instance: number; box: ScreenRect }[] {
     const { w, h } = this.viewSize;
     const camera = this.camera;
     const point = new THREE.Vector3();
@@ -3118,14 +3118,21 @@ export class Explorer {
       const y0 = edge("y", 1, h), y1 = edge("y", -1, h);
       return x0 !== undefined && x1 !== undefined && y0 !== undefined && y1 !== undefined ? { x0, x1, y0, y1 } : null;
     };
-    const subjects: ReturnType<Explorer["poiSubjects"]> = [];
+    const subjects = new Map<number, ReturnType<Explorer["poiSubjects"]>[number]>();
     const view = { x0: 0, y0: 0, x1: w, y1: h };
     const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[]) => {
       const box = visibleBounds(vertices);
-      if (box && intersectsRect(view, box)) subjects.push({ kind, instance, box });
+      if (!box || !intersectsRect(view, box)) return;
+      const subject = subjects.get(instance);
+      if (subject) {
+        subject.box.x0 = Math.min(subject.box.x0, box.x0);
+        subject.box.y0 = Math.min(subject.box.y0, box.y0);
+        subject.box.x1 = Math.max(subject.box.x1, box.x1);
+        subject.box.y1 = Math.max(subject.box.y1, box.y1);
+      } else subjects.set(instance, { kind, instance, box });
     };
-    this.stationScene?.forEachCommuterTorso?.((vertices, matrix, instance) => {
-      // Reject off-screen instances using a sphere that contains the whole jacket from its first vertex.
+    this.stationScene?.forEachCommuterUpperBody?.((vertices, matrix, instance) => {
+      // Cull each posed body part before projecting its vertices.
       sphere.center.copy(vertices[0]!).applyMatrix4(matrix);
       if (!frustum.intersectsSphere(sphere)) return;
       const points: Vertex[] = [];
@@ -3136,7 +3143,7 @@ export class Explorer {
       const inView = points.filter(p => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
       if (!points.length) return;
       if (!inView.length) {
-        // A jacket can cross an edge of the viewport with every vertex outside it.
+        // A body part can cross an edge of the viewport with every vertex outside it.
         torso.makeEmpty();
         for (const vertex of vertices) torso.expandByPoint(vertex);
         const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
@@ -3154,22 +3161,24 @@ export class Explorer {
       const centre = world.set(0, 0, 0);
       for (const p of samples) centre.add(p.world);
       centre.multiplyScalar(1 / samples.length);
-      // Fully hidden people are common behind the hall walls. Check the chest and four edges first.
+      // Fully hidden people are common behind the hall walls. Check the centre and four edges first.
       const silhouette = [samples.reduce((a, b) => a.x < b.x ? a : b), samples.reduce((a, b) => a.x > b.x ? a : b),
         samples.reduce((a, b) => a.y < b.y ? a : b), samples.reduce((a, b) => a.y > b.y ? a : b)];
       if (clear(centre) || silhouette.some(p => clear(p.world))) add("commuter", instance, points);
     });
-    const cat: Vertex[] = [];
-    this.avatar.traverseVisible(object => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
-      for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
-        const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld));
-        if (p) cat.push(p);
-      }
-    });
-    add("cat", -1, cat);
-    return subjects;
+    if (includeCat) {
+      const cat: Vertex[] = [];
+      this.avatar.traverseVisible(object => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
+        for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
+          const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld));
+          if (p) cat.push(p);
+        }
+      });
+      add("cat", -1, cat);
+    }
+    return [...subjects.values()];
   }
 
   /**
@@ -3186,7 +3195,8 @@ export class Explorer {
       ? bar.getBoundingClientRect() : undefined;
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
-    const hold = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y)
+    const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
+    const hold = this.stationScene?.forEachCommuterUpperBody || protectCat
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
@@ -3218,7 +3228,6 @@ export class Explorer {
         .map((el) => el.getBoundingClientRect());
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
     }
-    const subjects = hold ? this.poiSubjects().map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
     for (const l of labels) {
@@ -3240,6 +3249,7 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
     for (const item of items) {
       if (!subjects.length) break;
       const { x, y, w, h } = item;
