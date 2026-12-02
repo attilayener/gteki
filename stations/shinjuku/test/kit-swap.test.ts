@@ -77,14 +77,15 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1432 (2026-11-17 JST): nosing-line stair walk proxies change the lists digest; list counts unchanged.
 // #1522 row 5 (2026-11-27 JST): align underground envelope wall UVs with the walking-floor datum.
 // #1667: fit the Exit 1 shaft enclosure to the B1 partition.
+// #1486 (2026-12-02 JST): eased escalator landings update geometry, node positions and bytes.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "a2016a53381019e981ea3655fc25c94326f0ff78816c121e6ffcaacaf6032156",
+    "geometryDigest": "26c9ce623c5c034c01a100dc7014dc511e4177688045e358807e896d97c9aa70",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
-    "nodesDigest": "6f1a19c0cc21e05e5734ceef349d06829fa1eeb73673669a3a2c02f78a6e3a1b",
+    "nodesDigest": "99a088ba2aef86d0e836f7e75b0914a9c73f8018f2a13ee3a273b03c807e4513",
     "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
     "meshes": 108,
-    "bytes": 17307314
+    "bytes": 19423198
   },
   "lists": {
     "listsDigest": "09b10ae57812d2520b5f1498c7bdf1bc60f826d65d4d5506db863b6df8bdd121",
