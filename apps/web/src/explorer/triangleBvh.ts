@@ -241,6 +241,23 @@ export class TriangleBvh {
     }
   }
 
+  /** Triangles in leaves touching a box, padded for Float32 storage. */
+  boxCandidates(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: number[]): void {
+    if (this.tris.length === 0) return;
+    const b = this.bounds;
+    const pad = 1e-6 * Math.max(1, Math.abs(b[0]!), Math.abs(b[1]!), Math.abs(b[2]!), Math.abs(b[3]!), Math.abs(b[4]!), Math.abs(b[5]!));
+    x0 -= pad; y0 -= pad; z0 -= pad; x1 += pad; y1 += pad; z1 += pad;
+    const stack = [0];
+    while (stack.length) {
+      const node = stack.pop()!, at = node * 6;
+      if (b[at]! > x1 || b[at + 1]! > y1 || b[at + 2]! > z1 || b[at + 3]! < x0 || b[at + 4]! < y0 || b[at + 5]! < z0) continue;
+      const child = this.nodes[node * 3]!;
+      if (child >= 0) { stack.push(child, child + 1); continue; }
+      const first = this.nodes[node * 3 + 1]!, end = first + this.nodes[node * 3 + 2]!;
+      for (let i = first; i < end; i++) out.push(this.ids[i]!);
+    }
+  }
+
   /** Bytes held by the tree (triangles, ids, bounds, nodes). */
   get byteLength(): number {
     return this.tris.byteLength + this.ids.byteLength + this.bounds.byteLength + this.nodes.byteLength;
