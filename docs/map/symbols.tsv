@@ -1321,6 +1321,12 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+StationLookEmitter	interface	stations/shared/station-look-v2.ts
+StationLookSegment	interface	stations/shared/station-look-v2.ts
+buildStationLookFields	function	stations/shared/station-look-v2.ts
+floorGlossGLSL	const	stations/shared/station-look-v2.ts
+satinSheenGLSL	const	stations/shared/station-look-v2.ts
+wallCreaseGLSL	const	stations/shared/station-look-v2.ts
 StationAudio	interface	stations/shinjuku/app/src/audio.ts
 createStationAudio	function	stations/shinjuku/app/src/audio.ts
 Avatar	interface	stations/shinjuku/app/src/avatar.ts
@@ -1723,7 +1729,7 @@ signTexture	function	stations/shinjuku/scene/textures.ts
 tactileTexture	function	stations/shinjuku/scene/textures.ts
 tileTextures	function	stations/shinjuku/scene/textures.ts
 wallTexture	function	stations/shinjuku/scene/textures.ts
-UndergroundEmitter	interface	stations/shinjuku/scene/underground-look.ts
+UndergroundEmitter	type	stations/shinjuku/scene/underground-look.ts
 undergroundLook	function	stations/shinjuku/scene/underground-look.ts
 AuditResult	interface	stations/shinjuku/test/fare-boundary-audit.ts
 BodySweep	class	stations/shinjuku/test/fare-boundary-audit.ts
