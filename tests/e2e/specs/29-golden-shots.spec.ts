@@ -10,8 +10,8 @@ test.use({ trace: "off", video: "off", screenshot: "off" });
 const goldenQuery = "&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0";
 
 type Feature = { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number };
-type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" };
-type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
+type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" | "ikebukuro-exit-stair-enclosures" };
+type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; lens?: { offsetX: number; phoneFov: number; phonePitch: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
 const config = JSON.parse(fs.readFileSync(new URL("../golden-cameras.json", import.meta.url), "utf8")) as {
   thresholds: Record<"voidRatio" | "flatRatio" | "nearBlack", number>;
   cameras: Camera[];
@@ -47,10 +47,13 @@ async function probeStairView(page: Page, features: StairFeature[]) {
           const { x, y, z } = point.clone().project(camera);
           const inFrame = Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1;
           const hit = inFrame ? pick(x, y, camera.position.distanceTo(point) + 0.07) : null;
-          const handrail = hit?.object.geometry.type === "CylinderGeometry" && hit.object.parent?.name === "ikebukuro-exit-stair-enclosures";
-          const floor = hit?.object.name === "floor" || hit?.object.name === "ikebukuro-x35-landing";
-          const matchingSurface = surface === "handrail" ? handrail : surface === "floor" ? floor : hit?.object.name === surface;
-          return { x, y, inFrame, hit: hit?.object.name, point: hit?.point.toArray(), visible: Boolean(matchingSurface && hit.point.distanceTo(point) < 0.07) };
+          let visible = hit?.object.name === surface && hit.point.distanceTo(point) < 0.07;
+          if (surface === "handrail" && hit?.object.geometry.type === "CylinderGeometry" && hit.object.parent?.name === "ikebukuro-exit-stair-enclosures") {
+            // A grazing ray can hit the same rail well before the sample along its axis.
+            const local = hit.object.worldToLocal(point.clone());
+            visible = Math.abs(local.y) <= 0.5 && Math.hypot(local.x, local.z) < 0.026;
+          }
+          return { x, y, inFrame, hit: hit?.object.name, point: hit?.point.toArray(), visible };
         }),
       })),
       // The sky and street backdrop are outside the station world. At the foot
@@ -79,7 +82,8 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
   const rows: object[] = [], failures: string[] = [];
   let station: StationKey | undefined, tier = "", renderer: unknown = null;
   let nodeFloors = new Map<string, string>();
-  for (const camera of config.cameras.filter(c => (!filter || c.station === filter) && (testInfo.project.name === "desktop-chromium" || c.stairFeatures))) {
+  const phone = testInfo.project.name !== "desktop-chromium";
+  for (const camera of config.cameras.filter(c => (!filter || c.station === filter) && (!phone || c.stairFeatures))) {
     const started = Date.now();
     const phases = { setup: 0, hold: 0, place: 0, frame: 0, screenshotBefore: 0, screenshot: 0, screenshotAfter: 0, probe: 0, flat: 0, image: 0, release: 0 };
     const diagnostics: Record<string, unknown> = {};
@@ -106,7 +110,7 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
           // Pitch is in radians; unconfigured shots use the default cat's resting pitch.
           qa.setCamera({ pitch: pitch ?? 0 });
           return qa.setView({ node, headingDeg });
-        }, { node: camera.node!, headingDeg: camera.headingDeg!, pitch: camera.pitch }) as { placed: boolean; placeMs: number; turnMs: number };
+        }, { node: camera.node!, headingDeg: camera.headingDeg!, pitch: phone ? camera.lens?.phonePitch ?? camera.pitch : camera.pitch }) as { placed: boolean; placeMs: number; turnMs: number };
         diagnostics.placement = result;
         if (!result.placed) throw new Error(`setView ${camera.node} failed: node or walkable ground unavailable`);
       } else {
@@ -116,13 +120,26 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
       }
       phases.place = Date.now() - phaseStart;
       phaseStart = Date.now();
-      diagnostics.frame = await page.evaluate(() => (window as any).__gteki.goldenFrame());
+      diagnostics.frame = await page.evaluate(({ lens, phone }) => {
+        const qa = (window as any).__gteki;
+        const frame = qa.goldenFrame();
+        if (lens) {
+          // Keep the follow camera inside the enclosure. Frame the offset lower turn with the lens.
+          const { explorer } = qa.scanProbe();
+          const camera = explorer.camera;
+          if (phone) camera.zoom = Math.tan(camera.fov * Math.PI / 360) / Math.tan(lens.phoneFov * Math.PI / 360);
+          camera.setViewOffset(camera.aspect, 1, camera.aspect * lens.offsetX, 0, camera.aspect, 1);
+          explorer.render(0);
+        }
+        return frame;
+      }, { lens: camera.lens, phone });
       phases.frame = Date.now() - phaseStart;
       phaseStart = Date.now();
       diagnostics.screenshotBefore = await page.evaluate(() => (window as any).__gteki.goldenRenderState());
       phases.screenshotBefore = Date.now() - phaseStart;
       phaseStart = Date.now();
-      const png = await screenshotGolden(page, path.join(out, `${camera.id}.png`), camera.kind === "node" ? nodeFloors.get(camera.node!)! : null);
+      const png = await screenshotGolden(page, path.join(out, `${camera.id}.png`), camera.kind === "node" ? nodeFloors.get(camera.node!)! : null,
+        camera.stairFeatures ? ".panel { visibility: hidden !important; }" : undefined);
       phases.screenshot = Date.now() - phaseStart;
       phaseStart = Date.now();
       diagnostics.screenshotAfter = await page.evaluate(() => (window as any).__gteki.goldenRenderState());
@@ -170,10 +187,16 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
     } finally {
       if (held && !page.isClosed()) {
         phaseStart = Date.now();
-        await page.evaluate(() => {
-          (window as any).__gteki.setCamera(null);
-          (window as any).__gteki.holdFrames(false);
-        });
+        await page.evaluate((adjustedLens) => {
+          const qa = (window as any).__gteki;
+          if (adjustedLens) {
+            const { camera } = qa.scanProbe().explorer;
+            camera.zoom = 1;
+            camera.clearViewOffset();
+          }
+          qa.setCamera(null);
+          qa.holdFrames(false);
+        }, Boolean(camera.lens));
         phases.release = Date.now() - phaseStart;
       }
     }

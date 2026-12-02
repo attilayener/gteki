@@ -488,11 +488,14 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const footLeft = x39(170.79, -178.48, 31.57), footRight = x39(171.36, -179.94, 31.57);
   stairSlab(topLeft, topRight, footLeft, footRight);
 
-  // End the street threshold at the surveyed top tread so it does not cover the flight or rail posts.
+  // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
   const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
   panel(a, b, topRight, topLeft, slab);
   const thresholdStart = positions.length;
-  panel(a, x39(173.23, -178.354, 32.79), x39(173.792, -179.753, 32.79), b, slab);
+  panel(a, x39(176.35, -178.31, 32.79), x39(176.35, -179.78, 32.79), b, slab);
+  // Continue the x35 upper tread back to the canopy mouth across the street landing.
+  panel(x35(-3.4, -4.15, 31.265), x35(-0.035, -4.15, 31.265),
+    x35(-0.035, 1.7, 31.265), x35(-3.4, 1.7, 31.265), slab);
   const thresholdGeometry = new THREE.BufferGeometry();
   thresholdGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions.slice(thresholdStart), 3));
   const threshold = new THREE.Mesh(thresholdGeometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
