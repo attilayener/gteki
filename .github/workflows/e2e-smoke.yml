@@ -200,6 +200,14 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
           GTEKI_GOLDEN_STATION: ${{ matrix.station }}
         run: pnpm exec playwright test specs/29-golden-shots.spec.ts --project=desktop-chromium --trace=off
+      - name: Run Ikebukuro stair cameras on phone
+        if: env.RUN_STATION == 'true' && matrix.station == 'ikebukuro' && !cancelled()
+        timeout-minutes: 6
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          GTEKI_GOLDEN_STATION: ikebukuro
+        run: pnpm exec playwright test specs/29-golden-shots.spec.ts --project=phone-chromium --trace=off
       - name: Upload golden shots
         if: env.RUN_STATION == 'true' && always()
         uses: actions/upload-artifact@v4
