@@ -2883,6 +2883,7 @@ export class Explorer {
       const isSelected = selected.includes(poi.id);
       const el = document.createElement("button");
       el.className = `poi-label cat-${poi.category}${isSelected ? " selected" : ""}${node ? "" : " search-only"}`;
+      el.dataset.poi = poi.id;
       el.textContent = label(poi);
       el.addEventListener("click", (ev) => { ev.stopPropagation(); this.events.onPoiClick?.(poi.id); });
       const obj = new CSS2DObject(el);
