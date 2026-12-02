@@ -4,6 +4,7 @@
 // parts, jacket over shirt, hair cap, rounded shoes with a darker sole, elbow and knee joints), drawn as
 // one InstancedMesh per part with per-instance colour; no per-agent objects, no physics.
 import type * as THREE_NS from "three";
+import type { StationScene } from "@gteki/scene-api";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildTripTable, pickDestination, queueLimit } from "./crowd-trips.ts";
 import type { TimeBand } from "./time-band.ts";
@@ -554,6 +555,7 @@ export function buildCrowd(
   }[] = [],
   catReactions = false,
   walkSeed = 7,
+  setCommuterUpperBodySource?: (source: NonNullable<StationScene["forEachCommuterUpperBody"]>) => void,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -1576,6 +1578,55 @@ export function buildCrowd(
   }
   update(0, 0);
 
+  if (setCommuterUpperBodySource) {
+    const vertices = (geometry: THREE_NS.BufferGeometry) => {
+      const position = geometry.getAttribute("position");
+      return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i));
+    };
+    const coat = vertices(geo.torso);
+    const openCoat = [...coat, ...vertices(geo.shirt)];
+    const head = vertices(geo.head);
+    const heads = [geo.hair0, geo.hair1, geo.hair2].map(hair => [...head, ...vertices(hair)]);
+    const matrix = new THREE.Matrix4();
+    const rotation = new THREE.Matrix4();
+    const posed = Array.from({ length: Math.max(openCoat.length, ...heads.map(h => h.length)) }, () => new THREE.Vector3());
+    const lowVertices: THREE_NS.Vector3[] = [];
+    const neck = CHEST_Y + HEAD_PIVOT_DY;
+    setCommuterUpperBodySource(visit => {
+      if (!group.visible) return;
+      const torsoMesh = lowMesh ?? P.torso.mesh;
+      for (let i = 0; i < torsoMesh.count; i++) {
+        torsoMesh.getMatrixAt(i, matrix);
+        if (matrix.elements[5] === 0 || renderFades[i] === 0) continue;
+        matrix.premultiply(torsoMesh.matrixWorld);
+        const look = looks[i]!;
+        const torso = look.open ? openCoat : coat;
+        const hairAndHead = lowMesh && look.hair !== 0 ? head : heads[look.hair]!;
+        if (lowMesh) {
+          const crouch = lowReaction?.getY(i) ?? 0;
+          const glance = lowReaction?.getX(i) ?? 0;
+          rotation.makeRotationX(glance);
+          // Match the merged phone mesh's neck pivot, crouch and lean.
+          for (const [part, scale, height] of [[torso, 1, CHEST_Y], [hairAndHead, HEAD_SCALE, neck]] as const) {
+            lowVertices.length = part.length;
+            for (let j = 0; j < part.length; j++) {
+              const p = posed[j]!.copy(part[j]!).multiplyScalar(scale);
+              if (height === neck) p.applyMatrix4(rotation);
+              p.y += height;
+              p.z += (clamp((p.y - HIPS_Y) * 0.43, 0, 0.28) - RUB_HIP_BACK) * crouch;
+              p.y -= RUB_DROP * crouch;
+              lowVertices[j] = p;
+            }
+            visit(lowVertices, matrix, i);
+          }
+        } else {
+          visit(torso, matrix, i);
+          P.head.mesh.getMatrixAt(i, matrix);
+          visit(hairAndHead, matrix.premultiply(P.head.mesh.matrixWorld), i);
+        }
+      }
+    });
+  }
   return {
     group,
     update,
