@@ -525,6 +525,9 @@ def main():
             # ~4 m from the junction (45% of short edges); slide along the edge if a low ceiling, a
             # column or a narrowing leaves too little room there, preferring positions close to 4 m.
             base = min(4.0, total * 0.45)
+            if nid == "sw_h" and e["id"] == "sp_m__sw_h":
+                # Leave clear space below the station-name board in the south passage approach.
+                base = 10.0
             cands = [base] + [base + k for k in (1, -1, 2, -1.5, 3, 4, 5) if 1.5 <= base + k <= total * 0.6]
             sides = ("front", "back") if blocks else ("front",)
             best, best_d = choose_place(geom, ceil, segs, sgrid, cands, sight, sides)

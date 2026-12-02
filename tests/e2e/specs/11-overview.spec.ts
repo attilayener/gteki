@@ -79,7 +79,7 @@ test("ikebukuro: overview refits above the open route sheet @phone", async ({ pa
   test.skip(!testInfo.project.name.startsWith("phone"), "The phone route sheet spans the canvas width.");
   await openStation(page, "ikebukuro");
   await chooseBySearch(page, "from", "中央2", /JR 中央2改札/);
-  await chooseBySearch(page, "to", "35", /^35番出口$/);
+  await chooseBySearch(page, "to", "35", /^Exit 35$/);
   expect((await hooks.route(page))?.ok, "route exists").toBe(true);
   const sheet = page.locator(".sheet");
   await expect(sheet).toHaveClass(/\bopen\b/);
