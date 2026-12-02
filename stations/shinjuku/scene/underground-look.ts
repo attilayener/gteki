@@ -190,7 +190,10 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
   const concourse = reflections ? layout.levels.find(({ label }) => label === "B1") : undefined;
   const concourseHeight = concourse && new THREE.Vector2(concourse.z, concourse.ceilingZ - concourse.z - .1);
   const stripeColor = new THREE.Color(OEDO_MAGENTA);
-  const fill: Record<Surface, number> = { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
+  const fixturePools = preview && reflections;
+  const fill: Record<Surface, number> = fixturePools
+    ? { floor: .89, wall: .91, ceiling: 1.00, fitting: .74, tread: .84, pedestrian: .81 }
+    : { floor: .92, wall: .94, ceiling: 1.03, fitting: .74, tread: .84, pedestrian: .81 };
   function shadeShaft(material: THREE.MeshStandardMaterial, part: "step" | "skirt") {
     if (!s2) return;
     const patch = material.onBeforeCompile;
@@ -356,7 +359,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
           ` : ""}
           float pool = texture(trofferField, uvw).r;
           float platform = 1. - smoothstep(-40.7, -37.5, vInteriorPoint.y);
-          vec3 ivory = mix(vec3(1.02, 1., .97), vec3(1., 1.02, 1.055), platform);
+          vec3 ivory = mix(${fixturePools ? "vec3(1., 1.01, 1.02)" : "vec3(1.02, 1., .97)"}, vec3(1., 1.02, 1.055), platform);
           vec3 base = diffuseColor.rgb;
           float seam = 0., reveal = 1., sheen = 0.;
           ${surface === "wall" ? `
@@ -380,7 +383,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
             ${satinSheenGLSL}
             base *= .98 + tileGrain * .04;
           ` : ""}
-          vec3 scatter = base * ivory * (${fill[surface].toFixed(2)} + .065 * pool) + sheen * ivory;
+          vec3 scatter = base * ivory * (${fill[surface].toFixed(2)} + ${fixturePools ? ".22" : ".065"} * pool) + sheen * ivory;
           ${surface === "pedestrian" ? `
             scatter += vec3(1.,.94,.84) * pow(1.-max(dot(N,V),0.),2.5) * .025;
           ` : ""}
