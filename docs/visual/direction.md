@@ -407,3 +407,16 @@ Provisional until the Owner sees the three frames.
 5. NPCs: lock-step clones, rigid standing poses.
 6. Known breakage, fixed separately: the torn soffit at the B1 → B3 escalator top and the magenta stripe climbing a pillar.
 7. Overview: depth doesn't read (all levels one beige tone on a void, no street plane).
+
+### D17 (2026-12-02 08:27 JST) V2 concept sheets for Ikebukuro, Sunshine City and Isetan (direction only)
+**AD ruling, 2026-12-02 08:27 JST** (lead-board `gteki-sprint-20261202`; Owner Sprint Mode lead-decision on #1244):
+
+(a) Cat = our in-engine silver tabby (#1701 silhouette, collar), never chibi or outlined. (b) Commuters in coloured everyday clothes like Central; grey clay mannequins read as dummies/eerie and are not the look. (c) Each place needs its own colour key so the three don't merge into one warm-cream mall: Shinjuku keeps the Oedo magenta + cooler underground grade, Ikebukuro the JR/Tobu/Seibu yellow wayfinding, Sunshine the warm retail light. Not darker than V2, so no Owner gate on value. (d) Sign text in concepts is garbled (Obesrvatory, SWEETS/洋菓子, 'Sundsens 60 Obcomctary'). Irrelevant to the engine (real text renders) but don't trace it. (e) Fictional brands (LUMINA/AURA) are right: no real store logos or trademarks. (f) Copy the 5 chosen jpgs + prompts into the art-direction log with provenance before anyone builds from them.
+
+1 Ikebukuro Central B1: ACCEPT as direction. Best of the five: cat scale/low cam (J15), sign hierarchy, tactile strip, real-looking crowd.
+2 Ikebukuro North (owl): ACCEPT with changes. The owl must read as the real rounded stone owl (from reference photos), not a faceted origami form in a gallery niche; it's a meeting point in a busy passage. Coloured people.
+3 Sunshine Fountain Plaza: NOT YET. Generic domed rotunda with a giant cyan jet fountain. Rebuild from reference photos of the real B1 plaza (its stage/fountain floor, the galleries 1F-3F, the escalators) and drop the glow. Fix the sign.
+4 ALPA arcade -> observatory lift: layout ACCEPT (curving arcade, lift lobby as the end goal). Cat NOT OK (chibi outline): redo with our tabby. Real-ish shop fronts, less pastel-uniform.
+5 Isetan 1F cosmetics: ACCEPT with changes. Dark-pillar art-deco grid and the 1F totem are right; coloured shoppers/staff.
+
+Provenance and exact prompts: [V2 concept sheet provenance](concepts-v2/provenance.md).
