@@ -208,7 +208,8 @@ for (const key of STATIONS) {
     if (target) {
       try {
         const esc = target.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        await chooseBySearch(page, "to", target.text, new RegExp(`^${esc}$`));
+        const capture = key === "ikebukuro" ? shotPath(testInfo, "ikebukuro-exit-search.png") : undefined;
+        await chooseBySearch(page, "to", target.text, new RegExp(`^${esc}$`), capture);
         await page.waitForTimeout(500);
         await settleLabels(page, 400, 4000);
         const after = (await labelBoxes(page)).boxes;

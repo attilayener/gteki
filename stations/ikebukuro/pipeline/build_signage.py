@@ -172,8 +172,8 @@ def lowest_ceiling(ceil, ax, ay, bx, by, above):
     return None if best is None else round(best, 3)
 
 
-def place(geom, ceil, segs, sgrid, target_d):
-    """Sign at target_d m along the edge: centred across the passage, under the ceiling."""
+def place(geom, ceil, segs, sgrid, target_d, right_offset=0.0):
+    """Sign at target_d m along the edge, under the ceiling."""
     acc = 0.0
     for a, b in zip(geom, geom[1:]):
         seg = math.dist((a["x"], a["y"]), (b["x"], b["y"]))
@@ -214,14 +214,14 @@ def place(geom, ceil, segs, sgrid, target_d):
         dl = wall_hit(segs, sgrid, x0, y0, -rx, -ry, zlo, zhi)
         if dl + dr < 2 * MAX_SIGN_W:  # bounded passage: centre between its walls
             shift = (dr - dl) / 2
-            half = (dl + dr) / 2
         else:  # open on one side: ease away from the near wall (<= 1.5 m), stay symmetric
             want = MAX_SIGN_W / 2 + SIDE_MARGIN
             if dl < dr:
                 shift = min(1.5, max(0.0, want - dl))
             else:
                 shift = -min(1.5, max(0.0, want - dr))
-            half = min(dl + shift, dr - shift)
+        shift += right_offset
+        half = min(dl + shift, dr - shift)
         px, py = x0 + rx * shift, y0 + ry * shift
         room_w = round(max(0.6, min(MAX_SIGN_W, 2 * half - 2 * SIDE_MARGIN)), 2)
         # The ceiling across the whole panel at its final position bounds it (beams beside the
@@ -525,12 +525,14 @@ def main():
             # ~4 m from the junction (45% of short edges); slide along the edge if a low ceiling, a
             # column or a narrowing leaves too little room there, preferring positions close to 4 m.
             base = min(4.0, total * 0.45)
-            if nid == "sw_h" and e["id"] == "sp_m__sw_h":
-                # Leave clear space below the station-name board in the south passage approach.
-                base = 10.0
             cands = [base] + [base + k for k in (1, -1, 2, -1.5, 3, 4, 5) if 1.5 <= base + k <= total * 0.6]
             sides = ("front", "back") if blocks else ("front",)
-            best, best_d = choose_place(geom, ceil, segs, sgrid, cands, sight, sides)
+            if nid == "sw_h" and e["id"] == "sp_m__sw_h":
+                # Separate the boards in depth and keep both to the right of the search panel.
+                best_d = 13.5
+                best = place(geom, ceil, segs, sgrid, best_d, right_offset=1.1)
+            else:
+                best, best_d = choose_place(geom, ceil, segs, sgrid, cands, sight, sides)
             dist_map = {}
             for dd, p in items:
                 dist_map[p["id"]] = min(dd, dist_map.get(p["id"], 1e18))

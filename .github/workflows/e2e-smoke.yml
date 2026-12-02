@@ -149,7 +149,7 @@ jobs:
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=on
+        run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
       - name: Upload Ikebukuro overview evidence
         if: matrix.group == 'ikebukuro-overview' && !cancelled()
