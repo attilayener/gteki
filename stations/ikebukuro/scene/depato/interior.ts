@@ -4,12 +4,15 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import type { DepatoLayout } from "./layout.ts";
+import type { DepatoLayout, PlanPoint } from "./layout.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
 /** AD 2026-11-22 JST: one neutral retail kit, baked pools, no scene lights. */
-export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture) {
+export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
+  cutout: PlanPoint[];
+  clearsCounter: (point: PlanPoint) => boolean;
+}) {
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
@@ -32,12 +35,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (support) mesh.userData.gtekiStairWalkSupport = true;
     physicalGeometry.push(g); target.push(mesh);
   };
-  const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint) => {
+  const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
     const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
     if (hole) {
       const { x, from, to, width } = plan.stair;
       s.holes.push(new THREE.Path([[x-width/2,-from],[x+width/2,-from],[x+width/2,-to],[x-width/2,-to]].map(([x,z]) => new THREE.Vector2(x!,z!))));
     }
+    if (plazaHole) s.holes.push(new THREE.Path(plaza!.cutout.map(([x,z]) => new THREE.Vector2(x,-z))));
     const g = new THREE.ShapeGeometry(s).toNonIndexed(); g.rotateX(-Math.PI/2); g.translate(0,y,0);
     if(ceiling){
       // GTAO's front-face depth pass must see the underside, just like the main render.
@@ -121,7 +125,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       : plan.counters;
     const next=plan.floors[index+1], up=next && plan.flight(next.level), down=index>0 && plan.flight(floor.level);
     const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):up?plan.height(next.level)-y:clear;
-    const floorG=shape(y,Boolean(down)), ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,Boolean(up),true,deck?covered:footprint));
+    const plazaHole=Boolean(plaza && index<=3);
+    const floorG=shape(y,Boolean(down),false,footprint,plazaHole);
+    const ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,Boolean(up),true,deck?covered:footprint,plazaHole));
     const {wallG,rails}=walls(floor.level,y,wallHeight,deck);
     if(plan.input.store.id==="tobu-ikebukuro" && floor.level==="B1"){
       // The x18 station stairs cross Tobu's illustrative B1 ceiling.
@@ -141,7 +147,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
     const floorBays=plan.floorBays?.[floor.level];
     const counterWidth=floorBays?.width??4;
-    const counters=floorBays?.positions??defaultCounters.map(([x,z])=>({x,z,facing:x<plan.aisleX?1:-1}));
+    const counters=floorBays?.positions??defaultCounters
+      .filter(p=>floor.level!=="B1" || !plaza?.clearsCounter(p))
+      .map(([x,z])=>({x,z,facing:x<plan.aisleX?1:-1}));
     for(const {x,z} of counters) physical(cube(x,y+0.48,z,1.1,0.96,counterWidth),colliders);
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);

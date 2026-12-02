@@ -929,6 +929,7 @@ snapJoinKey	function	packages/navigation/src/snap-path.ts
 AcousticZone	type	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
+ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
 NavmeshPaths	interface	packages/scene-api/src/index.ts
@@ -1312,6 +1313,9 @@ createStationSound	function	stations/ikebukuro/scene/station-sound.ts
 webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
+buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+fountainPlazaShell	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 buildSunshineScene	function	stations/ikebukuro/scene/sunshine.ts
 sunshineBundle	function	stations/ikebukuro/scene/sunshine.ts
 sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts
