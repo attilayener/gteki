@@ -1313,6 +1313,9 @@ createStationSound	function	stations/ikebukuro/scene/station-sound.ts
 webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
+buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+fountainPlazaShell	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 buildSunshineScene	function	stations/ikebukuro/scene/sunshine.ts
 sunshineBundle	function	stations/ikebukuro/scene/sunshine.ts
 sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts

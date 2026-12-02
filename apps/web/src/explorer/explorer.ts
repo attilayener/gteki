@@ -2666,7 +2666,12 @@ export class Explorer {
     };
     const ribbonPoints = profile(pts);
     const gapSpans: { fromS: number; toS: number }[] = [];
-    const gaps = routeGround.length === 0 ? [] : unmodelledRuns(polyline, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
+    // The authored Alpa B1 walk is outside the public bake. Use the live floor probe for its ribbon.
+    const alpaB1 = "depato-sunshine-city-alpa-B1-floor";
+    const floorChecked = this.previewNext ? polyline.map((p, i) =>
+      p.sceneGap && p.floorId === alpaB1 && polyline[i - 1]?.floorId === alpaB1 ? { ...p, sceneGap: undefined } : p,
+    ) : polyline;
+    const gaps = routeGround.length === 0 ? [] : unmodelledRuns(floorChecked, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
     const nextGuideColor = 0xcfc5b2;
