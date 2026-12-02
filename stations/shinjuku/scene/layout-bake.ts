@@ -1,12 +1,13 @@
 import type { StationBundle } from "@gteki/schema";
 import type { Layout, Plan, SlabPoly } from "./layout.ts";
+import type { deriveEscalatorShell } from "./build.ts";
 import type { FareProtection } from "./fare-fence.ts";
 import restricted from "./fare-restricted.generated.json" with { type: "json" };
 import { contentKey } from "./content-key.ts";
 import { decodeLayoutSnapshot } from "./layout-codec.ts";
 import source from "../data/layout-bake-key.json" with { type: "json" };
 
-export type LayoutSnapshot = { layout: Layout; protection: FareProtection; roomFill: SlabPoly[] };
+export type LayoutSnapshot = { layout: Layout; protection: FareProtection; roomFill: SlabPoly[]; escalatorShell?: ReturnType<typeof deriveEscalatorShell> };
 export interface LayoutBake { inputKey: string; sourceKey: string; verified: boolean; snapshot: string }
 
 export function layoutInputKey(bundle: StationBundle, plan: Plan, pitchedCeilings = true): string {

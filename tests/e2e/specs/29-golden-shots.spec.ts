@@ -10,14 +10,63 @@ test.use({ trace: "off", video: "off", screenshot: "off" });
 const goldenQuery = "&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0";
 
 type Feature = { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number };
-type Camera = { features?: Feature[]; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
+type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" | "ikebukuro-exit-stair-enclosures" };
+type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; position?: { x: number; y: number; z: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
 const config = JSON.parse(fs.readFileSync(new URL("../golden-cameras.json", import.meta.url), "utf8")) as {
   thresholds: Record<"voidRatio" | "flatRatio" | "nearBlack", number>;
   cameras: Camera[];
 };
 
 
-test("golden cameras: void, coverage and flat frames", async ({ page: initialPage, context }, testInfo) => {
+async function probeStairView(page: Page, features: StairFeature[]) {
+  return page.evaluate((features) => {
+    const { explorer, castAll } = (window as any).__gteki.scanProbe();
+    const { camera, world, avatar } = explorer;
+    const meshes: any[] = [];
+    world.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    world.traverseVisible((object: any) => {
+      if (object.isMesh && !avatar.getObjectById(object.id)) meshes.push(object);
+    });
+    const ray = new explorer.ray.constructor();
+    const pick = (x: number, y: number, far: number) => {
+      ray.setFromCamera({ x, y }, camera);
+      ray.near = camera.near;
+      ray.far = far;
+      return castAll(ray, meshes).find(({ object, face }: any) => {
+        const material = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
+        return material.visible && (!material.transparent || material.depthWrite);
+      });
+    };
+    return {
+      position: camera.position.toArray(),
+      features: features.map(({ name, surface, points }) => ({
+        name,
+        samples: points.map(([east, north, height]) => {
+          const point = camera.position.clone().set(east, height, -north);
+          const { x, y, z } = point.clone().project(camera);
+          const inFrame = Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1;
+          const hit = inFrame ? pick(x, y, camera.position.distanceTo(point) + 0.07) : null;
+          let visible = hit?.object.name === surface && hit.point.distanceTo(point) < 0.07;
+          if (surface === "handrail" && hit?.object.geometry.type === "CylinderGeometry" && hit.object.parent?.name === "ikebukuro-exit-stair-enclosures") {
+            // A grazing ray can hit the same rail well before the sample along its axis.
+            const local = hit.object.worldToLocal(point.clone());
+            visible = Math.abs(local.y) <= 0.5 && Math.hypot(local.x, local.z) < 0.026;
+          }
+          return { x, y, inFrame, hit: hit?.object.name, point: hit?.point.toArray(), visible };
+        }),
+      })),
+      // The sky and street backdrop are outside the station world. At the foot
+      // of an interior shot the first surface should belong to the station.
+      bottom: [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].map(x => {
+        const hit = pick(x, -0.95, camera.far);
+        return hit ? { name: hit.object.name, point: hit.point.toArray() } : null;
+      }),
+    };
+  }, features);
+}
+
+test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async ({ page: initialPage, context }, testInfo) => {
   test.setTimeout(700_000);
   let page = initialPage;
   const filter = process.env.GTEKI_GOLDEN_STATION;
@@ -33,7 +82,8 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
   const rows: object[] = [], failures: string[] = [];
   let station: StationKey | undefined, tier = "", renderer: unknown = null;
   let nodeFloors = new Map<string, string>();
-  for (const camera of config.cameras.filter(c => !filter || c.station === filter)) {
+  const phone = testInfo.project.name !== "desktop-chromium";
+  for (const camera of config.cameras.filter(c => (!filter || c.station === filter) && (!phone || c.stairFeatures))) {
     const started = Date.now();
     const phases = { setup: 0, hold: 0, place: 0, frame: 0, screenshotBefore: 0, screenshot: 0, screenshotAfter: 0, probe: 0, flat: 0, image: 0, release: 0 };
     const diagnostics: Record<string, unknown> = {};
@@ -55,12 +105,15 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
       phases.hold = Date.now() - phaseStart;
       phaseStart = Date.now();
       if (camera.kind === "node") {
-        const result = await page.evaluate(({ node, headingDeg, pitch }) => {
+        const result = await page.evaluate(({ node, position, headingDeg, pitch }) => {
           const qa = (window as any).__gteki;
           // Pitch is in radians; unconfigured shots use the default cat's resting pitch.
           qa.setCamera({ pitch: pitch ?? 0 });
-          return qa.setView({ node, headingDeg });
-        }, { node: camera.node!, headingDeg: camera.headingDeg!, pitch: camera.pitch }) as { placed: boolean; placeMs: number; turnMs: number };
+          if (!position) return qa.setView({ node, headingDeg });
+          const started = performance.now();
+          const placed = qa.scanProbe().explorer.walkFrom(position, headingDeg);
+          return { placed, placeMs: performance.now() - started, turnMs: 0 };
+        }, { node: camera.node!, position: camera.position, headingDeg: camera.headingDeg!, pitch: camera.pitch }) as { placed: boolean; placeMs: number; turnMs: number };
         diagnostics.placement = result;
         if (!result.placed) throw new Error(`setView ${camera.node} failed: node or walkable ground unavailable`);
       } else {
@@ -76,7 +129,8 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
       diagnostics.screenshotBefore = await page.evaluate(() => (window as any).__gteki.goldenRenderState());
       phases.screenshotBefore = Date.now() - phaseStart;
       phaseStart = Date.now();
-      const png = await screenshotGolden(page, path.join(out, `${camera.id}.png`), camera.kind === "node" ? nodeFloors.get(camera.node!)! : null);
+      const png = await screenshotGolden(page, path.join(out, `${camera.id}.png`), camera.kind === "node" ? nodeFloors.get(camera.node!)! : null,
+        camera.stairFeatures ? ".panel { visibility: hidden !important; }" : undefined);
       phases.screenshot = Date.now() - phaseStart;
       phaseStart = Date.now();
       diagnostics.screenshotAfter = await page.evaluate(() => (window as any).__gteki.goldenRenderState());
@@ -103,6 +157,14 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
         checks.push(check);
       }
       diagnostics.features = probe.features;
+      if (camera.stairFeatures) {
+        const stair = await probeStairView(page, camera.stairFeatures);
+        diagnostics.stair = stair;
+        for (const feature of stair.features) {
+          checks.push(evaluateCheck(`feature:${feature.name}`, feature.samples.filter(p => p.visible).length, 1));
+        }
+        checks.push(evaluateCheck("feature:closed bottom", stair.bottom.filter(Boolean).length, stair.bottom.length));
+      }
       const failedChecks = checks.filter(c => c.status === "fail");
       if (camera.knownIssue) {
         console.log(`[golden] ${camera.id}: KNOWN #${camera.knownIssue}${failedChecks.length ? "" : " now passes, remove the entry"}`);
@@ -116,10 +178,16 @@ test("golden cameras: void, coverage and flat frames", async ({ page: initialPag
     } finally {
       if (held && !page.isClosed()) {
         phaseStart = Date.now();
-        await page.evaluate(() => {
-          (window as any).__gteki.setCamera(null);
-          (window as any).__gteki.holdFrames(false);
-        });
+        await page.evaluate((adjustedLens) => {
+          const qa = (window as any).__gteki;
+          if (adjustedLens) {
+            const { camera } = qa.scanProbe().explorer;
+            camera.zoom = 1;
+            camera.clearViewOffset();
+          }
+          qa.setCamera(null);
+          qa.holdFrames(false);
+        }, Boolean(camera.lens));
         phases.release = Date.now() - phaseStart;
       }
     }
