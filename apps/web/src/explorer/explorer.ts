@@ -207,6 +207,8 @@ interface PoiLabel {
   state: LabelState;
   /** Dropped by the screen-space layout after applying `state`. */
   decluttered: boolean;
+  /** Null until first shown, then the end of the current re-show window (ms). */
+  reshownUntil: number | null;
   klass: LabelClass;
   /** Backed by a graph node (not search-only). */
   routable: boolean;
@@ -2889,7 +2891,7 @@ export class Explorer {
       obj.position.copy(display ? R(display.x, display.y, display.z ?? at.y) : at);
       obj.position.y += LABEL_LIFT;
       this.poiGroup.add(obj);
-      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
+      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
     }
     this.poiGroup.updateMatrixWorld(true);
     this.identityLabelsDirty = true;
@@ -3015,9 +3017,16 @@ export class Explorer {
     }
     const focusY = this.mode === "overview" ? null : this.pos.y;
     for (const l of labels) {
+      if (l.reshownUntil && l.reshownUntil <= now) {
+        l.reshownUntil = 0;
+        this.declutterDirty = true;
+      }
       const distance = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceTo(cam.position);
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
-      const state = l.identityHidden || arrivalDestination ? "hidden" : labelState({ occluded: l.occluded, distance, onFocusFloor: onFocusFloor(l.groundY, focusY), selected: l.selected, overview: this.mode === "overview" });
+      const focused = onFocusFloor(l.groundY, focusY);
+      const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
+      const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
+        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview" });
       if (state === l.state) continue;
       l.state = state;
       l.obj.element.classList.toggle("occluded", state === "faded");
@@ -3026,6 +3035,11 @@ export class Explorer {
     this.updateDeclutter(dt);
     for (const l of labels) {
       const shown = l.state !== "hidden" && !l.decluttered;
+      if (shown && l.size && !l.reshownUntil && (l.reshownUntil === null || !l.obj.visible)) {
+        l.reshownUntil = l.reshownUntil === null || this.mode !== "guide" ? 0 : now + 500;
+      } else if (!shown && l.reshownUntil) {
+        l.reshownUntil = 0;
+      }
       if (l.obj.visible !== shown) l.obj.visible = shown;
     }
   }
@@ -3246,7 +3260,7 @@ export class Explorer {
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
       el.style.visibility = l.size ? "" : "hidden";
       const klass = !l.selected && nextLabelNode !== undefined && l.connectorNodeIds.includes(nextLabelNode) ? LABEL_CLASS.nextStep : l.klass;
-      items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, measured: l.size !== null });
+      items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
     const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
