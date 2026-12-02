@@ -80,7 +80,7 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1486 (2026-12-02 JST): eased escalator landings update geometry, node positions and bytes.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "26c9ce623c5c034c01a100dc7014dc511e4177688045e358807e896d97c9aa70",
+    "geometryDigest": "bf264fd281e254c93fd329d262a889c9782263ddd50f272760d3532dcd2492d0",
     "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
     "nodesDigest": "99a088ba2aef86d0e836f7e75b0914a9c73f8018f2a13ee3a273b03c807e4513",
     "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
