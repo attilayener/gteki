@@ -262,6 +262,7 @@ export class App {
   private layout(): void {
     this.root.innerHTML = "";
     this.root.className = "app";
+    this.root.dataset.mode = "overview";
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");

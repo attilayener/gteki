@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pick } from "../../../apps/web/src/i18n.ts";
 import { chooseBySearch, hooks, imageStats, labelUiOverlaps, openStation, save, shotPath, stationData, STATIONS } from "../lib/gteki.ts";
 import { anchorSpread, labelBoxes, overlapPairs, settleLabels } from "../lib/overview.ts";
 // Long guided walks: a retained trace would fill the disk (see protocol.md, host limits).
@@ -209,9 +210,11 @@ for (const key of STATIONS) {
     const target = hiddenExit?.text ?? (key === "ikebukuro" ? "Exit 27" : null);
     if (target) {
       try {
-        const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        // Shinjuku map pills translate source names that the search UI still displays as stored.
+        const searchName = key === "shinjuku" && hiddenExit ? pick(exitPois.find((poi) => poi.id === hiddenExit.poiId)!.names, "en") : target;
+        const esc = searchName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const capture = key === "ikebukuro" ? shotPath(testInfo, "ikebukuro-exit-search.png") : undefined;
-        await chooseBySearch(page, "to", target, new RegExp(`^${esc}$`), capture);
+        await chooseBySearch(page, "to", searchName, new RegExp(`^${esc}$`), capture);
         reach = { label: target, shownAfterSelect: null };
         if (hiddenExit) {
           await page.waitForTimeout(500);
