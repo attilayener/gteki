@@ -1,4 +1,4 @@
-import stationAudioSources from "../../../../assets/audio/youtube-cc/SOURCES.md?raw";
+import stationAudioSources from "../audio/youtube-cc/SOURCES.md?raw";
 import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";

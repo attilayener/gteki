@@ -254,12 +254,12 @@ function recordingLoop(context: AudioContext, buffer: AudioBuffer, start = 0, en
 
 async function stationRecordings(context: AudioContext) {
   const urls = [
-    new URL("../../../assets/audio/youtube-cc/shinjuku-street-walk-tokyolife.opus", import.meta.url).href,
-    new URL("../../../assets/audio/youtube-cc/tokyo-station-shinkansen-concourse.opus", import.meta.url).href,
-    new URL("../../../assets/audio/youtube-cc/ic-gate-hatchonawate.opus", import.meta.url).href,
-    new URL("../../../assets/audio/youtube-cc/escalator-montreal-metro.opus", import.meta.url).href,
-    new URL("../../../assets/audio/youtube-cc/subway-platform-white-noise.opus", import.meta.url).href,
-    new URL("../../../assets/audio/youtube-cc/oedo-ushigome-yanagicho.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/shinjuku-street-walk-tokyolife.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/tokyo-station-shinkansen-concourse.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/ic-gate-hatchonawate.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/escalator-montreal-metro.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/subway-platform-white-noise.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/oedo-ushigome-yanagicho.opus", import.meta.url).href,
   ];
   const resolve = fencedUrlResolver(new Map(urls.map((url) => [url, url])));
   const buffers = await Promise.all(urls.map(async (url) => {
