@@ -50,7 +50,7 @@ test("jumps to the Ikebukuro Central Passage", async ({ page }) => {
   await jumpFromColdOpen(page, "Ikebukuro Station · Central Passage");
   await expect(page).toHaveURL(/\?station=ikebukuro&jump=central&lang=en$/);
   const { x, y } = await hooks.avatar(page);
-  expect(Math.hypot(x - (-25), y - 70)).toBeLessThan(2);
+  expect(Math.hypot(x - (-14), y - 71.5)).toBeLessThan(2);
   expect(await page.evaluate(() => {
     const frame = (window as any).__gteki.openingFrame();
     return frame.cat.y1 - frame.cat.y0;

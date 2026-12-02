@@ -634,13 +634,13 @@ export class App {
       if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
       if (jump) {
         const bundle = this.s.loaded.bundle;
-        const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_mid";
+        const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
         const heading = jump === "sunshine"
           ? spawnHeading(null, null, [
             bundle.nodes.find((node) => node.id === nodeId)!.position,
             bundle.nodes.find((node) => node.id === "sunshine-city-alpa")!.position,
           ])
-          : OPENING_SHOTS.c_mid!.desktop.heading;
+          : OPENING_SHOTS[nodeId]!.desktop.heading;
         if (!this.explorer.walkFromNode(bundle, nodeId, heading)) {
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
           return;

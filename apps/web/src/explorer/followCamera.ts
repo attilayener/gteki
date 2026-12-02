@@ -91,7 +91,7 @@ export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distanc
 /** Authored landmark opening framing; shoulder places the cat just left of centre. */
 export const OPENING_SHOTS: Record<string, { desktop: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number }; phone: { heading: number; distance: number; height: number; pitch: number; fov: number; shoulder: number } }> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
-  c_mid: { desktop: { heading: 52, distance: 1.22, height: 0.85, pitch: -19, fov: 62, shoulder: 0.08 }, phone: { heading: 52, distance: 1.22, height: 0.85, pitch: -19, fov: 66, shoulder: 0.04 } },
+  c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -12, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -12, fov: 64, shoulder: 0 } },
 };
 
 /** Hold immediately in next mode, then release once on guide start or visitor input. */
