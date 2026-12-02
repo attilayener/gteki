@@ -1440,6 +1440,7 @@ buildStation	function	stations/shinjuku/scene/build.ts
 carDoorCenters	function	stations/shinjuku/scene/build.ts
 cladWallGeometry	function	stations/shinjuku/scene/build.ts
 coalesceWallPanels	function	stations/shinjuku/scene/build.ts
+deriveEscalatorShell	function	stations/shinjuku/scene/build.ts
 disposeRetiredGeometries	function	stations/shinjuku/scene/build.ts
 escalatorShellGeometry	function	stations/shinjuku/scene/build.ts
 guardBumpNormals	function	stations/shinjuku/scene/build.ts
