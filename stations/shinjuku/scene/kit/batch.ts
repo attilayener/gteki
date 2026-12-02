@@ -131,6 +131,10 @@ export function batchKitPlacements(args: {
         const length = stableHypot(run.hi.x - run.lo.x, run.hi.y - run.lo.y);
         const sourceLength = combRunM(asset.params)!;
         const sourceRise = Number(asset.params.rise_mm) / 1000;
+        // The dressing GLB was authored against one constant slope between quadratic transitions.
+        const sourceRun = sourceLength - 2 * ESCALATOR_FLAT_M;
+        const sourceTransition = Math.min(0.8, sourceRun / 2);
+        const sourceSlope = sourceRise / (sourceRun - sourceTransition);
         const ux = -Math.sin(p.yaw), uz = -Math.cos(p.yaw);
         const position = geo.getAttribute("position");
         for (let i = 0; i < position.count; i++) {
@@ -138,8 +142,12 @@ export function batchKitPlacements(args: {
           const fitted = along < ESCALATOR_FLAT_M ? along : along > sourceLength - ESCALATOR_FLAT_M
             ? length - (sourceLength - along)
             : ESCALATOR_FLAT_M + (along - ESCALATOR_FLAT_M) * (length - 2 * ESCALATOR_FLAT_M) / (sourceLength - 2 * ESCALATOR_FLAT_M);
+          const x = Math.max(0, Math.min(sourceRun, along - ESCALATOR_FLAT_M));
+          const sourceHeight = x < sourceTransition ? sourceSlope * x * x / (2 * sourceTransition)
+            : x > sourceRun - sourceTransition ? sourceRise - sourceSlope * (sourceRun - x) ** 2 / (2 * sourceTransition)
+            : sourceSlope * (x - sourceTransition / 2);
           position.setXYZ(i, position.getX(i) + ux * (fitted - along),
-            position.getY(i) - FLOOR_LIFT_M + escalatorHeight(fitted, length, run.hi.z - run.lo.z) - escalatorHeight(along, sourceLength, sourceRise),
+            position.getY(i) - FLOOR_LIFT_M + escalatorHeight(fitted, length, run.hi.z - run.lo.z) - sourceHeight,
             position.getZ(i) + uz * (fitted - along));
         }
         geo.computeVertexNormals();
