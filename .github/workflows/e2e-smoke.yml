@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-phone, walk-hud, boot-card]
+        group: [smoke, cold-open-desktop, cold-open-phone, walk-hud, boot-card, ikebukuro-overview]
     steps:
       - uses: actions/checkout@v4
 
@@ -143,10 +143,29 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/01-smoke.spec.ts --project=desktop-chromium --trace=off --grep "station switching"
 
+      - name: Ikebukuro overview (desktop + phone)
+        if: matrix.group == 'ikebukuro-overview'
+        timeout-minutes: 15
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+        run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
+
+      - name: Upload Ikebukuro overview evidence
+        if: matrix.group == 'ikebukuro-overview' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ikebukuro-overview
+          path: |
+            tests/e2e/artifacts/evidence/
+            tests/e2e/artifacts/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
       # Failure only, and small: per-test evidence JSON (records the quality path), screenshots and error
       # context; no HTML report, no traces.
       - name: Upload failure artifacts
-        if: failure()
+        if: failure() && matrix.group != 'ikebukuro-overview'
         uses: actions/upload-artifact@v4
         with:
           name: e2e-smoke-results-${{ matrix.group }}
@@ -200,7 +219,7 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
           GTEKI_GOLDEN_STATION: ${{ matrix.station }}
         run: pnpm exec playwright test specs/29-golden-shots.spec.ts --project=desktop-chromium --trace=off
-      - name: Run Ikebukuro stair cameras on phone
+      - name: Run Ikebukuro stair and south passage cameras on phone
         if: env.RUN_STATION == 'true' && matrix.station == 'ikebukuro' && !cancelled()
         timeout-minutes: 6
         working-directory: tests/e2e

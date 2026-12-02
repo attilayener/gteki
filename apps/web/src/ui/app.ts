@@ -132,6 +132,8 @@ export class App {
     toNote: el("p", "field-note"),
     fromResults: el("div", "results"),
     toResults: el("div", "results"),
+    fields: el("div", "fields"),
+    filterRow: el("div", "filter-row"),
     categoryFilter: el("select", "category-filter"),
     openNowFilter: el("input", "open-now-filter"),
     openNowLabel: el("span"),
@@ -243,6 +245,7 @@ export class App {
     this.renderStationSelect();
     if (typeof matchMedia === "function") {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
+      matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
     const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
@@ -314,7 +317,7 @@ export class App {
     swap.title = this.t.swap;
     swap.setAttribute("aria-label", this.t.swap);
     swap.addEventListener("click", () => this.swap());
-    const fields = el("div", "fields");
+    const fields = this.ui.fields;
     fields.append(fromRow, toRow, swap);
     // #213: narrow both search lists to one POI category. Only the loaded station's own categories are offered.
     this.ui.categoryFilter.addEventListener("change", () => {
@@ -328,7 +331,7 @@ export class App {
         this.renderResults("to");
       }
     });
-    const filterRow = el("div", "filter-row");
+    const filterRow = this.ui.filterRow;
     this.ui.openNowFilter.type = "checkbox";
     this.ui.openNowFilter.checked = this.s.openNow;
     this.ui.openNowFilter.addEventListener("change", () => {
@@ -556,6 +559,7 @@ export class App {
     this.explorer.cancelPendingLoad(entry.key);
     if (!this.coldOpen) this.explorer.coldOpenStreetEnding = false;
     this.s.entry = entry;
+    this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
@@ -819,7 +823,19 @@ export class App {
 
   // ---- Search ----------------------------------------------------------------------
 
+  private positionSearchFilters(): void {
+    const { fields, filterRow } = this.ui;
+    if (this.s.entry?.key === "ikebukuro" && typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches) {
+      fields.before(filterRow);
+    } else {
+      fields.after(filterRow);
+    }
+  }
+
   private poiName(p: Poi): string {
+    if (this.s.entry?.key === "ikebukuro" && this.s.lang === "en" && p.category === "exit" && this.s.loaded) {
+      return poiLabel(this.s.loaded.bundle, p, this.s.lang, this.t);
+    }
     return pick(p.names, this.s.lang) || p.id;
   }
 
@@ -1041,7 +1057,7 @@ export class App {
       const description = h.poi.descriptions?.find((d) => d.lang === this.s.lang)?.text;
       const tags = h.tenant
         ? tenantResultTags(h, this.s.lang, this.t)
-        : [floor, h.matched && h.matched !== this.poiName(h.poi) && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
+        : [floor, h.matched && h.matched !== name.textContent && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
       const distance = nearby?.[i];
       if (distance) {
         if (!floor) {
