@@ -360,6 +360,22 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   const alpa = layouts[1]!;
   const plazaShell = fountainPlazaShell(point, alpa);
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  const cutout = plazaShell.cutout;
+  const atriumCut = (y: number): CutRegion => ({
+    key: {}, clip: null, accepts: normal => Math.abs(normal.y) > 0.9,
+    bounds: new THREE.Box3().setFromPoints(cutout.flatMap(([x, z]) => [
+      new THREE.Vector3(x, y - 0.05, z), new THREE.Vector3(x, y + 0.05, z),
+    ])),
+    planes: [
+      ...cutout.map(([x, z], i) => {
+        const [bx, bz] = cutout[(i + 1) % cutout.length]!;
+        return (p: Vector3) => (p.x - x) * (bz - z) - (p.z - z) * (bx - x);
+      }),
+      p => p.y - (y - 0.05), p => y + 0.05 - p.y,
+    ],
+  });
+  // The street backing is visible from the upper atrium and would cover the B1 stage.
+  cutRegions(landmarks.getObjectByName("ctx_road_landmark_ring")!, [atriumCut(31)], resources);
   layouts.forEach((plan, i) => {
     const site = stores[i]!;
     const [x, z] = doorPoint(site, 0), [nx, nz] = site.outward;
@@ -377,23 +393,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       planes: [p => p.x - aisle + width / 2, p => aisle + width / 2 - p.x, p => p.z - from, p => to - p.z, p => p.y - grade + 0.4, p => grade - 0.3 - p.y],
     };
     const cuts = [opening, well];
-    if (plan === alpa) {
-      // Alpa's street mass has a bottom cap at 1F, across the B1 atrium.
-      const cutout = plazaShell.cutout;
-      cuts.push({
-        key: {}, clip: null, accepts: normal => Math.abs(normal.y) > 0.9,
-        bounds: new THREE.Box3().setFromPoints(cutout.flatMap(([x, z]) => [
-          new THREE.Vector3(x, grade - 0.4, z), new THREE.Vector3(x, grade - 0.3, z),
-        ])),
-        planes: [
-          ...cutout.map(([x, z], i) => {
-            const [bx, bz] = cutout[(i + 1) % cutout.length]!;
-            return (p: Vector3) => (p.x - x) * (bz - z) - (p.z - z) * (bx - x);
-          }),
-          p => p.y - grade + 0.4, p => grade - 0.3 - p.y,
-        ],
-      });
-    }
+    // Alpa's street mass has a bottom cap at 1F, across the B1 atrium.
+    if (plan === alpa) cuts.push(atriumCut(grade - 0.35));
     cutRegions([facades[i]!, overlays[i]!], cuts, resources);
   });
   await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
