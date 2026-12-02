@@ -202,20 +202,21 @@ for (const key of STATIONS) {
       if (b.visible) c.visible++;
     }
 
-    // Reachability of a hidden exit through the UI (runs after every measurement above: it changes the selection).
+    // Exercise the patrol's English exit search even when decluttering hides no labels on Ikebukuro.
+    // Run after the measurements above because searching changes the selection.
     let reach: { label: string; shownAfterSelect: boolean | null; error?: string } | null = null;
-    const target = exitsHidden.find((b) => b.text && !b.searchOnly) ?? null;
+    const target = exitsHidden.find((b) => b.text && !b.searchOnly)?.text ?? (key === "ikebukuro" ? "Exit 27" : null);
     if (target) {
       try {
-        const esc = target.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const capture = key === "ikebukuro" ? shotPath(testInfo, "ikebukuro-exit-search.png") : undefined;
-        await chooseBySearch(page, "to", target.text, new RegExp(`^${esc}$`), capture);
+        await chooseBySearch(page, "to", target, new RegExp(`^${esc}$`), capture);
         await page.waitForTimeout(500);
         await settleLabels(page, 400, 4000);
         const after = (await labelBoxes(page)).boxes;
-        reach = { label: target.text, shownAfterSelect: after.some((b) => b.text === target.text && b.selected && b.visible) };
+        reach = { label: target, shownAfterSelect: after.some((b) => b.text === target && b.selected && b.visible) };
       } catch (e) {
-        reach = { label: target.text, shownAfterSelect: null, error: String(e).slice(0, 300) };
+        reach = { label: target, shownAfterSelect: null, error: String(e).slice(0, 300) };
       }
     }
 
@@ -271,8 +272,8 @@ for (const key of STATIONS) {
     expect.soft(exits.length, "exit labels in the DOM").toBeGreaterThan(0);
     expect.soft(exitsVisible.length, "exit labels on screen in the overview").toBeGreaterThan(0);
     if (reach) {
-      expect.soft(reach.error ?? null, "choosing a hidden exit through search").toBeNull();
-      if (reach.shownAfterSelect !== null) expect.soft(reach.shownAfterSelect, `hidden exit "${reach.label}" shows once chosen as destination`).toBe(true);
+      expect.soft(reach.error ?? null, "choosing an exit through search").toBeNull();
+      if (reach.shownAfterSelect !== null) expect.soft(reach.shownAfterSelect, `exit "${reach.label}" shows once chosen as destination`).toBe(true);
     }
     if (key === "shinjuku" && !process.env.CI) {
       await page.addInitScript(() => {
