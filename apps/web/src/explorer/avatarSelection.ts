@@ -30,12 +30,12 @@ export type AvatarKind = "human" | "cat";
 export type CatGait = "a" | "b";
 export type CatGaitChoice = Partial<Record<"trot" | "run", CatGait>>;
 
-/** Defaults to legacy trot and run A; preview gait letters select both clips, while legacy selects neither. */
+/** Defaults to trot A and run A; preview gait letters select both, while legacy selects neither. */
 export function catGait(params: URLSearchParams): CatGaitChoice | undefined {
   const gait = params.get("catGait");
   if (gait === "legacy") return undefined;
   if (params.get("next") === "1" && (gait === "a" || gait === "b")) return { trot: gait, run: gait };
-  return { run: "a" };
+  return { trot: "a", run: "a" };
 }
 
 /** #854 scripted cat, picked by gteki-lead on 2026-11-06; a placeholder until the Owner sets breed and coat. */

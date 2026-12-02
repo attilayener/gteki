@@ -267,7 +267,7 @@ describe("avatarKind", () => {
 });
 
  it("selects cat trot and run clips independently", () => {
-  for (const [query, expected] of [["", { run: "a" }], ["next=1", { run: "a" }], ["next=1&catGait=a", { trot: "a", run: "a" }], ["next=1&catGait=b", { trot: "b", run: "b" }], ["catGait=legacy", undefined], ["next=1&catGait=legacy", undefined], ["catGait=a", { run: "a" }], ["catGait=b", { run: "a" }], ["catGait=c", { run: "a" }]] as const) {
+  for (const [query, expected] of [["", { trot: "a", run: "a" }], ["next=1", { trot: "a", run: "a" }], ["next=1&catGait=a", { trot: "a", run: "a" }], ["next=1&catGait=b", { trot: "b", run: "b" }], ["catGait=legacy", undefined], ["next=1&catGait=legacy", undefined], ["catGait=a", { trot: "a", run: "a" }], ["catGait=b", { trot: "a", run: "a" }], ["catGait=c", { trot: "a", run: "a" }]] as const) {
     expect(catGait(new URLSearchParams(query))).toEqual(expected);
   }
 });

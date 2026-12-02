@@ -1266,7 +1266,7 @@ def apply_pose(arm, pose):
     if "authored" in pose:
         return apply_authored_pose(arm, pose)
     import bpy
-    from mathutils import Quaternion
+    from mathutils import Matrix, Quaternion, Vector
     kit.reset_pose(arm)
     arm.pose.bones["root"].location = pose["root"]
     yaw = pose.get("yaw", 0.0)
@@ -1274,10 +1274,29 @@ def apply_pose(arm, pose):
         arm.pose.bones["root"].rotation_quaternion = Quaternion((0.0, 0.0, 1.0), yaw)
     set_fk(arm, pose["fk"])
     bpy.context.view_layer.update()
+    if "head_aim" in pose:
+        stabilize_head(arm, pose["head_aim"], pose.get("head_weight", 1.0))
     paw_yaw = pose.get("paw_yaw", {})
     for leg in LEGS:
-        solve_leg(arm, leg, pose["targets"][leg["key"]], pose["paw"].get(leg["key"], 0.0),
-                  paw_yaw.get(leg["key"]))
+        key = leg["key"]
+        target = pose["targets"][key]
+        if "head_aim" in pose:
+            _, _, (proximal, upper, lower) = leg_chain(leg)
+            joint, upper_bone = arm.pose.bones[proximal], arm.pose.bones[upper]
+            reach = target[1] - upper_bone.head.y
+            # Let the shoulder blade and hip swing fore/aft with the long registered step.
+            weight = pose.get("head_weight", 1.0)
+            pitch = Matrix.Rotation(.65 * reach / joint.bone.length * weight, 3, "X")
+            matrix = (pitch @ joint.matrix.to_3x3()).to_4x4()
+            matrix.translation = joint.head
+            # The scapula can also slide a few millimetres at full extension to keep the paw down.
+            upper_head = joint.head + pitch @ (upper_bone.head - joint.head)
+            delta = Vector(target) - upper_head
+            limit = STANCE_RATIO * (upper_bone.bone.length + arm.pose.bones[lower].bone.length)
+            matrix.translation += delta.normalized() * (weight * max(0.0, delta.length - limit))
+            joint.matrix = matrix
+            bpy.context.view_layer.update()
+        solve_leg(arm, leg, target, pose["paw"].get(key, 0.0), paw_yaw.get(key))
 
 
 def tail_fk(base, count=6):
@@ -1287,6 +1306,26 @@ def tail_fk(base, count=6):
         share = (1.0, 0.4, 0.2, 0.1, 0.06, 0.04)[index]
         out[f"tail_0{index + 1}"] = (base[0] * share, base[1] * share, base[2] * share)
     return out
+
+
+def locomotion_tail(phase, run=False):
+    """Lift at the base, then curl forward near the tip with a later sway down the chain."""
+    curve = (-55, -20, -12, -18, -23, -20) if not run else (-55, -22, -14, -18, -23, -20)
+    return {f"tail_0{i + 1}": (math.radians(pitch + 1.3 * math.cos(2 * phase - i * .45)),
+                             0.0, math.radians((3 + i * .4) * math.sin(phase - i * .45)))
+            for i, pitch in enumerate(curve)}
+
+
+def stabilize_head(arm, aim, weight=1.0):
+    """Aim in armature space, leaving the animated neck to carry the head up and down."""
+    import bpy
+    from mathutils import Euler
+    head = arm.pose.bones["head"]
+    target = (Euler(aim, "XYZ").to_quaternion() @ head.bone.matrix_local.to_quaternion())
+    matrix = head.matrix.to_quaternion().slerp(target, weight).to_matrix().to_4x4()
+    matrix.translation = head.head
+    head.matrix = matrix
+    bpy.context.view_layer.update()
 
 
 def stance_targets():
@@ -1335,11 +1374,18 @@ def locomotion_pose(clip, t):
     theta = (gait["hip"] - gait["chest"]) / (SHOULDER_LEVER - HIP_LEVER)
     root_z = -gait["hip"] - HIP_LEVER * theta
     if clip == "walk":
-        bob = 0.003 * math.sin(math.tau * 2.0 * p)
-        flex, pitch = 0.0, 0.0
-        sway = 0.03 * math.sin(math.tau * p)
-        head = (-0.02 * math.sin(math.tau * 2.0 * p), 0.0, 0.02 * math.sin(math.tau * p))
-        tail = (-0.10, 0.0, 0.06 * math.sin(math.tau * p))
+        phase = math.tau * p
+        bob = -0.008 + 0.0055 * math.cos(2 * phase)
+        dip = math.cos(2 * phase - .45)
+        yaw = math.radians(3) * math.sin(phase)
+        roll = math.cos(phase - .06)
+        fk = {
+            "spine_01": (theta, math.radians(-2) * roll, yaw),
+            "spine_02": (math.radians(.7) * dip, 0.0, -.65 * yaw),
+            "spine_03": (0.0, math.radians(7) * roll, -.55 * yaw),
+            "neck": (math.radians(.45) * dip, 0.0, 0.0),
+        }
+        fk.update(locomotion_tail(phase))
     elif clip == "trot":
         bob = 0.003 * math.sin(math.tau * 2.0 * p)
         flex, pitch = 0.0, 0.0
@@ -1353,19 +1399,24 @@ def locomotion_pose(clip, t):
         sway = 0.0
         head = (-0.6 * flex, 0.0, 0.0)
         tail = (-0.24, 0.0, 0.04 * math.sin(math.tau * p))
-    fk = {
-        "spine_01": (theta + pitch, 0.0, sway),
-        "spine_02": (flex, 0.0, sway * 0.5),
-        "spine_03": (flex * 0.5, 0.0, sway * 0.3),
-        "neck": (head[0] * 0.4, 0.0, 0.0),
-        "head": head,
-    }
-    fk.update(tail_fk(tail))
+    if clip != "walk":
+        fk = {
+            "spine_01": (theta + pitch, 0.0, sway),
+            "spine_02": (flex, 0.0, sway * 0.5),
+            "spine_03": (flex * 0.5, 0.0, sway * 0.3),
+            "neck": (head[0] * 0.4, 0.0, 0.0),
+            "head": head,
+        }
+        fk.update(tail_fk(tail))
     targets, paw, paw_yaw = {}, {}, {}
     for leg in LEGS:
         phase = p + gait["offset"][leg["key"]]
+        x = REST_TARGET[leg["key"]][0]
         y, z = foot_path(leg["front"], phase, gait, OFF_EPS[leg["key"]])
         if clip == "walk":
+            y += gait["register_shift"][leg["front"]]
+            side = leg["key"][-1]
+            x = (REST_TARGET[f"fore_{side}"][0] + REST_TARGET[f"hind_{side}"][0]) * .5
             # Lift clear promptly after toe-off instead of sliding through a low swing edge.
             swing = (phase % 1.0 - gait["duty"]) / (1.0 - gait["duty"])
             if swing >= 0.0:
@@ -1375,9 +1426,13 @@ def locomotion_pose(clip, t):
                 # Keep the fore swing lower than the hind at the upright body height.
                 rest_z = REST_DISTAL[True][1] + OFF_EPS[leg["key"]]
                 z = rest_z + (z - rest_z) * 0.75
-        targets[leg["key"]] = (REST_TARGET[leg["key"]][0], y, z)
+        targets[leg["key"]] = (x, y, z)
         paw[leg["key"]] = paw_angle_for(leg, phase, gait)
-    return dict(root=(0.0, 0.0, root_z + bob), fk=fk, targets=targets, paw=paw)
+    pose = dict(root=(0.0, 0.0, root_z + bob), fk=fk, targets=targets, paw=paw)
+    if clip == "walk":
+        pose["root"] = (.0025 * roll, 0.0, root_z + bob)
+        pose["head_aim"] = (math.radians(-1 + 1.2 * dip), 0.0, .2 * yaw)
+    return pose
 
 
 def turn_pose(sign, t):
@@ -1482,11 +1537,16 @@ def blend_pose(a, b, t):
     for name in set(a["fk"]) | set(b["fk"]):
         pa, pb = a["fk"].get(name, (0.0, 0.0, 0.0)), b["fk"].get(name, (0.0, 0.0, 0.0))
         fk[name] = tuple(lerp(x, y, t) for x, y in zip(pa, pb))
-    return dict(root=tuple(lerp(x, y, t) for x, y in zip(a["root"], b["root"])), fk=fk,
+    pose = dict(root=tuple(lerp(x, y, t) for x, y in zip(a["root"], b["root"])), fk=fk,
                 targets={key: tuple(lerp(x, y, t) for x, y in zip(a["targets"][key], b["targets"][key]))
                          for key in a["targets"]},
                 paw={key: lerp(a["paw"].get(key, 0.0), b["paw"].get(key, 0.0), t) for key in a["paw"]},
                 yaw=lerp(a.get("yaw", 0.0), b.get("yaw", 0.0), t))
+    if "head_aim" in b:
+        pose.update(head_aim=b["head_aim"], head_weight=t)
+    elif "head_aim" in a:
+        pose.update(head_aim=a["head_aim"], head_weight=1 - t)
+    return pose
 
 
 def sit_pose(t, sit):
@@ -1550,21 +1610,29 @@ def bake_clip(arm, clip, sit):
     return action
 
 
+def gait_bake_phases(name):
+    phases = {i / 32 for i in range(33)}
+    if name in ("trot_a", "run_a"):
+        # Keep a linear planted interval even when touchdown or toe-off falls between grid keys.
+        phases.update(p % 1.0 for contact in AUTHORED_GAITS[name]["contacts"].values() for p in contact)
+    return sorted(phases)
+
+
 def bake_variant(checker, arm, body, name, sit):
-    """The AD's 32 equal intervals, including the closing key; no authored-key inserts."""
     import bpy
     duration = AUTHORED_GAITS[name]["cycle_s"]
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     arm.animation_data.action = action
     solved, samples = [], []
-    for i in range(33):
-        seconds = i * duration / 32
+    phases = gait_bake_phases(name)
+    for phase in phases:
+        seconds = phase * duration
         frame = seconds * FPS
         bpy.context.scene.frame_set(int(frame), subframe=frame % 1)
         pose = frame_pose(arm, name, frame, sit)
         solved.append(pose_matrices(arm))
-        samples.append((i / 32, pose["ik"]))
+        samples.append((phase, pose["ik"]))
         for bone in arm.pose.bones:
             bone.keyframe_insert("location", frame=frame, group=bone.name)
             bone.keyframe_insert("rotation_quaternion", frame=frame, group=bone.name)
@@ -1572,8 +1640,8 @@ def bake_variant(checker, arm, body, name, sit):
         for key in curve.keyframe_points:
             key.interpolation = "LINEAR"
     worst_head, worst_angle = 0.0, 0.0
-    for i, expected in enumerate(solved):
-        frame = i * duration * FPS / 32
+    for phase, expected in zip(phases, solved):
+        frame = phase * duration * FPS
         bpy.context.scene.frame_set(int(frame), subframe=frame % 1)
         for bone in arm.pose.bones:
             if bone.bone.use_deform:
@@ -2263,11 +2331,12 @@ def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
         if name not in AUTHORED_GAITS:
             continue
         duration = AUTHORED_GAITS[name]["cycle_s"]
+        phases = gait_bake_phases(name)
         for index, sampler in enumerate(animation["samplers"]):
             times, _ = glb_accessor(doc, binary, sampler["input"], {"SCALAR": 1})
-            checker.check(len(times) == 33 and all(abs(t[0]-i*duration/32) <= 1e-4
-                                                 for i, t in enumerate(times)),
-                          f"{name} sampler {index}: 33 uniform times ending at {duration:.6f} s")
+            checker.check(len(times) == len(phases) and all(abs(t[0] - p * duration) <= 1e-4
+                                                           for t, p in zip(times, phases)),
+                          f"{name} sampler {index}: {len(phases)} sample times ending at {duration:.6f} s")
             checker.check(sampler.get("interpolation") == "LINEAR", f"{name} sampler {index}: LINEAR")
     legacy_clip_checks(checker, path, baseline)
     node_names = {node.get("name") for node in doc.get("nodes", [])}
@@ -2499,9 +2568,29 @@ def authored_pose(name, seconds):
             legs[leg]["target_m"] = [stance["x_m"], stance["centre_y_m"]
                                       + stance["sweep_m"]*(.5-elapsed/(end-start)), 0.0]
             legs[leg]["paw_pitch_rad"] = 0.0
-    return {"authored": name, "phase": phase, "root": root,
-            "fk": {bone: sample("fk_xyz_rad", bone, angle=True)
-                   for bone in gait["poses"][0]["fk_xyz_rad"]}, "legs": legs}
+    fk = {bone: sample("fk_xyz_rad", bone, angle=True) for bone in gait["poses"][0]["fk_xyz_rad"]}
+    pose = {"authored": name, "phase": phase, "root": root, "fk": fk, "legs": legs}
+    if name in ("trot_a", "run_a"):
+        angle = math.tau * phase
+        run = name == "run_a"
+        yaw = math.radians(5 if run else 4) * math.sin(angle)
+        roll = math.radians(4 if run else 3) * math.cos(angle)
+        beat = math.cos(2 * angle - .65)
+        # Keep the run's authored gather and extension. The trot adds flex between diagonal beats.
+        pitch = (root["pitch_rad"] + sum(fk[bone][0] for bone in
+                 ("spine_01", "spine_02", "spine_03", "neck", "head"))) if run else math.radians(-1 + 2 * beat)
+        # The gallop's tightest gather already uses the available hind-leg fold.
+        pelvis = smoothstep((abs(math.remainder(phase - .325, 1)) - .04) / .13) if run else 1.0
+        fk["spine_01"][1:] = [-.6 * roll * pelvis, yaw * pelvis]
+        fk["spine_02"][1:] = [0.0, (.3 - pelvis) * yaw]
+        fk["spine_03"][1:] = [1.6 * roll, -.5 * yaw]
+        if not run:
+            fk["spine_02"][0] += math.radians(2) * beat
+            fk["neck"][0] *= .45
+            root["height_offset_m"] -= .004
+        fk.update(locomotion_tail(angle, run))
+        pose["head_aim"] = (pitch, 0.0, .2 * yaw)
+    return pose
 
 
 def supporting(gait, leg, phase):
@@ -2579,6 +2668,8 @@ def apply_authored_pose(arm, pose):
     root.rotation_quaternion = Quaternion((1, 0, 0), pitch)
     set_fk(arm, pose["fk"])
     bpy.context.view_layer.update()
+    if "head_aim" in pose:
+        stabilize_head(arm, pose["head_aim"])
     metrics = {}
     for leg in LEGS:
         channels = pose["legs"][leg["key"]]
@@ -3416,12 +3507,17 @@ def main():
     GAITS = {name: dict(gait) for name, gait in kit.GAITS.items()}
     # This rig's fore chain is short, so the stock run stride swings the leading forepaw too far
     # forward; a shorter, lower stride keeps it under the shoulder.
-    GAITS["walk"].update(travel=0.09, offset={
+    GAITS["walk"].update(offset={
         "hind_L": 0.00, "fore_L": 0.79, "hind_R": 0.50, "fore_R": 0.29})
     GAITS["run"].update(travel=0.14, lift=0.052)
     for gait in GAITS.values():
         gait["travel"] *= ratio
         gait["lift"] *= ratio
+    walk = GAITS["walk"]
+    # The hind paw lands on the last same-side fore print, .79 cycles after that fore touchdown.
+    walk["register_shift"] = {True: -.053, False: .011}
+    fore, hind = (STANCE_CENTRE[front] + walk["register_shift"][front] for front in (True, False))
+    walk["travel"] = (fore - hind) * walk["duty"] / walk["offset"]["fore_L"]
     CALIB = {clip: gait["travel"] / (gait["duty"] * CLIPS[clip]["frames"] / FPS)
              for clip, gait in GAITS.items()}
     CALIB["turn"] = TURN_YAW / (CLIPS["turn_l"]["frames"] / FPS)
