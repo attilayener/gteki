@@ -1,16 +1,16 @@
 import type { StationBundle } from "@gteki/schema";
-import type { Layout, Plan } from "./layout.ts";
+import type { Layout, Plan, SlabPoly } from "./layout.ts";
 import type { FareProtection } from "./fare-fence.ts";
 import restricted from "./fare-restricted.generated.json" with { type: "json" };
 import { contentKey } from "./content-key.ts";
 import { decodeLayoutSnapshot } from "./layout-codec.ts";
 import source from "../data/layout-bake-key.json" with { type: "json" };
 
-export type LayoutSnapshot = { layout: Layout; protection: FareProtection };
+export type LayoutSnapshot = { layout: Layout; protection: FareProtection; roomFill: SlabPoly[] };
 export interface LayoutBake { inputKey: string; sourceKey: string; verified: boolean; snapshot: string }
 
 export function layoutInputKey(bundle: StationBundle, plan: Plan, pitchedCeilings = true): string {
-  return contentKey("layout-bake-v1", bundle, plan, pitchedCeilings, restricted);
+  return contentKey("layout-bake-v2", bundle, plan, pitchedCeilings, restricted);
 }
 
 /** Header keys are checked before the large snapshot string is decoded. Neither text nor decoded data is retained here. */

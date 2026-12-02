@@ -33,6 +33,8 @@ export interface DeclutterItem {
   faded?: boolean;
   /** Shown by the previous pass: it keeps its place when merely touching (hysteresis against flicker). */
   wasVisible?: boolean;
+  /** A recently re-shown pill gets first pick after the route endpoints. */
+  holdVisible?: boolean;
   /** `false` when w/h are an estimate (not yet measured from the DOM). */
   measured?: boolean;
 }
@@ -110,7 +112,9 @@ export function declutter(items: readonly DeclutterItem[], options: DeclutterOpt
 }
 
 function compare(a: DeclutterItem, b: DeclutterItem): number {
-  return a.klass - b.klass
+  return Number(a.klass !== LABEL_CLASS.endpoint) - Number(b.klass !== LABEL_CLASS.endpoint)
+    || Number(Boolean(b.holdVisible)) - Number(Boolean(a.holdVisible))
+    || a.klass - b.klass
     || Number(Boolean(a.faded)) - Number(Boolean(b.faded))
     || Number(!a.routable) - Number(!b.routable)
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

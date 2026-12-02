@@ -1,9 +1,10 @@
 import type * as THREE from "three";
-import type { SceneContext } from "@gteki/scene-api";
+import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 
 type CommuterParts = ReturnType<typeof buildCrowd>["commuterParts"];
+type VisitUpperBody = Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0];
 
 function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, jacket: number, trousers: number, standing = false) {
   const { geo, THIGH_X, THIGH_DY, L_THIGH, L_SHIN, ANKLE_H, CHEST_DY, SHOULDER_X, SHOULDER_DY,
@@ -52,7 +53,21 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
     part(hand, geo.hand, skin);
     return { hand, ankle };
   });
-  return { root, chest, head, limbs, dispose: () => [coat, legs, skin, hair, shoes].forEach(mat => mat.dispose()) };
+  const vertices = (geometry: THREE.BufferGeometry) => {
+    const position = geometry.getAttribute("position");
+    return Array.from({ length: position.count }, (_, i) => new T.Vector3().fromBufferAttribute(position, i));
+  };
+  const torsoVertices = vertices(geo.torso);
+  const headVertices = [...vertices(geo.head), ...vertices(geo.hair0)];
+  return {
+    root, chest, head, limbs,
+    visitUpperBody(visit: VisitUpperBody, instance: number) {
+      if (!root.visible) return;
+      visit(torsoVertices, chest.matrixWorld, instance);
+      visit(headVertices, head.matrixWorld, instance);
+    },
+    dispose: () => [coat, legs, skin, hair, shoes].forEach(mat => mat.dispose()),
+  };
 }
 
 export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, feet: THREE.Vector3, yaw: number, hallY: number) {
@@ -99,6 +114,10 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 
   return {
     root,
+    forEachCommuterUpperBody(visit: VisitUpperBody) {
+      commuter.visitUpperBody(visit, -2);
+      fruit.visitUpperBody(visit, -3);
+    },
     swatTarget: fruit.swatTarget,
     startSwat: fruit.startSwat,
     update: fruit.update,
@@ -190,6 +209,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   let audio: SceneContext["audio"];
   return {
     root: owner.root,
+    visitUpperBody: owner.visitUpperBody,
     swatTarget(position: THREE.Vector3) {
       return elapsed === undefined && position.x < lip.x - 0.22
         && Math.hypot(position.x - lip.x, position.z - lip.z) <= 0.90 ? lip : null;

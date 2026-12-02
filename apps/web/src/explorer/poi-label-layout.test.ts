@@ -20,6 +20,7 @@ type Pose = {
   focusY: number;
   identityRegions: ScreenRect[];
   labels: Label[];
+  commuter?: { min: number[]; max: number[]; matrix: number[] }[];
 };
 
 // Complete flag-off label sets and native chip sizes from the completed Chromium visibility sweeps.
@@ -54,7 +55,17 @@ function renderPose(pose: Pose, measureTries = 0) {
       state: "shown", size: null, decluttered: false, measureTries };
   });
   scene.updateMatrixWorld();
-  const explorer = Object.assign(Object.create(Explorer.prototype) as { updateLabels(): void }, {
+  const explorer = Object.assign(Object.create(Explorer.prototype) as { updateLabels(dt: number): void }, {
+    subjectLabelTime: 0, occluders: [],
+    stationScene: pose.commuter && {
+      forEachCommuterUpperBody(visit: (vertices: THREE.Vector3[], world: THREE.Matrix4, instance: number) => void) {
+        for (const { min, max, matrix } of pose.commuter!) {
+          const vertices = [min[0]!, max[0]!].flatMap(x => [min[1]!, max[1]!].flatMap(y =>
+            [min[2]!, max[2]!].map(z => new THREE.Vector3(x, y, z))));
+          visit(vertices, new THREE.Matrix4().fromArray(matrix), 4);
+        }
+      },
+    },
     camera, mode, viewSize: { w, h }, poiLabels, identityRegions, declutterDirty: true, declutterAt: -Infinity,
     labelAt: new THREE.Vector3(), pos: new THREE.Vector3(0, focusY, 0),
     labelCamPos: camera.position.clone(), labelCamQuat: camera.quaternion.clone().normalize(),
@@ -64,7 +75,7 @@ function renderPose(pose: Pose, measureTries = 0) {
   document.body.append(css.domElement);
   try {
     for (let i = 0; i < 3; i++) {
-      explorer.updateLabels();
+      explorer.updateLabels(1 / 60);
       css.render(scene, camera);
     }
     return poiLabels.flatMap(({ poiId, obj }) => {
@@ -117,4 +128,12 @@ it("shows the slice-route chips after earlier poses used up identity measurement
     renderPose(poses["slice-04-b1-corridor"], 10).some(({ poiId }) => poiId === "poi:exit:5"),
   ];
   expect(retained).toEqual([true, true, true]);
+});
+
+// Desktop Shinjuku ?next=1 at 28 s. The subject box comes from the depth-tested crowd mask.
+it("keeps the faded B1 exit pill clear of the commuter at 28 s", () => {
+  const { box } = captured["shinjuku-b1-28s"];
+  const overlaps = renderPose(poses["shinjuku-b1-28s"]).filter(({ rect }) =>
+    rect.left < box.x1 && rect.right > box.x0 && rect.top < box.y1 && rect.bottom > box.y0);
+  expect(overlaps.map(({ poiId }) => poiId)).toEqual([]);
 });
