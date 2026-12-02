@@ -67,7 +67,7 @@ describe("Explorer.interact", () => {
     expect(sound).not.toHaveBeenCalled();
   });
 
-  it("sits only the cat riding an escalator in the guide", () => {
+  it("keeps the cat standing while riding an escalator in the guide", () => {
     const escalator = [{ fromS: 0, toS: 10, maxMps: 0.75, scales: true, mode: "escalator" as const }];
     const stairs = [{ fromS: 0, toS: 10, maxMps: 0.9, scales: true, mode: "stairs" as const }];
     const idle = { phase: "idle" as const, step: null };
@@ -77,7 +77,7 @@ describe("Explorer.interact", () => {
       e.publishInteraction(idle);
       return setHold;
     };
-    expect(ride({ guide: { s: 5, spans: escalator } })).toHaveBeenLastCalledWith("sit");
+    expect(ride({ guide: { s: 5, spans: escalator } })).toHaveBeenLastCalledWith(null);
     expect(ride({ guide: { s: 5, spans: stairs } })).toHaveBeenLastCalledWith(null);
     expect(ride({ catAvatar: false, guide: { s: 5, spans: escalator } })).toHaveBeenLastCalledWith(null);
   });

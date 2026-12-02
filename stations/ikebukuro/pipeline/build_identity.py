@@ -218,6 +218,8 @@ def generate():
             if width < 0.6:
                 failures.append({'distance': d, 'reason': f'width {width}'})
                 continue
+            # Keep the authored widths for the North Passage boards.
+            width = min(width, {'n_h': 0.6, 'c_n': 1.2}.get(nid, width))
             height = profile_h * 0.90 * scale
             board = {'id': f'identity-{nid}', 'anchor': {'nodeId': nid}, 'kind': 'station-name',
                      'text': {'ja': '池袋', 'kana': 'いけぶくろ', 'en': 'Ikebukuro', 'transfer': TRANSFER},
