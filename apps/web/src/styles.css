@@ -214,7 +214,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { left: auto; right: 16px; transform: none; justify-items: end; }
 
 .hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; }
-.app[data-mode="walk"] .hint { display: block; }
+.app[data-mode="walk"] .hint:not([hidden]) { display: block; }
 
 /* ---- guide mascots (#132): placeholder art; transform/opacity animation only, off for reduced motion and the phone tier ---- */
 .mascot { display: flex; align-items: center; gap: 8px; pointer-events: none; }
@@ -661,6 +661,14 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .top-more-button { cursor: pointer; list-style: none; padding: 4px 10px; }
 .top-more-items { position: absolute; right: 0; top: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 130px; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 8px; }
 .top-more-items button { white-space: nowrap; }
+.landmark-picker { display: grid; gap: 4px; width: max-content; max-width: calc(100vw - 48px); }
+.app:has(.boot-card:not([hidden])) .landmark-picker { display: none; }
+.landmark-picker strong { padding: 4px 8px; }
+.landmark-picker a { display: flex; align-items: center; padding: 8px; color: inherit; border-radius: 6px; text-decoration: none; }
+.landmark-picker a:hover, .landmark-picker a:focus-visible { background: rgba(255, 255, 255, 0.12); }
+@media (max-width: 600px) {
+  .landmark-picker a { min-height: 44px; box-sizing: border-box; }
+}
 .feedback-dialog { box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; background: var(--glass-strong); color: var(--text); }
 .feedback-dialog::backdrop { background: #0008; }
 .feedback-dialog h2 { margin-top: 0; }

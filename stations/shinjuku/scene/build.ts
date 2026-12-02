@@ -6,6 +6,7 @@ import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StationBundle } from "@gteki/schema";
+import { ESCALATOR_MPS } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
 import { centroid, cutWallsByVoids, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
@@ -250,8 +251,7 @@ type Finish = Parameters<typeof soffitHeight>[0];
 /** #49: generic finish for an unmodelled void, not a surveyed station reproduction.
  * These panels belong only to the visible root; never append them to the layout/wall lists.
  */
-/** `finishes` are the drawn soffit panels as roofs, so fixtures can hang from them. */
-export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): { sides: THREE.BufferGeometry | null; soffits: THREE.BufferGeometry | null; finishes: Soffit[] } {
+export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
   const polygon = (rings: XY[][]): polygonClipping.Polygon => rings.map((ring) => ring.map((p) => [p.x, p.y]));
   const ringsOf = (poly: polygonClipping.Polygon): XY[][] => poly.map((ring) => ring.map(([x, y]) => ({ x: x!, y: y! })));
   const strip = (r: Run, margin: number, extend: number): XY[][] => {
@@ -323,7 +323,7 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): {
     ...layout.soffits.filter((s) => !/^shaft-(roof|invert|collar):/.test(s.spaceId)), ...layout.shaftFinishes];
   const snap = (polys: polygonClipping.MultiPolygon): polygonClipping.MultiPolygon => polys.map((poly) => poly.map((ring) =>
     ring.map(([x, y]) => [Math.round(x! * 1e4) / 1e4, Math.round(y! * 1e4) / 1e4])));
-  const walls: { wall: WallSeg; covered: { rings: XY[][]; roof: Finish }[] }[] = [], roofs: THREE.BufferGeometry[] = [], finishes: Soffit[] = [];
+  const walls: { wall: WallSeg; covered: { rings: XY[][]; roof: Finish }[] }[] = [], finishes: Soffit[] = [];
   const runs = layout.runs.filter((r) => r.mode === "escalator");
   const neighbours = runs.map(() => new Set<number>());
   for (let i = 0; i < runs.length; i++) for (let j = 0; j < i; j++) {
@@ -425,12 +425,11 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): {
     const floorId = layout.levels.reduce<Layout["levels"][number] | undefined>((best, lv) => !best || Math.abs(lv.z - lowZ) < Math.abs(best.z - lowZ) ? lv : best, undefined)?.floorId ?? "";
     for (const panel of panels) {
       const finish = { ...roof, floorId, rings: ringsOf(panel) };
-      roofs.push(soffitGeometry(finish));
       finishes.push(finish);
       drawn[runIndex]!.push(finish);
     }
   }
-  const sides: THREE.BufferGeometry[] = [];
+  const sides: { origin: XY; direction: XY; rings: XY[][] }[] = [];
   for (const { wall, covered } of walls) {
     const dx = wall.b.x - wall.a.x, dy = wall.b.y - wall.a.y, length = stableHypot(dx, dy);
     const u = { x: dx / length, y: dy / length };
@@ -457,18 +456,26 @@ export function escalatorShellGeometry(layout: Layout, bundle: StationBundle): {
           return Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-7;
         });
       });
-      const geo = new THREE.ShapeGeometry(shapeFromRings(rings));
-      const pos = geo.attributes.position!, uv = geo.attributes.uv!;
-      for (let i = 0; i < pos.count; i++) {
-        const s = pos.getX(i), z = pos.getY(i);
-        pos.setXYZ(i, wall.a.x + u.x * s, z, -(wall.a.y + u.y * s));
-        uv.setXY(i, s / 2.4, z / 3.2);
-      }
-      geo.computeVertexNormals();
-      sides.push(geo);
+      sides.push({ origin: wall.a, direction: u, rings });
     }
   }
-  return { sides: merged(sides), soffits: merged(roofs), finishes };
+  return { sides, finishes };
+}
+
+/** The drawn soffit panels also locate the fixtures. */
+export function escalatorShellGeometry(layout: Layout, bundle: StationBundle, shell = deriveEscalatorShell(layout, bundle)): { sides: THREE.BufferGeometry | null; soffits: THREE.BufferGeometry | null; finishes: Soffit[] } {
+  const sides = shell.sides.map(({ origin, direction, rings }) => {
+    const geo = new THREE.ShapeGeometry(shapeFromRings(rings));
+    const pos = geo.attributes.position!, uv = geo.attributes.uv!;
+    for (let i = 0; i < pos.count; i++) {
+      const s = pos.getX(i), z = pos.getY(i);
+      pos.setXYZ(i, origin.x + direction.x * s, z, -(origin.y + direction.y * s));
+      uv.setXY(i, s / 2.4, z / 3.2);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  });
+  return { sides: merged(sides), soffits: merged(shell.finishes.map(soffitGeometry)), finishes: shell.finishes };
 }
 
 /** Collision keeps short conservative height bands; rendering can join collinear panels. */
@@ -702,7 +709,7 @@ function cylAlong(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 8): THREE
 // ---------------------------------------------------------------- main
 export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptions): BuiltStation {
   // `let`, not `const`: both are cleared before returning (see the end of this function).
-  let { layout, protection, roomFill, cached } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
+  let { layout, protection, roomFill, cached, escalatorShell } = prepareLayout(bundle, plan, { reuse: opts.reuseLayout, layoutBakeText: opts.layoutBakeText, verifyGeneratedInput: opts.verifyRestrictedInput, pitchedCeilings: opts.pitchedCeilings });
   // Build callbacks share this scope; release the large fetch text before retaining any of them.
   opts = { ...opts, layoutBakeText: undefined };
   markScene("build-layout");
@@ -908,7 +915,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
   // ---- underground fixtures, kept in a separate helper for the surface lane's hook
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
-  const shell = escalatorShellGeometry(layout, bundle);
+  const shell = escalatorShellGeometry(layout, bundle, escalatorShell);
   const emitters = opts.exitLook || opts.previewNext ? [] as UndergroundEmitter[] : undefined;
   const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
   if (preview) for (const roof of preview.roofs) {
@@ -1150,7 +1157,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
           steps.userData = { lo, hi, yaw, count, L3, stepLen };
           root.add(steps);
         }
-        escalators.push({ run: r, steps, speed: 0.5 * (r.travel === 0 ? 0 : (r.a.z <= r.b.z ? 1 : -1) * r.travel) });
+        escalators.push({ run: r, steps, speed: ESCALATOR_MPS * (r.travel === 0 ? 0 : (r.a.z <= r.b.z ? 1 : -1) * r.travel) });
         if (dressedEscalators?.has(r.edgeId)) continue;
         // entry/exit indicators: green arrow where you board, red bar where you must not.
         // Low on the skirt end at the comb, facing the approach (not floating out over the landing).
