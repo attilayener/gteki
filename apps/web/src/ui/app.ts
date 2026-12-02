@@ -635,13 +635,18 @@ export class App {
       if (jump) {
         const bundle = this.s.loaded.bundle;
         const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
+        const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
         const heading = jump === "sunshine"
           ? spawnHeading(null, null, [
-            bundle.nodes.find((node) => node.id === nodeId)!.position,
+            position,
             bundle.nodes.find((node) => node.id === "sunshine-city-alpa")!.position,
           ])
           : OPENING_SHOTS[nodeId]!.desktop.heading;
-        if (!this.explorer.walkFromNode(bundle, nodeId, heading)) {
+        // Leave room above the gates for the overhead Central 2 sign.
+        const walking = jump === "central"
+          ? this.explorer.walkFrom({ x: position.x, y: position.y - 1.3, z: position.z! }, heading)
+          : this.explorer.walkFromNode(bundle, nodeId, heading);
+        if (!walking) {
           this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
           return;
         }
