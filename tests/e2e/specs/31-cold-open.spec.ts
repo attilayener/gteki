@@ -273,17 +273,20 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
   await page.evaluate(() => (window as any).__gteki.simulate(0.90));
   const stopped = await page.evaluate(readFruit);
-  await page.evaluate(() => (window as any).__gteki.simulate(1.6));
+  // Read the owner's reaction before the three-second Swat pose hands motion back to the guide.
+  await page.evaluate(() => (window as any).__gteki.simulate(65 / 60));
+  const reaction = await page.evaluate(readFruit);
+  await page.evaluate(() => (window as any).__gteki.simulate(31 / 60));
   const after = await page.evaluate(readFruit);
   expect(Math.hypot(stopped.x - rolling.x, stopped.z - rolling.z)).toBeGreaterThan(0.04);
   expect(Math.hypot(after.x - stopped.x, after.z - stopped.z)).toBeLessThan(0.01);
   expect(after.height).toBeCloseTo(0.047, 2);
   expect(after.clearance).toBeGreaterThan(0.18);
   expect(after.wallSide).toBe(true);
-  expect(after.inFrame).toBe(true);
-  expect(before.headError - after.headError).toBeGreaterThan(0.6);
-  expect(after.headError).toBeLessThan(0.1);
-  expect(Math.abs(after.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
+  expect(stopped.inFrame).toBe(true);
+  expect(before.headError - reaction.headError).toBeGreaterThan(0.6);
+  expect(reaction.headError).toBeLessThan(0.1);
+  expect(Math.abs(reaction.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
 });
 
 for (const url of ["/", "/?next=1", "/?open=world"])
