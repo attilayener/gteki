@@ -1,9 +1,21 @@
 import type * as THREE from "three";
-import type { SceneContext } from "@gteki/scene-api";
+import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 
 type CommuterParts = ReturnType<typeof buildCrowd>["commuterParts"];
+type VisitUpperBody = Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0];
+
+function propCorners(T: typeof THREE, prop: THREE.Group) {
+  const bounds = new T.Box3();
+  for (const child of prop.children as THREE.Mesh[]) {
+    child.geometry.computeBoundingBox();
+    child.updateMatrix();
+    bounds.union(child.geometry.boundingBox!.clone().applyMatrix4(child.matrix));
+  }
+  const { min, max } = bounds;
+  return [min.x, max.x].flatMap(x => [min.y, max.y].flatMap(y => [min.z, max.z].map(z => new T.Vector3(x, y, z))));
+}
 
 function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, jacket: number, trousers: number, standing = false) {
   const { geo, THIGH_X, THIGH_DY, L_THIGH, L_SHIN, ANKLE_H, CHEST_DY, SHOULDER_X, SHOULDER_DY,
@@ -52,7 +64,21 @@ function buildCommuter(T: typeof THREE, parts: CommuterParts, envMap: THREE.Text
     part(hand, geo.hand, skin);
     return { hand, ankle };
   });
-  return { root, chest, head, limbs, dispose: () => [coat, legs, skin, hair, shoes].forEach(mat => mat.dispose()) };
+  const vertices = (geometry: THREE.BufferGeometry) => {
+    const position = geometry.getAttribute("position");
+    return Array.from({ length: position.count }, (_, i) => new T.Vector3().fromBufferAttribute(position, i));
+  };
+  const torsoVertices = vertices(geo.torso);
+  const headVertices = [...vertices(geo.head), ...vertices(geo.hair0)];
+  return {
+    root, chest, head, limbs,
+    visitUpperBody(visit: VisitUpperBody, instance: number) {
+      if (!root.visible) return;
+      visit(torsoVertices, chest.matrixWorld, instance);
+      visit(headVertices, head.matrixWorld, instance);
+    },
+    dispose: () => [coat, legs, skin, hair, shoes].forEach(mat => mat.dispose()),
+  };
 }
 
 export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envMap: THREE.Texture, feet: THREE.Vector3, yaw: number, hallY: number) {
@@ -95,6 +121,7 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
   mat.position.z += 0.064;
   mat.rotation.x = -0.12;
   mat.scale.set(1.28, 1.04, 1);
+  const matCorners = propCorners(T, mat);
   right.attach(mat);
   commuter.root.position.copy(feet);
   commuter.root.rotation.y = yaw;
@@ -104,6 +131,11 @@ export default function buildEpisode(T: typeof THREE, parts: CommuterParts, envM
 
   return {
     root,
+    forEachCommuterUpperBody(visit: VisitUpperBody) {
+      commuter.visitUpperBody(visit, -2);
+      visit(matCorners, mat.matrixWorld, -2);
+      fruit.visitUpperBody(visit, -3);
+    },
     swatTarget: fruit.swatTarget,
     startSwat: fruit.startSwat,
     update: fruit.update,
@@ -165,6 +197,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   const handle = new T.TubeGeometry(handlePath, 24, 0.010, 5);
   bagParts.push(handle);
   bag.add(new T.Mesh(handle, bagMat));
+  const bagCorners = propCorners(T, bag);
 
   const radius = 0.047;
   const orangeGeometry = new T.SphereGeometry(radius, 18, 12);
@@ -199,6 +232,10 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
   let audio: SceneContext["audio"];
   return {
     root: owner.root,
+    visitUpperBody(visit: VisitUpperBody, instance: number) {
+      owner.visitUpperBody(visit, instance);
+      visit(bagCorners, bag.matrixWorld, instance);
+    },
     swatTarget(position: THREE.Vector3) {
       const ahead = lip.x - position.x;
       if (elapsed !== undefined || Math.abs(position.y - floorY) > 0.3 || ahead < -0.025 || ahead > 0.09 || Math.abs(position.z - lip.z) > 0.14) return null;
@@ -236,7 +273,7 @@ function buildFruitScene(T: typeof THREE, parts: CommuterParts, envMap: THREE.Te
       if (previous < 0.88 && elapsed >= 0.88 && audio) playTileThump(audio);
       const foot = smooth(elapsed, 1.43, 1.67) * (1 - smooth(elapsed, 1.74, 1.86));
       ankle.rotation.x = -0.10 * foot;
-      const look = smooth(elapsed, 1.87, 3.17);
+      const look = smooth(elapsed, 1.76, 2.90);
       owner.chest.rotation.y = T.MathUtils.lerp(0.26, turn * 0.33, look);
       owner.chest.rotation.x = 0.24 * look;
       owner.head.rotation.y = T.MathUtils.lerp(0.68, turn * 0.67, look);

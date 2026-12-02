@@ -489,9 +489,24 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float stripe = smoothstep(2.26-aa, 2.26+aa, deckHeight) - smoothstep(2.35-aa, 2.35+aa, deckHeight);
                 stripeCoverage = stripe * (1. - light.b);
                 float wash = .375 + .435 * smoothstep(.015, .66, deckHeight / platformHeight.y);
-                finish = enamelPanels(vInteriorJoint.x * 2., deckHeight, vec3(.86, .77, .65)) * wash * (1. + .25 * light.r);
+                vec2 point = vInteriorPoint.xz;
+                bool column = point.x > -24.2 && point.x < -22.35 && point.y > -118.1 && point.y < -115.45;
+                float panel = vInteriorJoint.x * (column ? 4. : 2.);
+                finish = enamelPanels(panel, deckHeight, vec3(.86, .77, .65)) * wash * (1. + .25 * light.r);
+                if (column) {
+                  float joint = jointLine((deckHeight - .225) / .60, .005);
+                  float contact = 1. - smoothstep(0., .09, deckHeight);
+                  finish *= 1. - .16 * joint - .16 * contact;
+                }
               ` : ""}
-              ${surface === "floor" ? "finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);" : ""}
+              ${surface === "floor" ? `
+                finish *= vec3(1.19, 1.06, 1.) * (.74 + .30 * light.r - .20 * light.g) * (1. - seam);
+                ${!preview ? `
+                  // Lift the matte landing around the cat without raising the reflected troffers.
+                  float arrivalPad = 1. - smoothstep(3., 11., length(vInteriorPoint.xz - vec2(-20.23, -114.87)));
+                  finish *= 1. + .16 * arrivalPad;
+                ` : ""}
+              ` : ""}
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `

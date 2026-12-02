@@ -107,11 +107,15 @@ type Crowd = ReturnType<typeof buildCrowd>;
 function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
   // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
-  const feet = new T.Vector3(-58.85, -3.23, -205.45);
-  const yaw = -2.48;
+  const feet = new T.Vector3(-58.35, -3.23, -204.75);
+  const yaw = -2.90;
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
+    forEachCommuterUpperBody(visit: Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0]) {
+      scene.forEachCommuterUpperBody?.(visit);
+      episode?.forEachCommuterUpperBody(visit);
+    },
     startPlayablePresentation() {
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
@@ -661,10 +665,12 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const interior = built.interior;
   const crowdInterior = ctx.previewNext ? undefined : interior;
+  let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
       timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
-      crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined)
+      crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
+      source => { forEachCommuterUpperBody = source; })
     : null;
   if (crowd) {
     if (crowdInterior) {
@@ -756,6 +762,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),
     ...(crowd ? {
       reactToCat: crowd.reactToCat,
+      forEachCommuterUpperBody,
       setCameraNearFade: crowd.setCameraNearFade.bind(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
