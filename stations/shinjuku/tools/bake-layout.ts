@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { constants, gunzipSync, gzipSync } from "node:zlib";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import { buildLayout, roomFloorFill, type Plan } from "../scene/layout.ts";
 import { protectFareAndAccess } from "../scene/fare-fence.ts";
@@ -40,7 +40,7 @@ export function bakeLayoutFile(check = false) {
     if (gunzipSync(readFileSync(LAYOUT_BAKED_PATH)).toString("utf8") !== text || readFileSync(keyPath, "utf8") !== keyText)
       throw new Error("layout bake is stale; run bake:layout");
   } else {
-    writeFileSync(LAYOUT_BAKED_PATH, gzipSync(text, { level: 9 }));
+    writeFileSync(LAYOUT_BAKED_PATH, gzipSync(text, { level: 9, strategy: constants.Z_FILTERED }));
     writeFileSync(keyPath, keyText);
   }
   console.log(`${check ? "Checked" : "Wrote"} layout-baked.bin, ${readFileSync(LAYOUT_BAKED_PATH).byteLength} gzip bytes`);
