@@ -311,7 +311,24 @@ export async function loadArrivalDoors(ctx: SceneContext) {
     }
   });
 
-  return { ...platform, dispose() { for (const resource of resources) resource.dispose(); } };
+  let departures: THREE.Mesh | undefined;
+  if (ctx.previewNext) {
+    // Match the core lightbox in build_shinjuku_interior.py.
+    const graphics = interiorGraphics();
+    const face = new THREE.PlaneGeometry(2.76, .66);
+    const uv = face.attributes.uv!;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (260 + 248 * uv.getX(i)) / 1024, (508 - 248 * uv.getY(i)) / 768);
+    }
+    const material = new THREE.MeshBasicMaterial({ map: graphics, toneMapped: false });
+    departures = new THREE.Mesh(face, material);
+    departures.name = "B7-departures-board";
+    departures.position.set(-15.96, -41.01, -107.35);
+    departures.rotation.y = Math.PI + Math.atan2(.29, .957);
+    departures.userData.gteki_role = "decoration";
+    resources.add(graphics).add(face).add(material);
+  }
+  return { ...platform, departures, dispose() { for (const resource of resources) resource.dispose(); } };
 }
 
 export async function loadShaftLook(ctx: SceneContext) {

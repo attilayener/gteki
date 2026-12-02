@@ -72,7 +72,9 @@ describe("ikebukuro crowd", () => {
   });
   it("keeps the return shape and merged phone mesh within the draw budget", () => {
     const c = make(40);
-    expect(Object.keys(c).sort()).toEqual(["dispose", "group", "nearby", "queued", "setCameraFocus", "setCameraNearFade", "update"]);
+    expect(Object.keys(c).sort()).toEqual([
+      "commuterParts", "dispose", "group", "nearby", "queued", "setCameraFocus", "setCameraNearFade", "setStagedCommuter", "update",
+    ]);
     expect(c.group.name).toBe("ikebukuro_crowd");
     expect(c.nearby()).toBe(0);
     const ms = meshes(c);

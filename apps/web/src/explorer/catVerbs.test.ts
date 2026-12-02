@@ -20,7 +20,7 @@ it("holds the shipped cat's haunches down after the free-walk sit command", asyn
   const explorer = Object.assign(Object.create(Explorer.prototype), {
     previewNext: true, catAvatar: true, station: { key: "shinjuku" }, phase: "ready", mode: "walk",
     avatarRig: rig, avatar: new THREE.Group(), camera: new THREE.PerspectiveCamera(),
-    catScreen: new THREE.Vector3(), catVerbBar: { classList: { toggle() {} } },
+    catScreen: new THREE.Vector3(), catVerbBar: { classList: { toggle() {} } }, swatButton: { hidden: true },
     input: { move: () => ({ x: 0, y: 0 }) }, ensureAudio: () => false,
   });
   const hip = rig.root.getObjectByName("hindleg_hip_L")!;
@@ -80,7 +80,7 @@ it.each(["pillar", "side wall"])("a rub blocked by a %s still triggers the commu
     previewNext: true, catAvatar: true, station: { key: "shinjuku" }, phase: "ready", mode: "walk",
     stationScene: { reactToCat },
     pos: new THREE.Vector3(), bodyYaw: 0, avatar: new THREE.Group(), camera: new THREE.PerspectiveCamera(),
-    catScreen: new THREE.Vector3(), catVerbBar: { classList: { toggle() {} } },
+    catScreen: new THREE.Vector3(), catVerbBar: { classList: { toggle() {} } }, swatButton: { hidden: true },
     input: { move: () => ({ x: 0, y: 0 }) }, ensureAudio: () => false,
     colliders: obstacle === "pillar" ? [pillar] : [], colliderTargets: [pillar],
     walls: obstacle === "side wall" ? [{ ax: -1, az: -0.45, bx: 2, bz: -0.45, yMin: 0, yMax: 2 }] : [],

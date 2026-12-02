@@ -104,6 +104,45 @@ function viewerTracker(setViewer: ((pos: { x: number; y: number; z: number }) =>
 /** The shared crowd builder's handle (Ikebukuro's instanced commuters). */
 type Crowd = ReturnType<typeof buildCrowd>;
 
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, exit: ReturnType<typeof surfaceEntrances>[number], envMap: THREE.Texture, hallY: number) {
+  const { THREE: T } = ctx;
+  // Street-side shoulder beside the canopy, outside the guarded stair footprint.
+  const side = Math.max(1.80, exit.halfWidth) + 0.35;
+  const x = exit.top.x - 1.35 * exit.u.x + side * exit.u.y;
+  const y = exit.top.y - 1.35 * exit.u.y - side * exit.u.x;
+  const feet = new T.Vector3(...ctx.enuToRenderer({ x, y, z: 0 }));
+  const yaw = Math.atan2(exit.top.x - x, y - exit.top.y);
+  let disposed = false;
+  let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
+  return {
+    forEachCommuterUpperBody(visit: Parameters<NonNullable<StationScene["forEachCommuterUpperBody"]>>[0]) {
+      scene.forEachCommuterUpperBody?.(visit);
+      episode?.forEachCommuterUpperBody(visit);
+    },
+    startPlayablePresentation() {
+      void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
+        if (disposed) return;
+        episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
+        scene.root.add(episode.root);
+        crowd.setStagedCommuter(feet);
+      });
+    },
+    swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },
+    startSwat(position: THREE.Vector3, audio?: Parameters<NonNullable<StationScene["startAudio"]>>[0]) {
+      return episode!.startSwat(position, audio);
+    },
+    update(dt: number, t: number, camera?: THREE.Camera) {
+      scene.update?.(dt, t, camera);
+      episode?.update(dt);
+    },
+    dispose() {
+      disposed = true;
+      episode?.dispose();
+      scene.dispose();
+    },
+  };
+}
+
 /** update/dispose of the returned scene. They live out here, not inside buildScene, on purpose: a closure
  * keeps its entire defining scope alive, and buildScene's scope holds the layout, the built station and
  * every intermediate array (#72: ~9 MB retained for the life of the scene). Pass only what they use. */
@@ -629,10 +668,12 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   const adapted = crowdEdges(sceneBundle, (id) => layout.nodeZ.get(id) ?? nodes.get(id)?.renderZ ?? 0);
   const interior = built.interior;
   const crowdInterior = ctx.previewNext ? undefined : interior;
+  let forEachCommuterUpperBody: StationScene["forEachCommuterUpperBody"];
   const crowd = envTarget
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
       timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
-      crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined)
+      crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
+      source => { forEachCommuterUpperBody = source; })
     : null;
   if (crowd) {
     if (crowdInterior) {
@@ -724,12 +765,18 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),
     ...(crowd ? {
       reactToCat: crowd.reactToCat,
+      forEachCommuterUpperBody,
       setCameraNearFade: crowd.setCameraNearFade.bind(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
     ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
+  if (ctx.previewNext && crowd && envTarget) {
+    const exit = street.entrances.find(entrance => entrance.id === "poi:exit:1")!;
+    const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
+    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
+  }
   return scene;
 };
 

@@ -418,9 +418,10 @@ export class Explorer {
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
+  private swatButton?: HTMLButtonElement;
   private readonly catVerbPhone = matchMedia(CAT_VERB_PHONE);
   private catStillSeconds = 0;
-  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
+  private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
@@ -504,6 +505,8 @@ export class Explorer {
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
   private declutterVerbDock?: DOMRect;
+  private subjectLabelTime = 0;
+  private subjectLabelHold?: Map<string, number>;
   private readonly viewSize = { w: 1, h: 1 };
   /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
@@ -604,6 +607,7 @@ export class Explorer {
         if (event.code === "KeyM") this.catVerb("meow");
         if (event.code === "KeyG") this.catVerb("sit");
         if (event.code === "KeyR") this.catVerb("rub");
+        if (event.code === "KeyF") this.swat();
       }
     } : undefined);
     this.envProbe.visible = false;
@@ -1548,9 +1552,9 @@ export class Explorer {
       this.avatarMarker = null;
       this.pawShadows = [];
     }
-    if (this.quality === "high" || (this.catAvatar && this.look)) {
+    if (this.quality === "high" || (this.catAvatar && (this.look || this.previewNext))) {
       // A slim marker ring keeps "this is you" readable without outshining the character.
-      const quietCatMarker = this.previewNext && this.catAvatar;
+      const quietCatMarker = this.catAvatar && (this.previewNext || this.look);
       const inner = quietCatMarker ? 0.24 : this.catAvatar ? 0.3 : 0.46;
       const outer = quietCatMarker ? 0.255 : this.catAvatar ? 0.33 : 0.5;
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: quietCatMarker ? 0x83adae : 0x5ef0ff, transparent: true, opacity: quietCatMarker ? 0.18 : 0.38, depthWrite: false }));
@@ -2754,25 +2758,24 @@ export class Explorer {
 
   private arrivalBeaconTime: number | null = null;
 
-  private catPlatformBeacon(): boolean {
-    return this.catAvatar && Boolean(this.look || (this.previewNext && this.station?.key === "shinjuku"))
-      && this.arrivalDestination === "poi:platform:oedo";
+  private hideCatArrivalBeacon(): boolean {
+    return this.mode === "guide" && this.arrivalBeaconTime !== null && this.catAvatar
+      && Boolean(this.look || this.previewNext) && this.arrivalDestination === "poi:platform:oedo";
   }
 
   setArrivalBeacon(arrived: boolean): void {
     if (arrived === (this.arrivalBeaconTime !== null)) return;
     this.arrivalBeaconTime = arrived ? 0 : null;
-    const catFootprint = arrived && this.catPlatformBeacon();
-    const quiet = this.look || catFootprint;
+    const quiet = this.look;
     for (const g of this.routeGroup.children) {
       if (!g.userData.routeMarker || g.userData.routeStart) continue;
       const ring = g.userData.pulse as THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
       ring.geometry.dispose();
-      ring.geometry = new THREE.RingGeometry(catFootprint ? .25 : this.look ? .34 : 0.6,
-        catFootprint ? .30 : arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
+      ring.geometry = new THREE.RingGeometry(this.look ? .34 : 0.6,
+        arrived ? (this.look ? .66 : 1.2) : (this.look ? .44 : 0.8), 40).rotateX(-Math.PI / 2);
       ring.material.opacity = arrived ? (quiet ? .26 : 0.4) : (this.look ? .5 : 0.85);
       (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = quiet ? .14 : 0.28;
-      g.visible = this.routeMarkersVisible && !this.routeQuiet;
+      g.visible = this.routeMarkersVisible && !this.routeQuiet && !this.hideCatArrivalBeacon();
     }
   }
 
@@ -2833,6 +2836,7 @@ export class Explorer {
     for (const g of this.routeGroup.children) if (g.userData.routeMarker) {
       const quiet = this.mode !== "overview";
       g.visible = visible && this.openingState !== "active" && !this.routeQuiet && !(quiet && g.userData.routeStart);
+      if (!g.userData.routeStart && this.hideCatArrivalBeacon()) g.visible = false;
       g.children[0]!.visible = !quiet;
     }
   }
@@ -2981,7 +2985,7 @@ export class Explorer {
    * are budgeted per frame (count and time): a sweep runs when the camera moves, and otherwise once
    * every LABEL_RECHECK_MS.
    */
-  private updateLabels(): void {
+  private updateLabels(dt: number): void {
     const labels = this.poiLabels;
     if (labels.length === 0) return;
     const cam = this.camera;
@@ -3028,7 +3032,7 @@ export class Explorer {
       l.obj.element.classList.toggle("occluded", state === "faded");
       this.declutterDirty = true;
     }
-    this.updateDeclutter();
+    this.updateDeclutter(dt);
     for (const l of labels) {
       const shown = l.state !== "hidden" && !l.decluttered;
       if (shown && l.size && !l.reshownUntil && (l.reshownUntil === null || !l.obj.visible)) {
@@ -3092,24 +3096,131 @@ export class Explorer {
     }
   }
 
+  private poiSubjects(includeCat = true): { kind: "cat" | "commuter"; instance: number; box: ScreenRect }[] {
+    const { w, h } = this.viewSize;
+    const camera = this.camera;
+    const point = new THREE.Vector3();
+    const world = new THREE.Vector3();
+    const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(viewProjection);
+    const sphere = new THREE.Sphere(new THREE.Vector3(), 0.85);
+    const torso = new THREE.Box3();
+    const project = (p: THREE.Vector3) => {
+      point.copy(p).applyMatrix4(viewProjection);
+      if (Math.abs(point.z) <= 1) return { x: (1 + point.x) * w / 2, y: (1 - point.y) * h / 2, world: p.clone() };
+    };
+    const clear = (p: THREE.Vector3) =>
+      this.labelOccluded({ obj: { getWorldPosition: target => target.copy(p) }, occluded: "none" }, { segmentOnly: true, visualOnly: true }) === "none";
+    type Vertex = NonNullable<ReturnType<typeof project>>;
+    // Most edges need one ray. If an edge is hidden, work inward to the first visible posed vertex.
+    const visibleBounds = (vertices: Vertex[]): ScreenRect | null => {
+      if (!vertices.length) return null;
+      const checked = new Map<Vertex, boolean>();
+      const visible = (p: Vertex) => {
+        if (!checked.has(p)) checked.set(p, clear(p.world));
+        return checked.get(p);
+      };
+      const edge = (axis: "x" | "y", direction: number, limit: number) => {
+        const first = vertices.reduce((a, b) => direction * a[axis] < direction * b[axis] ? a : b);
+        const clamp = (n: number) => Math.max(0, Math.min(limit, n));
+        if (visible(first)) return clamp(first[axis]);
+        vertices.sort((a, b) => direction * (a[axis] - b[axis]));
+        const nearest = vertices.find(visible);
+        return nearest && clamp(nearest[axis]);
+      };
+      const x0 = edge("x", 1, w), x1 = edge("x", -1, w);
+      const y0 = edge("y", 1, h), y1 = edge("y", -1, h);
+      return x0 !== undefined && x1 !== undefined && y0 !== undefined && y1 !== undefined ? { x0, x1, y0, y1 } : null;
+    };
+    const subjects = new Map<number, ReturnType<Explorer["poiSubjects"]>[number]>();
+    const view = { x0: 0, y0: 0, x1: w, y1: h };
+    const add = (kind: "cat" | "commuter", instance: number, vertices: Vertex[]) => {
+      const box = visibleBounds(vertices);
+      if (!box || !intersectsRect(view, box)) return;
+      const subject = subjects.get(instance);
+      if (subject) {
+        subject.box.x0 = Math.min(subject.box.x0, box.x0);
+        subject.box.y0 = Math.min(subject.box.y0, box.y0);
+        subject.box.x1 = Math.max(subject.box.x1, box.x1);
+        subject.box.y1 = Math.max(subject.box.y1, box.y1);
+      } else subjects.set(instance, { kind, instance, box });
+    };
+    this.stationScene?.forEachCommuterUpperBody?.((vertices, matrix, instance) => {
+      // Cull each posed body part before projecting its vertices.
+      sphere.center.copy(vertices[0]!).applyMatrix4(matrix);
+      if (!frustum.intersectsSphere(sphere)) return;
+      const points: Vertex[] = [];
+      for (const vertex of vertices) {
+        const p = project(world.copy(vertex).applyMatrix4(matrix));
+        if (p) points.push(p);
+      }
+      const inView = points.filter(p => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
+      if (!points.length) return;
+      if (!inView.length) {
+        // A body part can cross an edge of the viewport with every vertex outside it.
+        torso.makeEmpty();
+        for (const vertex of vertices) torso.expandByPoint(vertex);
+        const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const x of [torso.min.x, torso.max.x]) for (const y of [torso.min.y, torso.max.y]) for (const z of [torso.min.z, torso.max.z]) {
+          world.set(x, y, z).applyMatrix4(matrix).applyMatrix4(camera.matrixWorldInverse);
+          world.z = Math.min(world.z, -camera.near);
+          world.applyMatrix4(camera.projectionMatrix);
+          const px = (1 + world.x) * w / 2, py = (1 - world.y) * h / 2;
+          box.x0 = Math.min(box.x0, px); box.x1 = Math.max(box.x1, px);
+          box.y0 = Math.min(box.y0, py); box.y1 = Math.max(box.y1, py);
+        }
+        if (!intersectsRect(view, box)) return;
+      }
+      const samples = inView.length ? inView : points;
+      const centre = world.set(0, 0, 0);
+      for (const p of samples) centre.add(p.world);
+      centre.multiplyScalar(1 / samples.length);
+      // Fully hidden people are common behind the hall walls. Check the centre and four edges first.
+      const silhouette = [samples.reduce((a, b) => a.x < b.x ? a : b), samples.reduce((a, b) => a.x > b.x ? a : b),
+        samples.reduce((a, b) => a.y < b.y ? a : b), samples.reduce((a, b) => a.y > b.y ? a : b)];
+      if (clear(centre) || silhouette.some(p => clear(p.world))) add("commuter", instance, points);
+    });
+    if (includeCat) {
+      const cat: Vertex[] = [];
+      this.avatar.traverseVisible(object => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
+        for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
+          const p = project(mesh.getVertexPosition(i, world).applyMatrix4(mesh.matrixWorld));
+          if (p) cat.push(p);
+        }
+      });
+      add("cat", -1, cat);
+    }
+    return [...subjects.values()];
+  }
+
   /**
    * Keep labels within the viewport and clear of higher-priority labels after floor and occlusion checks.
    * CSS2D moves the chips every frame with the camera, so their layout follows the same view matrix.
    * Label boxes are measured once in a batched read and cached.
    */
-  private updateDeclutter(): void {
+  private updateDeclutter(dt: number): void {
     const labels = this.poiLabels;
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
     const bar = this.catVerbBar;
     const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
       ? bar.getBoundingClientRect() : undefined;
+    const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
+      ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
+    const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
+    const hold = this.stationScene?.forEachCommuterUpperBody || protectCat
+      ? (this.subjectLabelHold ??= new Map()) : undefined;
+    this.subjectLabelHold = hold;
+    if (hold) this.subjectLabelTime += dt;
     const lastDock = this.declutterVerbDock;
     if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
       this.declutterDirty = true;
       this.declutterVerbDock = dock;
     }
-    if (!this.declutterDirty && this.declutterView?.equals(view)) return;
+    // A paused camera can still have people walking through its frame.
+    if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
     (this.declutterView ??= new THREE.Matrix4()).copy(view);
     // Measure labels the browser has laid out and not yet measured: reads only, so one layout at most.
@@ -3152,8 +3263,36 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
+    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
+    for (const item of items) {
+      if (!subjects.length) break;
+      const { x, y, w, h } = item;
+      const rect = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+      if (!subjects.some(r => intersectsRect(r, rect))) continue;
+      const { hidden, offsetY } = protectIdentityChip(rect, false, subjects, vh);
+      const available = (dx: number, dy: number) => {
+        const moved = { x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy };
+        return !blocked.some(r => intersectsRect(r, moved)) && !this.identityRegions.some(r => intersectsRect(r, moved));
+      };
+      if (!hidden && offsetY && available(0, offsetY)) {
+        item.y += offsetY;
+      } else {
+        const transpose = (r: ScreenRect) => ({ x0: r.y0, x1: r.y1, y0: r.x0, y1: r.x1 });
+        const sideways = protectIdentityChip(transpose(rect), false, subjects.map(transpose).sort((a, b) => a.y0 - b.y0), vw);
+        if (!sideways.hidden && sideways.offsetY && available(sideways.offsetY, 0)) item.x += sideways.offsetY;
+      }
+    }
+    blocked.push(...subjects);
     this.separateEndpointLabels(items, vw, vh, blocked);
-    const keep = declutter(items, { blocked });
+    const available = hold ? items.filter(item => {
+      const { x, y, w, h, id } = item;
+      if (subjects.some(box => intersectsRect(box, { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))) {
+        // A short clear interval between crossing subjects must not flash the pill back on.
+        hold.set(id, this.subjectLabelTime + 0.55);
+      }
+      return (hold.get(id) ?? 0) <= this.subjectLabelTime;
+    }) : items;
+    const keep = declutter(available, { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
       label.decluttered = !keep.has(id);
@@ -3204,7 +3343,7 @@ export class Explorer {
    * else "none". Identity probes only the name rect (`identityOccluded`), stopping at its visible face,
    * and ignores all faces of the same board.
    */
-  private labelOccluded(label: { obj: Pick<THREE.Object3D, "getWorldPosition">; occluded: LabelOcclusion }, options: { ignore?: readonly THREE.Object3D[]; segmentOnly?: boolean } = {}): LabelOcclusion {
+  private labelOccluded(label: { obj: Pick<THREE.Object3D, "getWorldPosition">; occluded: LabelOcclusion }, options: { ignore?: readonly THREE.Object3D[]; segmentOnly?: boolean; visualOnly?: boolean } = {}): LabelOcclusion {
     if (this.occluders.length === 0) return "none";
     const at = label.obj.getWorldPosition(new THREE.Vector3());
     // Labels behind the camera or past its far plane are hidden by the CSS2D renderer; keep their last
@@ -3253,7 +3392,7 @@ export class Explorer {
         if (!o.box.containsPoint(from) && !(ray.intersectBox(o.box, entry) && entry.distanceTo(from) <= far)) continue;
         // Proxies always count, as for the walker (they need not hang under the station root); visual meshes only
         // while drawn under this scene.
-        const proxy = this.proxies.has(o.mesh);
+        const proxy = !options.visualOnly && this.proxies.has(o.mesh);
         if (deforming(o.mesh) || (!proxy && (!inScene(o.mesh, this.scene) || !meshDrawn(o.mesh, this.camera)))) continue;
         const inst = o.mesh as THREE.InstancedMesh;
         if (o.mesh.geometry !== o.geometry || (inst.isInstancedMesh && !o.instanceBoxes)) continue;
@@ -3558,6 +3697,16 @@ export class Explorer {
     const dt = Math.min(0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
+    if (!this.coldOpenStreet) this.startPlayablePresentation();
+  }
+
+  startPlayablePresentation(): void {
+    const station = this.stationScene;
+    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview") {
+      const start = station.startPlayablePresentation;
+      station.startPlayablePresentation = undefined;
+      start();
+    }
   }
 
   private render(dt: number): void {
@@ -3571,7 +3720,7 @@ export class Explorer {
     }
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
-    this.updateLabels();
+    this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }
 
@@ -3640,12 +3789,13 @@ export class Explorer {
     if (this.arrivalBeaconTime !== null) {
       this.arrivalBeaconTime += dt;
       const fade = 1 - Math.max(0, Math.min(1, (this.arrivalBeaconTime - 2) / 0.5));
-      const quiet = this.look || this.catPlatformBeacon();
+      const quiet = this.look;
+      const hideBeacon = this.hideCatArrivalBeacon();
       for (const g of this.routeGroup.children) if (g.userData.routeMarker && !g.userData.routeStart) {
         const ring = g.userData.pulse as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
         ring.material.opacity = (quiet ? .26 : 0.4) * fade;
         (g.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = (quiet ? .14 : 0.28) * fade;
-        g.visible = this.routeMarkersVisible && !this.routeQuiet && fade > 0;
+        g.visible = this.routeMarkersVisible && !this.routeQuiet && !hideBeacon && fade > 0;
       }
     }
     if (this.routeTexture && !this.reducedMotion) this.routeTexture.offset.x -= dt * 0.9;
@@ -3791,6 +3941,7 @@ export class Explorer {
       ["meow", "M", "Meow", "鳴く", "Meow", "鳴く"],
       ["sit", "G", "Sit / groom", "座る・毛づくろい", "Groom", "座る"],
       ["rub", "R", "Rub / sniff", "すり寄る・嗅ぐ", "Rub", "こする"],
+      ["swat", "F", "Swat", "猫パンチ", "Swat", "パンチ"],
     ] as const) {
       const button = document.createElement("button");
       button.type = "button";
@@ -3808,7 +3959,11 @@ export class Explorer {
         compactLabel.setAttribute("aria-hidden", "true");
         button.append(label, compactLabel);
       }
-      button.addEventListener("click", () => this.catVerb(verb));
+      if (verb === "swat") {
+        this.swatButton = button;
+        button.hidden = true;
+      }
+      button.addEventListener("click", () => verb === "swat" ? this.swat() : this.catVerb(verb));
       bar.append(button);
     }
     this.host.append(bar);
@@ -3848,10 +4003,23 @@ export class Explorer {
     if (this.ensureAudio()) playCatGesture(this.audio!.context, this.audio!.master, kind);
   }
 
+  private swat(): void {
+    if (!this.catVerbsActive()) return;
+    const station = this.stationScene;
+    if (!station?.swatTarget) return;
+    const target = station.swatTarget(this.pos);
+    if (!target) return;
+    this.catStillSeconds = 0;
+    const audio = this.ensureAudio() ? this.audio! : null;
+    const swat = station.startSwat!(this.pos, audio ? { context: audio.context, destination: audio.master } : undefined);
+    this.catPose = { kind: "swat", seconds: 0, toward: target, swat };
+  }
+
   private stepCatVerbs(dt: number, speed: number): void {
     const bar = this.catVerbBar!;
     bar.hidden = !this.catVerbsActive();
-    bar.classList.toggle("cat-verbs-shot", !bar.hidden && this.catPose !== null && this.catPose.kind !== "idle");
+    this.swatButton!.hidden = bar.hidden || !this.stationScene?.swatTarget?.(this.pos);
+    bar.classList.toggle("cat-verbs-shot", !bar.hidden && this.catPose !== null && this.catPose.kind !== "idle" && this.catPose.kind !== "swat");
     if (bar.hidden) {
       this.catStillSeconds = 0;
       this.catPose = null;
@@ -3866,7 +4034,9 @@ export class Explorer {
     if (!this.catPose && this.catStillSeconds >= 5) this.catPose = { kind: "idle", seconds: 0 };
     const pose = this.catPose;
     if (pose) pose.seconds += dt;
-    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side);
+    const pawWeight = pose?.swat?.(this.avatar, this.pos, pose.seconds);
+    this.avatarRig?.setCatPose?.(pose?.kind ?? null, pose?.seconds ?? 0, pose?.rub?.side,
+      pose?.kind === "swat" ? pose.toward : undefined, pawWeight);
     if (pose?.rub) {
       const { seconds, rub: { yaw, side, shin, inPlace } } = pose;
       const { target, blend, heading: arcHeading } = this.catRubFrame(yaw, side, shin, seconds);
@@ -4216,7 +4386,7 @@ export class Explorer {
         if (this.sweepCatCamera(diagonal) > Math.max(clear, otherClear) + 0.15) desired.copy(diagonal);
       }
     }
-    const verb = this.catPose?.kind !== "idle" ? this.catPose : null;
+    const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;

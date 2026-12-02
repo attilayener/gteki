@@ -4,6 +4,7 @@
 // parts, jacket over shirt, hair cap, rounded shoes with a darker sole, elbow and knee joints), drawn as
 // one InstancedMesh per part with per-instance colour; no per-agent objects, no physics.
 import type * as THREE_NS from "three";
+import type { StationScene } from "@gteki/scene-api";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildTripTable, pickDestination, queueLimit } from "./crowd-trips.ts";
 import type { TimeBand } from "./time-band.ts";
@@ -554,6 +555,7 @@ export function buildCrowd(
   }[] = [],
   catReactions = false,
   walkSeed = 7,
+  setCommuterUpperBodySource?: (source: NonNullable<StationScene["forEachCommuterUpperBody"]>) => void,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = Math.max(1, Math.round(maxCount * preset.density));
@@ -969,6 +971,8 @@ export function buildCrowd(
 
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
   const catTargets = catReactions ? Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0)) : null;
+  type PassingObstacle = { feet: THREE_NS.Vector3; cat: THREE_NS.Vector3 };
+  let stagedCommuter: (PassingObstacle & { paths: Set<Path> }) | null = null;
   const replyOffsets = catReactions ? new Float64Array(ambientCount) : null;
   const walkerPositions = catReactions && low
     ? Array.from({ length: ambientCount }, () => new THREE.Vector3(Infinity, 0, 0))
@@ -1048,7 +1052,7 @@ export function buildCrowd(
     dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
   }
 
-  function sampleWalker(p: Path, a: Agent, s: number, obstacle: Pick<NonNullable<typeof reaction>, "cat" | "feet"> | null, lastOffset: number, dt: number) {
+  function sampleWalker(p: Path, a: Agent, s: number, obstacle: PassingObstacle | null, lastOffset: number, dt: number) {
     sample(p, s);
     if (!a.forward) dir.negate();
     side.crossVectors(dir, up);
@@ -1067,26 +1071,29 @@ export function buildCrowd(
       max = a.forward ? right : left;
     }
     off = clamp(off, min, max);
-    let desired = off;
-    if (obstacle && Math.abs(pos.y - obstacle.feet.y) < 0.7) {
-      const ax = obstacle.feet.x - pos.x, az = obstacle.feet.z - pos.z;
-      const bx = obstacle.cat.x - pos.x, bz = obstacle.cat.z - pos.z;
-      const aheadA = ax * dir.x + az * dir.z, aheadB = bx * dir.x + bz * dir.z;
-      const acrossA = ax * side.x + az * side.z, acrossB = bx * side.x + bz * side.z;
-      const ahead = Math.max(0, Math.min(aheadA, aheadB), -Math.max(aheadA, aheadB));
-      // Stay on one side of the whole pair as the walker advances along the lane.
-      const left = Math.min(acrossA, acrossB) - 0.76;
-      const right = Math.max(acrossA, acrossB) + 0.76;
-      if (off > left && off < right) {
-        const bypass = left >= min && (right > max || off - left <= right - off) ? left : right <= max ? right
-          : min - left < right - max ? min : max;
-        desired = lerp(off, bypass, 1 - smoothstep(0.72, 1.95, ahead));
-      }
-    }
-    const shift = obstacle ? desired - off : Math.sign(lastOffset) * Math.max(0, Math.abs(lastOffset) - dt * 1.15);
+    const staged = stagedCommuter?.paths.has(p) ? stagedCommuter : null;
+    const desired = staged ? bypassOffset(staged, off, min, max) : off;
+    const shift = obstacle ? bypassOffset(obstacle, desired, min, max) - off : desired !== off ? desired - off
+      : Math.sign(lastOffset) * Math.max(0, Math.abs(lastOffset) - dt * 1.15);
     const placed = clamp(off + shift, min, max);
     pos.addScaledVector(side, placed);
     return placed - off;
+  }
+
+  function bypassOffset(obstacle: PassingObstacle, offset: number, min: number, max: number) {
+    if (Math.abs(pos.y - obstacle.feet.y) >= 0.7) return offset;
+    const ax = obstacle.feet.x - pos.x, az = obstacle.feet.z - pos.z;
+    const bx = obstacle.cat.x - pos.x, bz = obstacle.cat.z - pos.z;
+    const aheadA = ax * dir.x + az * dir.z, aheadB = bx * dir.x + bz * dir.z;
+    const acrossA = ax * side.x + az * side.z, acrossB = bx * side.x + bz * side.z;
+    const ahead = Math.max(0, Math.min(aheadA, aheadB), -Math.max(aheadA, aheadB));
+    // Stay on one side of the whole pair as the walker advances along the lane.
+    const left = Math.min(acrossA, acrossB) - 0.76;
+    const right = Math.max(acrossA, acrossB) + 0.76;
+    if (offset <= left || offset >= right) return offset;
+    const bypass = left >= min && (right > max || offset - left <= right - offset) ? left : right <= max ? right
+      : min - left < right - max ? min : max;
+    return lerp(offset, bypass, 1 - smoothstep(0.72, 1.95, ahead));
   }
 
   function replyDistanceSq(walker: THREE_NS.Vector3, feet: THREE_NS.Vector3, cat: THREE_NS.Vector3) {
@@ -1095,6 +1102,11 @@ export function buildCrowd(
     const lengthSq = x * x + z * z;
     const t = lengthSq ? clamp((dx * x + dz * z) / lengthSq, 0, 1) : 0;
     return Math.abs(walker.y - lerp(feet.y, cat.y, t)) < 0.7 ? (dx - t * x) ** 2 + (dz - t * z) ** 2 : Infinity;
+  }
+
+  function clearanceSq(walker: THREE_NS.Vector3, reply: PassingObstacle | null, staged: PassingObstacle | null) {
+    return Math.min(reply ? replyDistanceSq(walker, reply.feet, reply.cat) : Infinity,
+      staged ? replyDistanceSq(walker, staged.feet, staged.cat) : Infinity);
   }
 
   /* ---------------- pose: chained pivot matrices per person ---------------- */
@@ -1327,13 +1339,14 @@ export function buildCrowd(
         const rem = a.forward ? p.length - a.s : a.s;
         if (rem - step < lineLimit[i]!) move = Math.max(0, rem - lineLimit[i]!);
       }
-      if (obstacle && move > 0) {
+      const staged = stagedCommuter?.paths.has(p) ? stagedCommuter : null;
+      if ((obstacle || staged) && move > 0) {
         const next = a.s + (a.forward ? move : -move);
         sampleWalker(p, a, next, obstacle, lastOffset, dt);
-        const nextDistance = replyDistanceSq(pos, obstacle.feet, obstacle.cat);
+        const nextDistance = clearanceSq(pos, obstacle, staged);
         if (nextDistance < REPLY_CLEARANCE_M ** 2) {
           sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
-          if (nextDistance <= replyDistanceSq(pos, obstacle.feet, obstacle.cat)) move = 0;
+          if (nextDistance <= clearanceSq(pos, obstacle, staged)) move = 0;
         }
       }
       a.s += (a.forward ? 1 : -1) * move;
@@ -1465,7 +1478,7 @@ export function buildCrowd(
       pos.y = floorY;
       // A reply can start with a walker already inside the clearance, especially in a narrow lane.
       // Keep it off screen until its walking path has cleared the pair.
-      const insideReply = obstacle && replyDistanceSq(pos, obstacle.feet, obstacle.cat) < REPLY_CLEARANCE_M ** 2;
+      const insideReply = (obstacle || staged) && clearanceSq(pos, obstacle, staged) < REPLY_CLEARANCE_M ** 2;
       let blocksFocus = false;
       if (cameraFocus && !answer) {
         focusBody.set(pos.x, floorY + 0.9, pos.z).sub(cam);
@@ -1565,9 +1578,64 @@ export function buildCrowd(
   }
   update(0, 0);
 
+  if (setCommuterUpperBodySource) {
+    const vertices = (geometry: THREE_NS.BufferGeometry) => {
+      const position = geometry.getAttribute("position");
+      return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i));
+    };
+    const coat = vertices(geo.torso);
+    const openCoat = [...coat, ...vertices(geo.shirt)];
+    const head = vertices(geo.head);
+    const heads = [geo.hair0, geo.hair1, geo.hair2].map(hair => [...head, ...vertices(hair)]);
+    const matrix = new THREE.Matrix4();
+    const rotation = new THREE.Matrix4();
+    const posed = Array.from({ length: Math.max(openCoat.length, ...heads.map(h => h.length)) }, () => new THREE.Vector3());
+    const lowVertices: THREE_NS.Vector3[] = [];
+    const neck = CHEST_Y + HEAD_PIVOT_DY;
+    setCommuterUpperBodySource(visit => {
+      if (!group.visible) return;
+      const torsoMesh = lowMesh ?? P.torso.mesh;
+      for (let i = 0; i < torsoMesh.count; i++) {
+        torsoMesh.getMatrixAt(i, matrix);
+        if (matrix.elements[5] === 0 || renderFades[i] === 0) continue;
+        matrix.premultiply(torsoMesh.matrixWorld);
+        const look = looks[i]!;
+        const torso = look.open ? openCoat : coat;
+        const hairAndHead = lowMesh && look.hair !== 0 ? head : heads[look.hair]!;
+        if (lowMesh) {
+          const crouch = lowReaction?.getY(i) ?? 0;
+          const glance = lowReaction?.getX(i) ?? 0;
+          rotation.makeRotationX(glance);
+          // Match the merged phone mesh's neck pivot, crouch and lean.
+          for (const [part, scale, height] of [[torso, 1, CHEST_Y], [hairAndHead, HEAD_SCALE, neck]] as const) {
+            lowVertices.length = part.length;
+            for (let j = 0; j < part.length; j++) {
+              const p = posed[j]!.copy(part[j]!).multiplyScalar(scale);
+              if (height === neck) p.applyMatrix4(rotation);
+              p.y += height;
+              p.z += (clamp((p.y - HIPS_Y) * 0.43, 0, 0.28) - RUB_HIP_BACK) * crouch;
+              p.y -= RUB_DROP * crouch;
+              lowVertices[j] = p;
+            }
+            visit(lowVertices, matrix, i);
+          }
+        } else {
+          visit(torso, matrix, i);
+          P.head.mesh.getMatrixAt(i, matrix);
+          visit(hairAndHead, matrix.premultiply(P.head.mesh.matrixWorld), i);
+        }
+      }
+    });
+  }
   return {
     group,
     update,
+    commuterParts: { geo, THIGH_X, THIGH_DY, L_THIGH, L_SHIN, ANKLE_H, CHEST_DY, SHOULDER_X, SHOULDER_DY,
+      L_UPPER_ARM, L_FOREARM, HEAD_PIVOT_DY, HEAD_SCALE },
+    setStagedCommuter(feet: THREE_NS.Vector3) {
+      const nearby = paths.filter(path => path.pts.some((point, i) => i > 0 && replyDistanceSq(feet, path.pts[i - 1]!, point) < 3 ** 2));
+      stagedCommuter = { feet, cat: feet, paths: new Set(nearby) };
+    },
     ...(catTargets ? { reactToCat: (verb: "meow" | "rub", cat: THREE_NS.Vector3): THREE_NS.Vector3 | null => {
       let best = verb === "rub" ? 0.8 ** 2 : 2 ** 2;
       let index = -1;

@@ -889,11 +889,16 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
 
     // platform: platform doors along trackside walls + track bed beyond
     if (isPlatform) {
+      if (platformDoors && platformDoors.departures) g.add(platformDoors.departures);
       const plinth = platformDoors && platformDoors.plinth;
       if (plinth) {
-        const bases = coalesceWallPanels(lv.walls).filter((w) =>
-          (w.kind === "room" || (w.kind === "wall" && !w.finish)) &&
-          Math.abs(w.zMin - lv.z) < .17 && w.zMax >= lv.z + .2);
+        const bases = coalesceWallPanels(lv.walls).filter((w) => {
+          const { x, y } = w.a;
+          // The B7 shaft-side column uses the continuous enamel base at deck height.
+          const column = x > -24.2 && x < -22.35 && y > 115.45 && y < 118.1;
+          return !column && (w.kind === "room" || (w.kind === "wall" && !w.finish)) &&
+            Math.abs(w.zMin - lv.z) < .17 && w.zMax >= lv.z + .2;
+        });
         placePlatformPanels(plinth, bases.map(({ a, b }) => [a, b]), lv.z, g);
       }
       buildPlatformEdge(lv.walls.filter((w) => w.kind === "trackside"), lv.z, g, lv.floorId);

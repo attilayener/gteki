@@ -1401,6 +1401,7 @@ previewBundle	function	stations/shinjuku/gteki/scene.ts
 releaseCaches	const	stations/shinjuku/gteki/scene.ts
 releaseShinjukuCaches	function	stations/shinjuku/gteki/scene.ts
 stairwellRecipeUrl	const	stations/shinjuku/gteki/scene.ts
+buildEpisode	function	stations/shinjuku/gteki/shinjuku-episode.ts
 createTrainSound	function	stations/shinjuku/gteki/train-sound.ts
 rumbleCutoffHz	function	stations/shinjuku/gteki/train-sound.ts
 rumbleLevel	function	stations/shinjuku/gteki/train-sound.ts

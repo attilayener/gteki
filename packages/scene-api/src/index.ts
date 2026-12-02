@@ -106,6 +106,13 @@ export interface StationScene {
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
+  /** Start optional presentation downloads after the host renders its first controllable walk frame. */
+  startPlayablePresentation?(): void;
+  /** The reachable prop's world position; null outside its interaction window. */
+  swatTarget?(position: THREE.Vector3): THREE.Vector3 | null;
+  /** Returns the avatar's per-frame motion and the weight of the paw reach. */
+  startSwat?(position: THREE.Vector3, audio?: SceneContext["audio"]):
+    (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
   spawnPoints?: SpawnPoint[];
@@ -155,6 +162,8 @@ export interface StationScene {
   afterRender?(): void;
   /** Fades scene-owned people out near the camera: fully gone inside startM, untouched beyond endM. 0, 0 turns it off. */
   setCameraNearFade?(startM: number, endM: number): void;
+  /** Visits each drawn commuter's posed head and torso in parts, with a shared instance id. */
+  forEachCommuterUpperBody?(visit: (vertices: readonly THREE.Vector3[], world: THREE.Matrix4, instance: number) => void): void;
   /** Let a nearby visible passer-by answer a cat verb; returns their feet in renderer space. */
   reactToCat?(verb: "meow" | "rub", cat: THREE.Vector3): THREE.Vector3 | null;
   /** Hides crowd bodies between the rendered camera and this renderer-space focus; null disables it. Avatar centre only gates cold-open crowd returns. */
