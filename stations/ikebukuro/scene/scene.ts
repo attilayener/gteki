@@ -570,7 +570,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  const x39LandingGuard = { a: { x: b.x, y: -b.z }, b: { x: eastSouth.x, y: -eastSouth.z }, zMin: b.y, zMax: raised(b).y };
+  const x39LandingGuard = { a: { x: b.x, y: -b.z }, b: { x: eastSouth.x, y: -eastSouth.z }, zMin: b.y, zMax: raised(b).y,
+    source: "procedural", role: "barriers" };
   return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard };
 }
 
