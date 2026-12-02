@@ -4108,7 +4108,7 @@ export class Explorer {
       this.interactionSnapshot = snapshot;
       this.events.onInteraction?.(state);
     }
-    this.avatarRig?.setHold?.(this.catRidingEscalator() || (state.phase === "active" && state.step !== "look") ? "sit" : null);
+    this.avatarRig?.setHold?.(state.phase === "active" && state.step !== "look" ? "sit" : null);
     for (const [id, visual] of this.interactionVisuals ?? []) {
       visual.visible = state.phase === "active" && id === state.nearId && (state.step === "react" || state.step === "give");
     }
