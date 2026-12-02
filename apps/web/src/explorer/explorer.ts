@@ -2639,6 +2639,21 @@ export class Explorer {
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     const routeGround = this.stationScene ? this.sceneGroundTargets : this.groundTargets;
+    // The overview and walking ribbons sample the same steep stretches, except
+    // where the walking ribbon is split at a gap or skips a moving tread.
+    const heights = new Map<string, number | undefined>();
+    const groundHeight = (p: THREE.Vector3) => {
+      const key = `${p.x},${p.y},${p.z}`;
+      if (heights.has(key)) return heights.get(key);
+      this.ray.set(p.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, -1, 0));
+      this.ray.far = 1.2;
+      const hit = castAll(this.ray, routeGround).find((h) => {
+        const material = (h.object as THREE.Mesh).material;
+        return (Array.isArray(material) ? material[h.face?.materialIndex ?? 0] : material)?.visible !== false;
+      });
+      heights.set(key, hit?.point.y);
+      return hit?.point.y;
+    };
     const profile = (points: readonly THREE.Vector3[], fromS?: number): THREE.Vector3[] => {
     const ribbonPoints = [points[0]!];
     for (let i = 1; i < points.length; i++) {
@@ -2650,15 +2665,7 @@ export class Explorer {
         movingTreads = escalators.some(span => midpoint >= span.fromS && midpoint < span.toS);
         fromS += length;
       }
-      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, (p) => {
-        this.ray.set(p.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, -1, 0));
-        this.ray.far = 1.2;
-        const hit = castAll(this.ray, routeGround).find((h) => {
-          const material = (h.object as THREE.Mesh).material;
-          return (Array.isArray(material) ? material[h.face?.materialIndex ?? 0] : material)?.visible !== false;
-        });
-        return hit?.point.y;
-      });
+      const segment = movingTreads ? [a, b] : routeSegmentProfile(a, b, groundHeight);
       ribbonPoints.pop();
       ribbonPoints.push(...segment);
     }

@@ -312,6 +312,9 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     if (meshRecipe) stage++;
     const tree = !replaying && groups.every(g => g.start % 3 === 0 && g.count % 3 === 0) ? currentBvh(geometry) : null;
     const inverse = mesh.matrixWorld.clone().invert();
+    const m = mesh.matrixWorld.elements;
+    // Only axis-aligned transforms preserve the AABB overlap tested by cutBy.
+    const axisAligned = m[1] === 0 && m[2] === 0 && m[4] === 0 && m[6] === 0 && m[8] === 0 && m[9] === 0;
     const vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const triangleBounds = new THREE.Box3();
     const readWorld = (i: number, into: THREE.Vector3) => {
@@ -321,7 +324,9 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     // Reads triangle i's world corners into `vertices` and their bounds into `triangleBounds`.
     const readTriangle = (i: number) => {
       for (let j = 0; j < 3; j++) readWorld(i + j, vertices[j]!);
-      triangleBounds.setFromPoints(vertices);
+      const a = vertices[0]!, b = vertices[1]!, c = vertices[2]!;
+      triangleBounds.min.set(Math.min(a.x, b.x, c.x), Math.min(a.y, b.y, c.y), Math.min(a.z, b.z, c.z));
+      triangleBounds.max.set(Math.max(a.x, b.x, c.x), Math.max(a.y, b.y, c.y), Math.max(a.z, b.z, c.z));
     };
     // Unit normal of the triangle just read, in scratch vectors (same arithmetic as the rebuild's normal below).
     const edgeA = new THREE.Vector3(), edgeB = new THREE.Vector3(), faceNormal = new THREE.Vector3();
@@ -330,6 +335,15 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     const cutBy = (region: CutRegion): boolean => triangleBounds.intersectsBox(region.bounds) && region.accepts(readNormal());
     // Active regions in the grid cells the triangle just read touches, each once, in `active` order.
     const activeIndex = new Map(active.map((region, n) => [region, n] as const));
+    const activeCells = new Map<number, readonly CutRegion[]>();
+    const noRegions: readonly CutRegion[] = [];
+    const cellRegions = (key: number): readonly CutRegion[] => {
+      const cached = activeCells.get(key);
+      if (cached) return cached;
+      const regions = grid.get(key)?.filter(region => activeIndex.has(region)) ?? noRegions;
+      activeCells.set(key, regions);
+      return regions;
+    };
     const nearby: CutRegion[] = [], nearbyStamp = new Map<CutRegion, number>();
     let nearbyTick = 0;
     const nearbyRegions = (): readonly CutRegion[] => {
@@ -337,13 +351,12 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
       const z0 = Math.floor(triangleBounds.min.z / GRID_CELL_M), z1 = Math.floor(triangleBounds.max.z / GRID_CELL_M);
       // A small mesh-local region list can be cheaper than walking the triangle's cells.
       if (active.length <= (x1 - x0 + 1) * (z1 - z0 + 1)) return active;
+      if (x0 === x1 && z0 === z1) return cellRegions(cellKey(x0, z0));
       nearbyTick++; nearby.length = 0;
       for (let ix = x0; ix <= x1; ix++) {
         for (let iz = z0; iz <= z1; iz++) {
-          const cell = grid.get(cellKey(ix, iz));
-          if (!cell) continue;
-          for (const region of cell) {
-            if (!activeIndex.has(region) || nearbyStamp.get(region) === nearbyTick) continue;
+          for (const region of cellRegions(cellKey(ix, iz))) {
+            if (nearbyStamp.get(region) === nearbyTick) continue;
             nearbyStamp.set(region, nearbyTick); nearby.push(region);
           }
         }
@@ -360,9 +373,13 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
       return false;
     };
     const hasCut = replaying ? replaying.hasCut : tree && mesh.matrixWorld.determinant() !== 0 ? active.some(region => {
-      const localBounds = region.bounds.clone().applyMatrix4(inverse);
-      const sphere = localBounds.getBoundingSphere(new THREE.Sphere()), candidates: number[] = [];
-      tree.pointCandidates(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius + 1e-6, candidates);
+      const local = region.bounds.clone().applyMatrix4(inverse);
+      const candidates: number[] = [];
+      if (axisAligned) tree.boxCandidates(local.min.x, local.min.y, local.min.z, local.max.x, local.max.y, local.max.z, candidates);
+      else {
+        const sphere = local.getBoundingSphere(new THREE.Sphere());
+        tree.pointCandidates(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius + 1e-6, candidates);
+      }
       return candidates.some(id => {
         const i = id * 3;
         if (!groups.some(g => i >= g.start && i + 3 <= Math.min(g.start + g.count, count))) return false;
@@ -398,6 +415,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
     if (largeShared) result.largeSharedVertices.push(position.count);
     const attrs = Object.entries(geometry.attributes);
     const output: Record<string, number[]> = Object.fromEntries(attrs.map(([name]) => [name, []]));
+    const streams = attrs.map(([name, attr]) => ({ attr, out: output[name]! }));
     const outGroups: { start: number; count: number; materialIndex: number }[] = [];
     let removed = 0;
     const touched: CutRegion[] = [];
@@ -537,7 +555,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
           if (draft) draft.codes.push(i * 2);
           for (let j = 0; j < 3; j++) {
             const k = index ? index.getX(i + j) : i + j;
-            for (const [name, attr] of attrs) for (let n = 0; n < attr.itemSize; n++) output[name]!.push(attr.getComponent(k, n));
+            for (const { attr, out } of streams) for (let n = 0; n < attr.itemSize; n++) out.push(attr.getComponent(k, n));
           }
           continue;
         }
@@ -545,7 +563,7 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
         for (const poly of clipTriangle(regionsToClip, faceNormal, true)) for (let j = 1; j + 1 < poly.length; j++) {
           const tri = [poly[0]!, poly[j]!, poly[j + 1]!];
           if (draft) { draft.codes.push(i * 2 + 1); for (const v of tri) { const [u, w] = baryUV(v); draft.weights.push(u, w); } }
-          for (const v of tri) for (const [name, attr] of attrs) for (let n = 0; n < attr.itemSize; n++) output[name]!.push(componentOf(v, attr, n, corners));
+          for (const v of tri) for (const { attr, out } of streams) for (let n = 0; n < attr.itemSize; n++) out.push(componentOf(v, attr, n, corners));
         }
       }
       outGroups.push({ start, count: output.position!.length / position.itemSize - start, materialIndex: group.materialIndex ?? 0 });
