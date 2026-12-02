@@ -11,6 +11,7 @@ import { type AccessFences, buildAccessFences } from "./fences.ts";
 import { type KitGraph, type KitManifest, loadKit } from "./kit.ts";
 import { type CatalogPlacement, lazyKitCatalog } from "./kit_catalog_loader.ts";
 import { type ColumnsFile, loadColumnKit } from "./kit_columns.ts";
+import { applyCentralLook, buildCentralLook } from "./central-look.ts";
 import { type Opening, type Shop, loadShopKit } from "./kit_shops.ts";
 import { loadSignKit } from "./kit_signs.ts";
 import { buildCrowd, type Lane } from "./crowd.ts";
@@ -296,6 +297,7 @@ function attachSurfaceData(THREE: ThreeNS, byRole: Map<string, THREE_NS.Mesh[]>)
     const idx = m.geometry.index;
     m.geometry.setAttribute("aNose", new THREE.BufferAttribute(noseDistances(worldPositions(THREE, m), idx ? idx.array : null), 1));
   }
+  return floors;
 }
 
 /** Small studio-like environment for reflections, built with ctx.THREE (no example imports). */
@@ -621,7 +623,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     enuToRenderer: ctx.enuToRenderer,
     fenceCollider: fences.collider,
   });
-  attachSurfaceData(THREE, meshesByRole);
+  const floors = attachSurfaceData(THREE, meshesByRole);
   root.add(gltf.scene, ...extra);
   const backingPositions = underfloorBacking.triangles.flatMap(({ enu }) => enu.flatMap(([x, y, z]) =>
     ctx.enuToRenderer({ x: x!, y: y!, z: z! })));
@@ -779,6 +781,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
+  const centralLook = ctx.previewNext && baked
+    ? buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns)
+    : null;
+  if (centralLook) applyCentralLook(mats.byRole, centralLook);
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
@@ -962,6 +968,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       }
       crowd.dispose();
       mats.dispose();
+      centralLook?.lamps.dispose();
+      centralLook?.joints.dispose();
       finishes.dispose();
       kit.dispose();
       columnKit.dispose();
