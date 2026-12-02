@@ -67,6 +67,7 @@ function renderPose(pose: Pose, measureTries = 0) {
       },
     },
     camera, mode, viewSize: { w, h }, poiLabels, identityRegions, declutterDirty: true, declutterAt: -Infinity,
+    host: css.domElement,
     labelAt: new THREE.Vector3(), pos: new THREE.Vector3(0, focusY, 0),
     labelCamPos: camera.position.clone(), labelCamQuat: camera.quaternion.clone().normalize(),
     labelMode: mode, labelCamFov: fov, labelCamAspect: w / h,
@@ -136,4 +137,11 @@ it("keeps the faded B1 exit pill clear of the commuter at 28 s", () => {
   const overlaps = renderPose(poses["shinjuku-b1-28s"]).filter(({ rect }) =>
     rect.left < box.x1 && rect.right > box.x0 && rect.top < box.y1 && rect.bottom > box.y0);
   expect(overlaps.map(({ poiId }) => poiId)).toEqual([]);
+});
+
+it("keeps overview pills at the same positions when a commuter crosses them", () => {
+  const capturedPose = poses["shinjuku-b1-28s"];
+  const pose: Pose = { ...capturedPose, mode: "overview", labels: capturedPose.labels.filter(([id]) => id === "poi:exit:5") };
+  const positions = (p: Pose) => renderPose(p).map(({ rect }) => [rect.x, rect.y]);
+  expect(positions(pose)).toEqual(positions({ ...pose, commuter: undefined }));
 });
