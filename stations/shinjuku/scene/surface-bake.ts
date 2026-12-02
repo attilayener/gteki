@@ -23,17 +23,20 @@ import type { Layout, Plan } from "./layout.ts";
 import { surfaceBuildingFootprints, surfaceCanopyWalls, surfaceColumns, surfacePadWalls, withSurfaceMemo, type SurfaceSeed } from "./surface-layout.ts";
 import { surfaceKerbs, surfaceLampRails, surfacePaving, surfaceStreets } from "./surface-street.ts";
 import type { SurfaceData } from "./surface-data.ts";
+import depatoRollout from "../data/depato-rollout.json";
 
 /** Bump when the derivation code (not its inputs) changes, so old tables are ignored rather than trusted. */
-export const SURFACE_BAKE_VERSION = 1;
+export const SURFACE_BAKE_VERSION = 2;
 
 export type BakedSurfaceValues = {
   surfaceStreets: ReturnType<typeof surfaceStreets>;
   surfacePaving: ReturnType<typeof surfacePaving>;
   surfaceKerbs: ReturnType<typeof surfaceKerbs>;
   surfaceLampRails: ReturnType<typeof surfaceLampRails>;
+  previewSurfaceLampRails: ReturnType<typeof surfaceLampRails>;
   surfaceBuildingFootprints: ReturnType<typeof surfaceBuildingFootprints>;
   surfacePadWalls: ReturnType<typeof surfacePadWalls>;
+  previewSurfacePadWalls: ReturnType<typeof surfacePadWalls>;
   surfaceColumns: ReturnType<typeof surfaceColumns>;
   surfaceCanopyWalls: ReturnType<typeof surfaceCanopyWalls>;
 };
@@ -47,11 +50,13 @@ const packEdges = (edges: Edge[]) => edges.map(({ a, b }) => [a.x, a.y, b.x, b.y
 const unpackEdges = (rows: number[][]): Edge[] => rows.map(([ax, ay, bx, by]) => ({ a: { x: ax!, y: ay! }, b: { x: bx!, y: by! } }));
 /** Kerb and rail edges are thousands of tiny {a:{x,y},b:{x,y}} objects; store them as [ax, ay, bx, by] rows. */
 export function packValues(values: BakedSurfaceValues): string {
-  return JSON.stringify({ ...values, surfaceKerbs: packEdges(values.surfaceKerbs), surfaceLampRails: packEdges(values.surfaceLampRails) });
+  return JSON.stringify({ ...values, surfaceKerbs: packEdges(values.surfaceKerbs), surfaceLampRails: packEdges(values.surfaceLampRails),
+    previewSurfaceLampRails: packEdges(values.previewSurfaceLampRails) });
 }
 export function unpackValues(json: string): BakedSurfaceValues {
-  const raw = JSON.parse(json) as BakedSurfaceValues & { surfaceKerbs: number[][]; surfaceLampRails: number[][] };
-  return { ...raw, surfaceKerbs: unpackEdges(raw.surfaceKerbs), surfaceLampRails: unpackEdges(raw.surfaceLampRails) };
+  const raw = JSON.parse(json) as BakedSurfaceValues & { surfaceKerbs: number[][]; surfaceLampRails: number[][]; previewSurfaceLampRails: number[][] };
+  return { ...raw, surfaceKerbs: unpackEdges(raw.surfaceKerbs), surfaceLampRails: unpackEdges(raw.surfaceLampRails),
+    previewSurfaceLampRails: unpackEdges(raw.previewSurfaceLampRails) };
 }
 
 export function bakedFileText(baked: BakedSurface, sourceKey: string): string {
@@ -69,7 +74,7 @@ export function layoutFingerprintInput(layout: Layout) {
 
 /** Everything the derivations read: the street data, the station bundle, the plan and the built layout. */
 export function surfaceInputKey(surface: SurfaceData, bundle: StationBundle, plan: Plan, layout: Layout): string {
-  return contentKey("surface-bake", SURFACE_BAKE_VERSION, surface, bundle, plan, layoutFingerprintInput(layout));
+  return contentKey("surface-bake", SURFACE_BAKE_VERSION, surface, bundle, plan, layoutFingerprintInput(layout), depatoRollout);
 }
 
 /** Fresh derivation, exactly what the street layer computes without a table. */
@@ -79,8 +84,10 @@ export function deriveSurface(surface: SurfaceData, layout: Layout, bundle: Stat
     surfacePaving: surfacePaving(surface, layout, bundle),
     surfaceKerbs: surfaceKerbs(surface, layout, bundle),
     surfaceLampRails: surfaceLampRails(surface, layout, bundle),
+    previewSurfaceLampRails: surfaceLampRails(surface, layout, bundle, true),
     surfaceBuildingFootprints: surfaceBuildingFootprints(surface, layout, bundle),
     surfacePadWalls: surfacePadWalls(layout, bundle),
+    previewSurfacePadWalls: surfacePadWalls(layout, bundle, true),
     surfaceColumns: surfaceColumns(layout, bundle),
     surfaceCanopyWalls: surfaceCanopyWalls(layout, bundle),
   }));
