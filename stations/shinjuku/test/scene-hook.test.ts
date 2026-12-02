@@ -3,8 +3,9 @@ import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { seeThroughMeshes, type StationScene } from "@gteki/scene-api";
+import { CAT_NPC_FADE } from "../../../apps/web/src/explorer/followCamera.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
-import { buildScene } from "../gteki/scene.ts";
+import { assembleScene, buildScene } from "../gteki/scene.ts";
 
 const { bundle } = loadShinjukuBundle();
 
@@ -43,6 +44,37 @@ describe("shared-explorer scene hook: camera caps", () => {
       expect(scene.cameraBlockers).not.toContain(o);
       expect(scene.colliders).not.toContain(o);
       expect(scene.walkable).not.toContain(o);
+    }
+  });
+
+  it("drops a real B1 commuter inside the cat camera's near-fade band (#1792)", () => {
+    const station = assembleScene({
+      THREE: { ...THREE, PMREMGenerator: class {
+        fromScene() { return new THREE.WebGLRenderTarget(1, 1); }
+        dispose() {}
+      } } as unknown as typeof THREE,
+      renderer: {} as THREE.WebGLRenderer,
+      bundle,
+      quality: "low",
+      enuToRenderer: ({ x, y, z }) => [x, z, -y],
+    } as Parameters<typeof assembleScene>[0]);
+    try {
+      const people = station.root.getObjectByName("crowd_low") as THREE.InstancedMesh;
+      const pose = new THREE.Matrix4();
+      const index = Array.from({ length: people.count }, (_, i) => i).find(i => {
+        people.getMatrixAt(i, pose);
+        return Math.abs(pose.elements[13]! + 7.8) < 0.1;
+      })!;
+      people.getMatrixAt(index, pose);
+      expect(pose.determinant()).not.toBe(0);
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.setFromMatrixPosition(pose).add(new THREE.Vector3(2, 1.1, 0));
+      station.setCameraNearFade!(CAT_NPC_FADE.startM, CAT_NPC_FADE.endM);
+      station.update!(0, 0, camera);
+      people.getMatrixAt(index, pose);
+      expect(pose.determinant()).toBe(0);
+    } finally {
+      station.dispose();
     }
   });
 
