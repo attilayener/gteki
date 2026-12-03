@@ -19,9 +19,13 @@ CEILING = SURVEY["height"]
 RECIPE = "tools/blender/build_central_kit.py"
 PROVENANCE = "Original procedural geometry and letter meshes by GTEki contributors; apps/web/src/kit-sheet/assets/PROVENANCE.md"
 
+# #1831 Central B1 wall: linearized #dedee0 multiplied by the ceramic tint.
+CERAMIC = (.9350, .8254, .6410)
+
 for name, color, roughness in (
     ("ivory", (.80, .77, .69), .32), ("stone", (.22, .21, .20), .50),
-    ("trim", (.39, .36, .31), .31), ("dark", (.16, .15, .14), .46),
+    ("ceramic", CERAMIC, .42), ("ceramic_joint", tuple(c * (1 - .58) for c in CERAMIC), .42),
+    ("plinth", (.075, .061, .046), .50), ("dark", (.16, .15, .14), .46),
     ("bronze", (.48, .33, .22), .32), ("yellow", (1.0, .76, .075), .48),
     ("joint", (.56, .39, .08), .62), ("shelf", (.48, .38, .27), .55),
     ("jade", (.34, .66, .49), .55), ("sienna", (.82, .40, .23), .55),
@@ -55,19 +59,18 @@ def lettering(part, text, x, y, z, size, material):
 def column(asset):
     x, y = (SURVEY["width"] / 2 + .02, SURVEY["depth"] / 2 + .02)
     trim = asset.part(bevel=.003)
-    trim.box((-x+.042, -y+.042, 0), (x-.042, y-.042, .148), mat("stone"))
-    trim.box((-x+.012, -y+.012, .127), (x-.012, y-.012, CEILING-.048), mat("dark"))
-    trim.box((-x+.026, -y+.026, CEILING-.10), (x-.026, y-.026, CEILING-.027), mat("stone"))
-    trim.box((-x-.016, -y-.016, CEILING-.031), (x+.016, y+.016, CEILING), mat("trim"))
+    trim.box((-x+.004, -y+.004, 0), (x-.004, y-.004, .30), mat("plinth"))
+    trim.box((-x+.005, -y+.005, .30), (x-.005, y-.005, CEILING-.018), mat("ceramic_joint"))
+    trim.box((-x-.004, -y-.004, CEILING-.018), (x+.004, y+.004, CEILING), mat("ceramic_joint"))
     panels = asset.part(bevel=.0025)
     for row in range(4):
-        lo = .145 + row * (CEILING-.254) / 4
-        hi = .145 + (row+1) * (CEILING-.254) / 4 - .006
-        for a, b in ((-x+.008, -.003), (.003, x-.008)):
-            panels.box((a, -y, lo), (b, -y+.018, hi), mat("ivory"))
-            panels.box((a, y-.018, lo), (b, y, hi), mat("ivory"))
-        panels.box((-x, -y+.008, lo), (-x+.018, y-.008, hi), mat("ivory"))
-        panels.box((x-.018, -y+.008, lo), (x, y-.008, hi), mat("ivory"))
+        lo = .30 + row * (CEILING-.318) / 4
+        hi = .30 + (row+1) * (CEILING-.318) / 4 - .005
+        for a, b in ((-x+.006, -.0025), (.0025, x-.006)):
+            panels.box((a, -y, lo), (b, -y+.018, hi), mat("ceramic"))
+            panels.box((a, y-.018, lo), (b, y, hi), mat("ceramic"))
+        panels.box((-x, -y+.006, lo), (-x+.018, y-.006, hi), mat("ceramic"))
+        panels.box((x-.018, -y+.006, lo), (x, y-.006, hi), mat("ceramic"))
 
 
 def cove(asset):

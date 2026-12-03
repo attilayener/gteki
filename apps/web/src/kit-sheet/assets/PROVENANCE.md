@@ -4,7 +4,7 @@ GTEki contributors authored the ten GLBs in Blender 5.2.2. Each embeds `gteki-as
 
 | Asset | Dimension basis |
 | --- | --- |
-| Column | Ikebukuro PLATEAU `col_035` in `stations/ikebukuro/scene/columns.json` (0.913 × 0.866 × 2.827 m). The existing column kit adds 20 mm of cladding clearance per face. The panel envelope is 0.953 × 0.906 m and the collar overhangs by another 16 mm per face. |
+| Column | Ikebukuro PLATEAU `col_035` in `stations/ikebukuro/scene/columns.json` (0.913 × 0.866 × 2.827 m). The panel envelope is 0.953 × 0.906 m and the slim collar overhangs by 4 mm per face. The ceramic and 300 mm plinth use the Central B1 wall palette from #1831. |
 | Cove | The library linear luminaire is 1,200 × 130 mm. The 1,500 × 620 mm baffle folds above a 1,440 × 540 mm slot at the ceiling plane. |
 | Lightbox | The 1.92 m sample has a 720 mm high, 104 mm deep housing, its top at 2.63 m and its rod mounts at 2.827 m. Phone rods use six sides. |
 | Shopfront | The library shopfront supplies the 2.4 × 2.8 m bay. The clear glass is set back 176 mm. The 1.46 m deep room includes three original display racks and procedural product boxes behind the main portal and both side windows. |

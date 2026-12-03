@@ -180,6 +180,11 @@ async function install(
           const infill = new THREE.PlaneGeometry(bay.width + .024, bay.height + .024)
             .translate(0, bay.height / 2, .028);
           add(new THREE.Mesh(infill, finish), bayMount);
+        } else {
+          // Meet the recessed display soffit at the top of each surveyed window.
+          const header = new THREE.PlaneGeometry(bay.width + .024, .14)
+            .translate(0, bay.height - .058, .028);
+          add(new THREE.Mesh(header, finish), bayMount);
         }
       }
       const spill = new THREE.PlaneGeometry(quality === "high" ? 9.2 : 7.2, 6.8, 12, 12)

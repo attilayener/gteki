@@ -89,9 +89,17 @@ async function lightboxFaces(THREE: typeof Three, faces: readonly {
     paint.fillRect(0, y + 150, width, 4);
     const unit = (width - 24) / blocks.reduce((total, b) => total + 1.15 + b.exits.length + 3 * b.gates.length, 0);
     let x = 12;
-    for (const block of blocks) {
-      paint.fillStyle = "#26312c";
-      label(arrows[block.arrow ?? "up"] ?? "↑", x + 8, y + 200, 40, unit);
+    for (const [i, block] of blocks.entries()) {
+      const arrow = arrows[block.arrow ?? "up"] ?? "↑";
+      if (i === 0 && arrow === "↑") {
+        paint.fillStyle = "#ffd200";
+        paint.fillRect(x + 4, y + 161, 1.15 * unit - 8, 55);
+        paint.fillStyle = "#202525";
+        centredLabel(arrow, x + .575 * unit, y + 188.5, 40, 1.15 * unit - 18);
+      } else {
+        paint.fillStyle = "#26312c";
+        label(arrow, x + 8, y + 200, 40, unit);
+      }
       x += 1.15 * unit;
       for (const exit of block.exits) {
         paint.fillStyle = "#ffd200";
