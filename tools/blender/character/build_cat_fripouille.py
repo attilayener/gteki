@@ -2781,8 +2781,9 @@ def authored_pose(name, seconds):
                                        - .003 * math.cos(2 * math.tau * (phase - .105)))
             # The right hind paw is airborne here. Extend it just enough to
             # keep the gathered hock in the authored bend range.
-            legs["hind_R"]["target_m"][2] -= (.0025 * smoothstep((phase - .331) / .019)
-                                                 * smoothstep((.410 - phase) / .040))
+            early = smoothstep((phase - .275) / .013) * smoothstep((.320 - phase) / .020)
+            late = smoothstep((phase - .331) / .019) * smoothstep((.410 - phase) / .040)
+            legs["hind_R"]["target_m"][2] -= .0014 * early + .0025 * late
         fk.update(locomotion_tail(angle, run))
         pose["head_aim"] = (pitch, 0.0, .2 * yaw)
     return pose
