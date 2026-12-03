@@ -1,0 +1,17 @@
+{
+  "asset": "commuter-style1.glb",
+  "issue": 1826,
+  "builtWith": "Blender 5.2",
+  "source": {
+    "creator": "Quaternius",
+    "archiveSha256": "cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724",
+    "file": "Unreal-Godot/UAL1_Standard.glb",
+    "sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997",
+    "license": "LicenseRef-Quaternius-UAL-CC0-archive",
+    "clips": ["Walk_Loop", "Idle_Loop"]
+  },
+  "reference": "assets/library/source/commuter-style1/style1.jpg",
+  "derivativeLicense": "CC-BY-4.0",
+  "credit": "GTEki contributors",
+  "builder": "tools/blender/character/build_commuter_style1.py"
+}

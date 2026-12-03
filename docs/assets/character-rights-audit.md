@@ -75,7 +75,7 @@ They are in `.p0_rights/` at the root of the Lane E worktree. The folder is untr
 
 ## 5. Style 1 commuter image-to-3D proof (#1826)
 
-Sources checked 2026-12-03 JST. The selected route runs TRELLIS locally on Apple Silicon. Hugging Face serves the public checkpoints only. No hosted Space or hosted inference terms apply to this route.
+Sources checked 2026-12-03 JST. **TRELLIS not used** in the character asset. The 2026-12-04 JST route B decision replaces the stopped Apple Silicon attempt with Blender tailoring of the audited Standard UAL mannequin in §2. The new finish, coat and accessories follow the CC0 reference below. The original UAL rig, retained hand weights and in-place `Walk_Loop` and `Idle_Loop` are from the hashed archive. The table preserves the earlier research record.
 
 | Component | Version, license and source |
 | --- | --- |

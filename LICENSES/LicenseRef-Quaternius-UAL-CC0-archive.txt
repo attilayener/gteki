@@ -1,0 +1,10 @@
+Quaternius Universal Animation Library, Standard archive
+
+Verified archive: Universal Animation Library[Standard].zip, itch.io upload 17958403.
+SHA-256: cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724.
+The archive's License.txt dedicates the models under CC0 1.0 Universal and
+credits @Quaternius. The full dedication is in LICENSES/CC0-1.0.txt.
+
+See docs/assets/character-rights-audit.md §2 for the in-archive license and
+source GLB hashes, checked 2026-10-24 JST. This pointer covers the retained
+mesh, rig, and motion from that exact copy.

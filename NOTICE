@@ -319,6 +319,14 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        removed), skeleton re-derived and bones renamed, ear bones added and
        reweighted, animation clips authored.
 
+   4.15 Style 1 commuter proof (#1826)
+       Ships: apps/web/public/avatars/commuter-style1.glb and its provenance
+       sidecar. The retained hand mesh and weights, skeleton, and Walk_Loop
+       and Idle_Loop came from the audited CC0 Quaternius UAL Standard
+       archive (LicenseRef-Quaternius-UAL-CC0-archive). The new mesh work,
+       clothing, accessories and texture are CC-BY-4.0, GTEki contributors.
+       The CC0 style sheet is recorded in the character rights audit.
+
 5. NOTO SANS JP - SIL Open Font License 1.1 (OFL-1.1)
    © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
    Upstream: https://github.com/notofonts/noto-cjk/tree/Sans2.004

@@ -86,6 +86,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
+# #1826 Style 1 combines original tailoring with the audited UAL rig, hands and clips.
+[[annotations]]
+path = "apps/web/public/avatars/commuter-style1.glb"
+precedence = "override"
+SPDX-FileCopyrightText = "GTEki contributors; Quaternius (CC0 source)"
+SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-Quaternius-UAL-CC0-archive"
+
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------
 # #1826 Style 1 commuter reference, approved 2026-12-03 JST. See the character rights audit.
 [[annotations]]
