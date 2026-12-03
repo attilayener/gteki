@@ -57,7 +57,7 @@ it("plays the station layers after a failed recording fetch and the next zone", 
   const logged = vi.spyOn(console, "error");
   let scene: ReturnType<typeof assembleScene> | undefined;
   try {
-    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: true,
+    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: false,
       enuToRenderer: ({ x, y, z }) => [x, z, -y],
     } as Parameters<typeof assembleScene>[0]);
     scene.startAudio!({ context, destination });

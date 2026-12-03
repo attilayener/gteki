@@ -277,7 +277,7 @@ async function stationRecordings(context: AudioContext) {
   };
 }
 
-function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
+function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
   let acoustics: ReturnType<typeof createZoneAcoustics> | null = null;
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let streetAmbience: ReturnType<typeof createStreetAmbience> | null = null;
@@ -290,10 +290,10 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    const initialize = (recorded?: Awaited<ReturnType<typeof stationRecordings>>) => {
+    const initialize = (recorded: Awaited<ReturnType<typeof stationRecordings>>) => {
       if (disposed) return;
       ambience = createAmbience(audio.context, acoustics!.input, recorded);
-      streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded?.street);
+      streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded.street);
       streetAmbience.setZone(zone);
       const graphNodes = bundle.nodes;
       const siteAt = (n: (typeof graphNodes)[number]): V3 => {
@@ -305,17 +305,17 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
         destination: acoustics!.input,
         isMuted: audio.isMuted,
         stationNameJa: "新宿",
-        ...(recorded ? { gateBuffer: recorded.gate, speech: null } : {}),
+        gateBuffer: recorded.gate,
+        speech: null,
         sites: {
           gates: graphNodes.filter((n) => n.kind === "ticket_gate").map(siteAt),
           announce: graphNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "escalator_end").map(siteAt),
           chime: [],
         },
       });
-      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded?.train });
-      if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
+      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded.train });
+      escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
     };
-    if (!previewNext) return initialize();
     const loadRecordings = (retryOnFailure: boolean) => {
       void stationRecordings(audio.context).then(initialize, (error: unknown) => {
         console.error("J11 station audio failed", error);
@@ -770,10 +770,10 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   }
   markScene("shops-placement");
 
-  const audio = stationAudio(ctx, crowd, built.trainAudio, ctx.previewNext ? built.escalators.map(({ run }) => ({
+  const audio = stationAudio(ctx, crowd, built.trainAudio, built.escalators.map(({ run }) => ({
     a: { x: run.a.x, y: run.a.z, z: -run.a.y },
     b: { x: run.b.x, y: run.b.z, z: -run.b.y },
-  })) : []);
+  })));
 
   const spawnPoints: SpawnPoint[] = (ctx.bundle.spawnNodeIds ?? []).flatMap((id) => {
     const n = nodes.get(id);

@@ -2182,7 +2182,7 @@ export class App {
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
       }
-      if (this.explorer.previewNext && this.s.entry?.key === "shinjuku") {
+      if (this.s.entry?.key === "shinjuku") {
         void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
           for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {
             src.append(el("li", undefined, line.slice(line.indexOf(': "') + 2)));

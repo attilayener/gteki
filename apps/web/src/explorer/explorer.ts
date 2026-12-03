@@ -411,7 +411,7 @@ export class Explorer {
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
    */
   private stationAudio: GainNode | null = null;
-  /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
+  /** Shinjuku recordings wait for the first ready frame or cold-open poster lift. */
   private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
@@ -1593,7 +1593,14 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
-    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
+    this.stationAudioDeferred = station.key === "shinjuku";
+    const audio = this.audio;
+    const limitAudio = this.previewNext || this.stationAudioDeferred;
+    if (audio && limitAudio !== (audio.output !== audio.master)) {
+      audio.master.disconnect();
+      if (audio.output !== audio.master) audio.output.disconnect();
+      audio.output = this.connectAudioOutput(audio.context, audio.master, limitAudio);
+    }
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
@@ -4200,7 +4207,7 @@ export class Explorer {
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
     const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
-    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+    if (this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
     }
@@ -4884,21 +4891,27 @@ export class Explorer {
       const context = new Ctor();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
-      let output: AudioNode = master;
-      if (this.previewNext) {
-        const ceiling = context.createWaveShaper();
-        // Limit at 4× the mix rate, with margin for the reconstruction filter.
-        ceiling.oversample = "4x";
-        ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
-        output = master.connect(ceiling);
-      }
-      output.connect(context.destination);
+      const output = this.connectAudioOutput(context, master, this.previewNext || this.station?.key === "shinjuku");
       this.audio = { context, master, output };
     } catch {
       return false;
     }
     this.startStationAudio();
     return true;
+  }
+
+  private connectAudioOutput(context: AudioContext, master: GainNode, limit: boolean): AudioNode {
+    if (!limit) {
+      master.connect(context.destination);
+      return master;
+    }
+    const ceiling = context.createWaveShaper();
+    // Limit at 4× the mix rate, with margin for the reconstruction filter.
+    ceiling.oversample = "4x";
+    ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
+    master.connect(ceiling);
+    ceiling.connect(context.destination);
+    return ceiling;
   }
 
   private startStationAudio(): void {
