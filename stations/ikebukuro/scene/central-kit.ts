@@ -163,6 +163,13 @@ async function install(
         points.setY(i, ground(x + point.x - origin.x, y - point.z + origin.z, opening.base_z) - origin.y + .012);
       }
       add(new THREE.Mesh(spill, floorWash), mount);
+      if (quality === "high") {
+        // Light the solid surround beside the storefront without passing a wash over the glass.
+        for (const side of [-1, 1]) {
+          const bounce = new THREE.PlaneGeometry(3.1, 2.72).translate(side * 3.62, 1.36, .068);
+          add(new THREE.Mesh(bounce, wallWash), mount);
+        }
+      }
     }
     if (key === "east") {
       const { x, y, z, normalDeg } = placements.eastWall;
