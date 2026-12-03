@@ -1739,6 +1739,18 @@ sources.push({
   retrievedAt: "2026-11-29T02:35:00+09:00",
   datasetDate: "2026-11",
 });
+sources.push({
+  id: "gteki-shinjuku-interior",
+  title: "GTEki Shinjuku B1 and B7 interior kit",
+  publisher: "GTEki contributors",
+  url: "https://github.com/nurockplayer/gteki/blob/main/tools/blender/build_shinjuku_interior.py",
+  license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+  rights: "REUSABLE_WITH_CONDITIONS",
+  attribution: "GTEki contributors, CC BY 4.0. Original illustrative station dressing.",
+  modified: false,
+  retrievedAt: "2026-11-29T11:26:42+09:00",
+  datasetDate: "2026-11",
+});
 assets.push(
   {
     id: "exit1-look",
@@ -1769,6 +1781,15 @@ assets.push(
     sourceIds: [LOOK_SOURCE_ID],
     files: ["assets/look/platform-dusk.webp", "assets/look/platform-anime.webp"],
     derivation: "Original glazed screen doors and room skirting with UV1 Cycles lightmaps, fitted to the B7 platform. Visual modules follow the existing door animation.",
+  },
+  {
+    id: "interior-look",
+    uri: "assets/look/gteki_shinjuku_interior.glb",
+    format: "glb",
+    floorIds: ["toei-nwd-m1", "toei-nwd-m6"],
+    role: "visual",
+    sourceIds: ["gteki-shinjuku-interior"],
+    derivation: "Original render-only Blender corridor and platform dressing. One mesh per level with vertex shading and a shared procedural graphics atlas.",
   },
 );
 
