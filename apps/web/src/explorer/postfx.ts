@@ -12,16 +12,17 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { FloorReflectionPass } from "./floorReflectionPass.ts";
+import { FLOOR_REFLECTION_DEFAULTS, FloorReflectionPass, type FloorReflectionSettings } from "./floorReflectionPass.ts";
 import { avatarDitherActive, ditherFade, sanitizeAvatarFade } from "./avatarDither.ts";
 
 export interface PostFxSettings {
-  bloom: { strength: number; radius: number; threshold: number };
+  bloom: { strength: number; radius: number; threshold: number; emittersOnly?: boolean };
   ao: { blend: number; radius: number; distanceFallOff: number; thickness: number };
   grade: { contrast: number; saturation: number; vignette: number; lift: number };
   msaa: number;
   /** Screen-space floor reflections (reuse GTAO's depth/normal buffers). */
   reflections: boolean;
+  reflectionSettings?: FloorReflectionSettings;
 }
 
 export const POSTFX_HIGH: PostFxSettings = {
@@ -38,6 +39,45 @@ export const POSTFX_SHINJUKU_V2: PostFxSettings = {
   ao: { ...POSTFX_HIGH.ao, blend: 0.24, radius: 0.18 },
   grade: { contrast: 1.02, saturation: 1.06, vignette: 0.025, lift: 0.004 },
   reflections: false,
+};
+
+export const POSTFX_NEXT: PostFxSettings = {
+  ...POSTFX_HIGH,
+  bloom: { strength: 0.16, radius: 0, threshold: 1.05, emittersOnly: true },
+  ao: { ...POSTFX_HIGH.ao, blend: 0.45, radius: 0.36 },
+  grade: { contrast: 1.06, saturation: 1.12, vignette: 0.06, lift: 0.036 },
+  reflectionSettings: { ...FLOOR_REFLECTION_DEFAULTS, blur: 2.2, emittersOnly: true },
+};
+
+const EmitterBloomShader = {
+  name: "GtekiEmitterBloom",
+  uniforms: { tDiffuse: { value: null }, strength: { value: 0 }, threshold: { value: 0 } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float strength, threshold;
+    varying vec2 vUv;
+    vec3 emitter(vec4 sampleColor) {
+      float coverage = clamp(sampleColor.a - 1.0, 0.0, 1.0);
+      float luma = dot(sampleColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      return sampleColor.rgb * coverage * smoothstep(threshold, threshold + 0.15, luma);
+    }
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec2 pixel = 1.0 / vec2(textureSize(tDiffuse, 0));
+      vec3 glow = vec3(0.0);
+      // Full-resolution tent filter: no sample reaches beyond the adjacent eight pixels.
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 offset = vec2(float(x), float(y));
+          float weight = (2.0 - abs(offset.x)) * (2.0 - abs(offset.y));
+          glow += emitter(texture2D(tDiffuse, vUv + pixel * offset)) * weight;
+        }
+      }
+      gl_FragColor = vec4(base.rgb + glow * (strength / 16.0), base.a);
+    }`,
 };
 
 /** QA-only URL override; every value except 0/off/false preserves the selected tier's setting. */
@@ -181,7 +221,7 @@ export class FadeAwareGTAOPass extends GTAOPass {
 export class PostFx {
   readonly composer: EffectComposer;
   private readonly gtao: FadeAwareGTAOPass;
-  private readonly bloom: UnrealBloomPass;
+  private readonly bloom: UnrealBloomPass | ShaderPass;
   private readonly grade: ShaderPass;
   private readonly reflections?: FloorReflectionPass;
 
@@ -201,13 +241,24 @@ export class PostFx {
     this.gtao = new FadeAwareGTAOPass(scene, camera, size.x, size.y);
     this.gtao.blendIntensity = settings.ao.blend;
     this.gtao.updateGtaoMaterial({ radius: settings.ao.radius, distanceFallOff: settings.ao.distanceFallOff, thickness: settings.ao.thickness });
+    const b = settings.bloom;
+    if (b.emittersOnly || settings.reflectionSettings?.emittersOnly) {
+      // AO multiplies the lit RGB. Keep the RenderPass alpha channel for the emitter coverage.
+      this.gtao.blendMaterial.blendSrcAlpha = THREE.ZeroFactor;
+      this.gtao.blendMaterial.blendDstAlpha = THREE.OneFactor;
+    }
     this.composer.addPass(this.gtao);
     if (settings.reflections) {
-      this.reflections = new FloorReflectionPass(camera, this.gtao.depthTexture, this.gtao.normalTexture, undefined, hiDpi ? 0.25 : 0.5);
+      this.reflections = new FloorReflectionPass(camera, this.gtao.depthTexture, this.gtao.normalTexture, settings.reflectionSettings, hiDpi ? 0.25 : 0.5);
       this.composer.addPass(this.reflections);
     }
-    const b = settings.bloom;
-    this.bloom = new UnrealBloomPass(size, b.strength, b.radius, b.threshold);
+    if (b.emittersOnly) {
+      this.bloom = new ShaderPass(EmitterBloomShader);
+      this.bloom.uniforms.strength!.value = b.strength;
+      this.bloom.uniforms.threshold!.value = b.threshold;
+    } else {
+      this.bloom = new UnrealBloomPass(size, b.strength, b.radius, b.threshold);
+    }
     this.bloom.enabled = b.strength > 0;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -232,7 +283,7 @@ export class PostFx {
 
   /** Per-station bloom threshold (see lighting.ts BLOOM_THRESHOLD). */
   setBloomThreshold(threshold: number): void {
-    this.bloom.threshold = threshold;
+    if (this.bloom instanceof UnrealBloomPass) this.bloom.threshold = threshold;
   }
 
   /** Mirrors a dithered `avatar` into GTAO and so the floor reflection (both read GTAO's depth/normals); null clears it. */
