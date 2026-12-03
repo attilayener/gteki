@@ -1586,7 +1586,8 @@ export function buildCrowd(
           const otherInQueue = lineOf[otherIndex]! >= 0;
           const shouldTurn = headOn ? otherInQueue || i > otherIndex || other.waiting > 0
             : other.path !== a.path && a.waiting >= 0.3 + (i % 7) * 0.1;
-          if (gi < 0 && (shouldTurn || a.waiting >= 0.75) && step > 0) {
+          const stalled = a.waiting >= 0.75 && !gateIndex.has(a.dest ?? "");
+          if (gi < 0 && (shouldTurn || stalled) && step > 0) {
             const previousHeading = Math.atan2(dir.x, dir.z);
             a.forward = !a.forward;
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around
