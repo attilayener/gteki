@@ -1894,14 +1894,9 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    let name = this.destinationLabel();
-    if (this.s.lang === "en" && this.s.destination?.id === "poi:platform:oedo") {
-      // The compact card uses the line and platform descriptor from the full POI name.
-      name = name.replace(/^.+ \(([^)]+)\) (.+)$/, "$1 $2");
-    }
     const card = this.arrived && this.seibuGuide ? { line: text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
-      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name, t: this.t, lang: this.s.lang, next: true });
+      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
