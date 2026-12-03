@@ -37,6 +37,30 @@ describe("ikebukuro crowd", () => {
     crowd.dispose();
   });
 
+  it("gets all three walkers moving through a blocked junction", () => {
+    const approach = { ...edges[0]!, geometry: [{ x: 0, y: 0, z: 0 }, { x: 3.4, y: 0, z: 0 }] };
+    const turn = { ...edges[1]!, from: "a", geometry: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 4, z: 0 }] };
+    const lane = { stepM: 100, left: [0.8], right: [0.8] };
+    const crowd = buildCrowd(THREE, [approach, turn], toRenderer, 3, new THREE.Texture(),
+      { e1: lane, e2: lane }, undefined, [], undefined, [], false, 73);
+    const mesh = named(crowd, "torso"), matrix = new THREE.Matrix4();
+    const previous = Array.from({ length: 3 }, () => new THREE.Vector3());
+    const foot = new THREE.Vector3();
+    const travelled = [0, 0, 0];
+    for (let frame = 0; frame <= 480; frame++) {
+      crowd.update(frame ? 1 / 60 : 0, frame / 60);
+      for (const [i, prior] of previous.entries()) {
+        mesh.getMatrixAt(i, matrix);
+        foot.setFromMatrixPosition(matrix);
+        const distance = prior.distanceTo(foot);
+        if (frame > 120 && distance <= 0.25) travelled[i]! += distance;
+        prior.copy(foot);
+      }
+    }
+    crowd.dispose();
+    expect(Math.min(...travelled)).toBeGreaterThanOrEqual(1);
+  });
+
   it("walks past the cat and stopped responder without entering the space between them", () => {
     const lane = { ...edges[0]!, geometry: [{ x: 0, y: 0, z: 0 }, { x: 14, y: 0, z: 0 }] };
     const crowd = buildCrowd(THREE, [lane], toRenderer, 7, new THREE.Texture(),

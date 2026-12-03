@@ -21,6 +21,8 @@ export interface Lane { stepM: number; left: number[]; right: number[] }
 interface Agent {
   path: number; forward: boolean; s: number; speed: number; offset: number; phase: number; bobPhase: number; hiddenUntil: number;
   waiting: number;
+  /** Rendered heading while easing into a traffic turn. */
+  turnHeading?: number;
   /** Node this commuter is walking to (a dead-end), or null when it has no onward route to one. */
   dest: string | null;
   /** Seconds spent standing at the front of a gate line this visit. */
@@ -1584,7 +1586,8 @@ export function buildCrowd(
           const otherInQueue = lineOf[otherIndex]! >= 0;
           const shouldTurn = headOn ? otherInQueue || i > otherIndex || other.waiting > 0
             : other.path !== a.path && a.waiting >= 0.3 + (i % 7) * 0.1;
-          if (gi < 0 && shouldTurn && step > 0) {
+          if (gi < 0 && (shouldTurn || a.waiting >= 0.75) && step > 0) {
+            const previousHeading = Math.atan2(dir.x, dir.z);
             a.forward = !a.forward;
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around
             const back = a.s + (a.forward ? step : -step);
@@ -1595,6 +1598,7 @@ export function buildCrowd(
               move = step;
               if (replyOffsets) replyOffsets[i] = shift;
               a.waiting = 0;
+              a.turnHeading ??= previousHeading;
               setDest(a);
             } else {
               // Stay facing the route if there is no room to retreat. The other walker can yield.
@@ -1625,6 +1629,15 @@ export function buildCrowd(
       }
       if (!person) previous.copy(pos);
       let heading = Math.atan2(dir.x, dir.z);
+      if (a.turnHeading !== undefined) {
+        const delta = heading - a.turnHeading;
+        const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+        if (Math.abs(turn) <= TAU * dt) {
+          a.turnHeading = undefined;
+        } else {
+          heading = a.turnHeading += Math.sign(turn) * TAU * dt;
+        }
+      }
       let glanceDown = 0;
       let crouch = 0;
       if (answer) {
