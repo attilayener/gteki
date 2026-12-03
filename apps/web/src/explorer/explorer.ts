@@ -1889,7 +1889,9 @@ export class Explorer {
       if (!url) return null;
       const response = await fetch(url);
       if (!response.ok) return null;
-      return decodeRecipe(await response.arrayBuffer());
+      const body = response.headers.get("Content-Type") === "application/gzip"
+        ? new Response(response.body!.pipeThrough(new DecompressionStream("gzip"))) : response;
+      return decodeRecipe(await body.arrayBuffer());
     } catch {
       return null;
     }

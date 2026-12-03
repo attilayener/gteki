@@ -2,7 +2,8 @@
  * Bake the stairwell cut recipe (#650) for public stations, headless, with the explorer's own cut inputs:
  *   pnpm tsx packages/godot/src/stairwell-bake.ts --station <s> [--station <s>] [--check] [--out <dir>]
  * Writes stations/<s>/scene/stairwell-cut.<tier>.b64.txt for both tiers: the recipe bytes base64-encoded, one line with no
- * trailing newline (a declared data file, bundled as text with `?raw`). Under --out <dir>/<s>/ when given, for runs
+ * trailing newline (a declared data file, bundled as text with `?raw`). Shinjuku compresses the bytes before
+ * encoding to keep the landing geometry's added cut records off the transfer budget. Under --out <dir>/<s>/ when given, for runs
  * inside a container whose writes come back only through a bind mount. Each bake first runs the live cut with
  * the portal cut applied (as Explorer.loadStation does), then replays the file's recipe on the same scene and
  * compares the two. `--check` exits 1 when a committed file differs from a fresh bake or the replay disagrees.
@@ -10,7 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { format } from "node:util";
 import * as THREE from "three";
@@ -213,12 +214,15 @@ async function main(): Promise<void> {
       const { bytes, report } = await bakeTier(station, bundle, tier, look);
       const name = `stairwell-cut.${look ? "v2." : ""}${tier}.b64.txt`;
       const file = outDir ? path.join(outDir, station, name) : path.join(root, "stations", station, "scene", name);
-      const text = Buffer.from(bytes).toString("base64");
+      const compressed = station === "shinjuku";
       fs.mkdirSync(path.dirname(file), { recursive: true });
       if (check) {
-        const committed = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
-        if (committed !== text) { stale++; process.stderr.write(`${file}: stale, run pnpm bake:stairwells\n`); }
-      } else fs.writeFileSync(file, text);
+        const committed = fs.existsSync(file) ? Buffer.from(fs.readFileSync(file, "utf8"), "base64") : null;
+        const decoded = committed && (compressed ? gunzipSync(committed) : committed);
+        if (!decoded?.equals(bytes)) { stale++; process.stderr.write(`${file}: stale, run pnpm bake:stairwells\n`); }
+      } else {
+        fs.writeFileSync(file, (compressed ? gzipSync(bytes) : Buffer.from(bytes)).toString("base64"));
+      }
       console.log(JSON.stringify({ ...report, file: path.relative(root, file), check }));
     }
   }
