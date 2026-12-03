@@ -110,14 +110,11 @@ function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFad
   return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
 }
 
-function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, exit: ReturnType<typeof surfaceEntrances>[number], envMap: THREE.Texture, hallY: number) {
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
-  // Street-side shoulder beside the canopy, outside the guarded stair footprint.
-  const side = Math.max(1.80, exit.halfWidth) + 0.35;
-  const x = exit.top.x - 1.35 * exit.u.x + side * exit.u.y;
-  const y = exit.top.y - 1.35 * exit.u.y - side * exit.u.x;
-  const feet = new T.Vector3(...ctx.enuToRenderer({ x, y, z: 0 }));
-  const yaw = Math.atan2(exit.top.x - x, y - exit.top.y);
+  // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
+  const feet = new T.Vector3(-58.35, -3.23, -204.75);
+  const yaw = -2.90;
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
@@ -826,9 +823,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
-    const exit = street.entrances.find(entrance => entrance.id === "poi:exit:1")!;
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
+    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
   }
   return scene;
 };

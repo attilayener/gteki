@@ -428,6 +428,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   transition: opacity .2s;
 }
 .minimap[data-yield="sign"] { opacity: .18; pointer-events: none; }
+.minimap[data-yield="swat"] { visibility: hidden; }
 .minimap[hidden], .minimap [hidden], .app[data-mode="overview"] .minimap { display: none; }
 .minimap-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 6px; border-radius: 95px 95px 12px 12px; background: var(--glass-strong); border: 1px solid rgba(94, 240, 255, .35); box-shadow: var(--shadow); }
 /* Floor picker (#220): a pill over the map's lower rim, so it adds no height to the HUD. */
@@ -753,5 +754,6 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app.arrival[data-mode="guide"] .greybox-legend { bottom: calc(var(--guide-corner-bottom) + 50px); right: max(16px, env(safe-area-inset-right)); }
 @media (max-width: 480px) {
   .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 54px); }
-  .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; bottom: var(--guide-corner-bottom); }
+  .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
+  .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
