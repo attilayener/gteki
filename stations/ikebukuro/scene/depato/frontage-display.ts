@@ -64,7 +64,7 @@ export function buildFrontageDisplay(
       box(0.43, (0.95 + fasciaY) / 2, dz, 0.06, fasciaY - 0.95, 0.045, trim);
     }
     if (food) {
-      box(-0.43, 1.17, 0, 0.05, 0.43, fasciaSpan * 0.83, "#ffe2af");
+      box(-0.43, 1.44, 0, 0.05, 0.72, fasciaSpan * 0.83, "#ffe2af");
       box(0.07, 1.018, -span * 0.23, 0.35, 0.14, fasciaSpan * 0.31, goods[(i + 1) % goods.length]!);
       box(-0.11, 1.07, span * 0.19, 0.4, 0.24, fasciaSpan * 0.36, goods[(i + 2) % goods.length]!);
     } else if (dining) {

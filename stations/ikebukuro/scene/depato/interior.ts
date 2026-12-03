@@ -550,9 +550,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         board(plan.aisleX,l.y+1.4,plan.stair.to+5,headerSlot,0,3.4,0.6);
         for(const dx of [-1.55,1.55])frames.push(cube(plan.aisleX+dx,l.y+0.6,plan.stair.to+5,0.08,1.2,0.1));
       }else{
-        const signY=l.y+(keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
-        board(plan.aisleX,signY,plan.stair.to+(seibuB2?6:5),headerSlot,0,3.4,0.45);
-        accents.push(cube(plan.aisleX,signY+0.26,plan.stair.to+(seibuB2?6:5),3.4,0.08,0.075));
+        const signY=l.y+(firstSight?2.17:keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
+        const signWidth=firstSight?2.35:3.4,signZ=plan.stair.to+(seibuB2?6:5);
+        board(plan.aisleX,signY,signZ,headerSlot,0,signWidth,0.45);
+        accents.push(cube(plan.aisleX,signY+0.26,signZ,signWidth,0.08,0.075));
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
