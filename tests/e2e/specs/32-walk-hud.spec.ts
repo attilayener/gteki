@@ -4,6 +4,47 @@ import { installBootFrameProbe, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, 
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
+test("changing guide speed keeps the walk paused until the menu closes @phone", async ({ page, isMobile }, info) => {
+  test.skip(!isMobile, "Phone guide menu");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installBootFrameProbe(page);
+  await page.addInitScript(PROBE_SCRIPT);
+  await page.goto("/");
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  await waitBootLift(page, info);
+  await settleFrames(page, "cold open");
+
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  try {
+    await page.locator(".cold-open .primary").click({ timeout: 60_000 });
+    await expect.poll(() => hooks.mode(page)).toBe("guide");
+    await hooks.simulate(page, 0.5);
+    const controls = () => page.evaluate(() => (window as any).__gteki.guideControls());
+    const before = await controls();
+    expect(before.distanceM).toBeGreaterThan(0);
+    const more = page.locator(".guide-more");
+    const speed = page.locator(".guide-speed");
+
+    await more.click();
+    expect((await controls()).paused).toBe(true);
+    await speed.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    const changed = await controls();
+    expect(changed.speed).not.toBe(before.speed);
+    await hooks.simulate(page, 0.5);
+    expect((await controls()).distanceM).toBe(before.distanceM);
+
+    await more.click();
+    await expect(speed).toBeHidden();
+    await hooks.simulate(page, 0.5);
+    const resumed = await controls();
+    expect(resumed.distanceM).toBeGreaterThan(before.distanceM);
+    expect(resumed.speed).toBe(changed.speed);
+  } finally {
+    await page.evaluate(() => (window as any).__gteki.holdFrames(false));
+  }
+});
+
 test("compact guide and arrival @phone", async ({ page }, info) => {
   test.setTimeout(720_000);
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
