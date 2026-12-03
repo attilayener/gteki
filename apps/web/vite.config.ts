@@ -30,7 +30,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 1500,
-    // Separate entries keep the merchant form and field recorder independent of the explorer.
-    rollupOptions: { input: { main: path.join(here, "index.html"), merchant: path.join(here, "merchant.html"), field: path.join(here, "field.html") } },
+    // Separate entries keep the forms and commuter sheet independent of the explorer.
+    rollupOptions: { input: { main: path.join(here, "index.html"), merchant: path.join(here, "merchant.html"), field: path.join(here, "field.html"), commuterSheet: path.join(here, "commuter-sheet.html") } },
   },
 });
