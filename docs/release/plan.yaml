@@ -133,10 +133,14 @@ workstreams:
         judge: "person on the reel; script: axis angle"
         status: FAIL
         context: escalators
-        status_detail: "FAIL (the person judgement on the reel is outstanding). The pitched shaft ceilings are the default since #1263, accepted by the art director on GPU frames (2026-11-14). Script: axis median 0° over 20 ride samples, 31° entering the first ride; no axis lock in the default mode"
+        status_detail: "FAIL (AD person verdict 2026-12-03 05:10 JST at d96f19dbe): the ride reads as a ride (on-axis, treads, cat aboard, ceiling intact; B4→B7 clean, #1488), but on the B1→B4 S2 shaft the balustrade glass renders as screen-door dither covering up to half the frame for the whole ride (#1832)."
         evidence:
-          - label: "PR #1263"
-            url: https://github.com/nurockplayer/gteki/pull/1263
+          - label: "PR #1488"
+            url: https://github.com/nurockplayer/gteki/pull/1488
+          - label: "Issue #1832"
+            url: https://github.com/nurockplayer/gteki/issues/1832
+          - label: Reel run 46952429107
+            url: https://github.com/nurockplayer/gteki/actions/runs/46952429107
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J8
@@ -158,15 +162,17 @@ workstreams:
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J9
         requirement: "Arrival is a moment: platform and name sign in view, data notes one tap away"
-        judge: "script: overlay at arrival; person"
-        status: FAIL
+        judge: "AD person on main journey reel; script: overlay at arrival"
+        status: PASS
         context: arrival
-        status_detail: "FAIL: the script part passes since #1269 (overlay 6.0% / 1.0% at arrival). The person part is open: the authored platform arrival shot (#1253) is behind `?next=1` and its flip has not been accepted"
+        status_detail: "PASS (AD person verdict 2026-12-03 05:10 JST on the main journey reel at d96f19dbe, desktop + phone): platform, 新宿/Shinjuku name sign, departure board, train doors, commuters and the cat in the arrival frame on both; Arrived pill + … chip one tap away, menu opens cleanly. Script part passes since #1269."
+        verified_at: 2026-12-03 JST
+        verified_sha: d96f19dbe
         evidence:
-          - label: "PR #1269"
-            url: https://github.com/nurockplayer/gteki/pull/1269
-          - label: "PR #1253"
-            url: https://github.com/nurockplayer/gteki/pull/1253
+          - label: "PR #1518"
+            url: https://github.com/nurockplayer/gteki/pull/1518
+          - label: Reel run 46952429107
+            url: https://github.com/nurockplayer/gteki/actions/runs/46952429107
           - label: Original journey judgement
             url: https://github.com/nurockplayer/gteki/blob/78fa4aec2e0f06317a8596a777fa98310f45dd1d/docs/release/journey.md#the-table
       - id: J10

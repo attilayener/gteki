@@ -30,7 +30,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 1500,
-    // Separate entries keep the forms and architecture sheet independent of the explorer.
-    rollupOptions: { input: { main: path.join(here, "index.html"), merchant: path.join(here, "merchant.html"), field: path.join(here, "field.html"), kitSheet: path.join(here, "kit-sheet.html") } },
+    // Separate entries keep the forms and sheets independent of the explorer.
+    rollupOptions: { input: { main: path.join(here, "index.html"), merchant: path.join(here, "merchant.html"), field: path.join(here, "field.html"), commuterSheet: path.join(here, "commuter-sheet.html"), kitSheet: path.join(here, "kit-sheet.html") } },
   },
 });

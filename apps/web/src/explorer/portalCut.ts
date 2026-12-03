@@ -413,7 +413,13 @@ export function cutRegions(root: THREE.Object3D | readonly THREE.Object3D[], reg
       result.clipped++; return;
     }
     if (largeShared) result.largeSharedVertices.push(position.count);
-    const attrs = Object.entries(geometry.attributes);
+    // Half-float attributes expose their packed bits through getComponent and array.
+    // Decode them before both the live interpolation and the replay's bulk copy.
+    const attrs = Object.entries(geometry.attributes).map(([name, attr]) => [name,
+      attr instanceof THREE.Float16BufferAttribute
+        ? new THREE.BufferAttribute(Float32Array.from(attr.array, THREE.DataUtils.fromHalfFloat), attr.itemSize)
+        : attr,
+    ] as const);
     const output: Record<string, number[]> = Object.fromEntries(attrs.map(([name]) => [name, []]));
     const streams = attrs.map(([name, attr]) => ({ attr, out: output[name]! }));
     const outGroups: { start: number; count: number; materialIndex: number }[] = [];
