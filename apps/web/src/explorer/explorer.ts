@@ -32,13 +32,13 @@ import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn 
 import { CameraCut } from "./cameraCut.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
-import { DEFAULT_GUIDE_TIER, guideEscalatorHeight, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
+import { DEFAULT_GUIDE_TIER, guideEscalatorHeight, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, pacedDuration, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
 import { POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
-import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
+import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, applyEscalatorCombPose, escalatorCombEase, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
@@ -246,6 +246,8 @@ export class Explorer {
   private descentDrop = 0;
   /** Last measured free-walk descent angle, retained across its short landings. */
   private walkStairAngle = 0;
+  private escalatorCameraBase: THREE.Vector3 | null = null;
+  private escalatorCameraLift = 0;
   private escalatorProgress = 0;
   private escalatorWeight = 0;
   private escalatorAxis = new THREE.Vector3(0, 0, -1);
@@ -3852,7 +3854,7 @@ export class Explorer {
     }
 
     if (this.mode !== "overview") {
-      this.placeCamera(dt, this.teleported);
+      this.placeGuideCamera(dt, this.teleported);
       // A teleport re-probes at once and snaps the backdrop to its target (no daylight carried underground).
       const snap = this.teleported;
       const zoneSnap = this.zoneSnap;
@@ -4352,7 +4354,66 @@ export class Explorer {
     return anchor;
   }
 
-  private sweepCatCamera(position: THREE.Vector3, dismount = false): number {
+  private placeGuideCamera(dt: number, snap: boolean): void {
+    const guide = this.station?.key === "shinjuku" && this.mode === "guide" && this.catAvatar && !this.firstPerson
+      && this.qaCamera.yaw === undefined && this.qaCamera.pitch === undefined && this.qaCamera.distance === undefined
+      && this.openingState !== "active" && !this.openingRelease ? this.guide : null;
+    if (this.escalatorCameraBase) this.camera.position.copy(this.escalatorCameraBase);
+    if (!guide) {
+      this.escalatorCameraBase = null;
+      this.escalatorCameraLift = 0;
+      this.placeCamera(dt, snap);
+      return;
+    }
+    const feetY = this.pos.y;
+    // Main’s camera follows the route grade. The avatar follows the flattened treads.
+    if (guideOnEscalator(guide.s, guide.spans)) this.pos.y = samplePolyline(guide.pts, guide.cum, guide.s).y;
+    try {
+      this.placeCamera(dt, snap);
+    } finally {
+      this.pos.y = feetY;
+    }
+
+    const crossing = guide.spans.filter(({ mode }) => mode === "escalator").flatMap((ride, _, rides) => [
+      ...(!rides.some(other => other.toS === ride.fromS) ? [ride.fromS] : []),
+      ...(!rides.some(other => other.fromS === ride.toS) ? [ride.toS] : []),
+    ]).find(edge => Math.abs(guide.s - edge) < 1.8);
+    if (crossing === undefined) {
+      this.escalatorCameraBase = null;
+      this.escalatorCameraLift = 0;
+      return;
+    }
+
+    const position = this.camera.position;
+    this.escalatorCameraBase = (this.escalatorCameraBase ?? new THREE.Vector3()).copy(position);
+    const offset = guide.s - crossing;
+    const seconds = Math.abs(offset) < 0.5
+      ? Math.sign(offset) * pacedDuration(Math.max(guide.s, crossing), this.tier, guide.spans, Math.min(guide.s, crossing))
+      : Infinity;
+    const ease = escalatorCombEase(seconds);
+    // Probe the sightline at the shortened boom. Clearance translates the camera while
+    // keeping main’s aim, and is kept out of the next frame’s baseline damping.
+    let lift = 0;
+    const sightline = this.pos.clone().add(new THREE.Vector3(0, 0.12, 0));
+    const eye = position.clone().lerp(this.pos, ease.shorten).setY(position.y);
+    const direction = new THREE.Vector3();
+    if (this.cameraTargets.length) {
+      for (const raise of [0, 0.1, 0.2, 0.3]) {
+        eye.y = position.y + raise;
+        direction.subVectors(sightline, eye);
+        this.ray.near = 0;
+        this.ray.far = direction.length();
+        this.ray.set(eye, direction.normalize());
+        lift = raise;
+        if (!castCamera(this.ray, this.cameraTargets, this.cameraSides, true).length) break;
+      }
+    }
+    this.escalatorCameraLift = easeRaise(this.escalatorCameraLift, lift, dt, snap || this.reducedMotion);
+    const clearance = 1 - THREE.MathUtils.smoothstep(Math.abs(offset), 1.25, 1.8);
+    applyEscalatorCombPose(this.camera, this.pos, ease, this.escalatorCameraLift * clearance);
+  }
+
+  private sweepCatCamera(position: THREE.Vector3): number {
     const pivot = this.followHead();
     const offset = position.clone().sub(pivot);
     const length = offset.length();
@@ -4361,36 +4422,18 @@ export class Explorer {
     this.ray.near = 0;
     this.ray.far = length + 0.12;
     let clear = length;
-    // Approaching the landing, the tread profile sets the lower clearance.
-    // Sweep towards the soffit without starting the shaft query under the tread lips.
-    for (const below of dismount ? [0, -0.12] : [0, 0.12]) {
+    // Sweep the bottom of the lens as well: on descent, treads can clear the centre ray and fill the near plane.
+    for (const below of [0, 0.12]) {
       this.ray.set(pivot.clone().setY(pivot.y - below), offset);
-      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides, dismount)[0];
+      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
       if (hit) clear = Math.max(0, Math.min(clear, hit.distance - 0.12));
     }
     position.copy(pivot).addScaledVector(offset, clear);
     return clear;
   }
 
-  private frameEscalatorDismount(target: THREE.Vector3): void {
-    const position = this.camera.position;
-    const ahead = target.clone().sub(position);
-    const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
-    const heading = Math.atan2(ahead.x, ahead.z), catHeading = Math.atan2(cat.x, cat.z);
-    const pitch = Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z));
-    const catPitch = Math.atan2(cat.y, Math.hypot(cat.x, cat.z));
-    const inset = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * 0.65;
-    const maxYaw = Math.atan(inset * this.camera.aspect), maxPitch = Math.atan(inset);
-    const yaw = catHeading + THREE.MathUtils.clamp(angleDelta(catHeading, heading), -maxYaw, maxYaw);
-    const elevation = THREE.MathUtils.clamp(pitch, catPitch - maxPitch, catPitch + maxPitch);
-    target.copy(position).addScaledVector(new THREE.Vector3(
-      Math.sin(yaw) * Math.cos(elevation), Math.sin(elevation), Math.cos(yaw) * Math.cos(elevation),
-    ), ahead.length());
-  }
-
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
-    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number,
-    treadRise: (trail: number) => number, treadSlope: (trail: number, subjectHeight: number) => number, dismount: boolean): void {
+    stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
@@ -4402,10 +4445,8 @@ export class Explorer {
       * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
     const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landing;
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
+    const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0)), arrivalPose.height, arrival);
     const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
-    const subjectHeight = CAT_AVATAR_HEIGHT_M / 2;
-    const treadHeight = Math.max(CAT_SCALE.levelHeight + treadRise(boom), subjectHeight + boom * treadSlope(boom, subjectHeight));
-    const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0), treadHeight), arrivalPose.height, arrival);
     const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
@@ -4470,7 +4511,7 @@ export class Explorer {
     const back = position.clone().sub(this.pos).setY(0).clampLength(0, Math.max(Math.hypot(boom, shoulder), Math.hypot(desired.x - this.pos.x, desired.z - this.pos.z)));
     position.x = this.pos.x + back.x;
     position.z = this.pos.z + back.z;
-    this.boomActual = this.sweepCatCamera(position, dismount);
+    this.boomActual = this.sweepCatCamera(position);
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
@@ -4497,8 +4538,7 @@ export class Explorer {
     const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
     const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
-    const shaftPitch = THREE.MathUtils.degToRad(-19);
-    const shaftElevation = THREE.MathUtils.lerp(followElevation, treadHeight > followHeight ? Math.min(shaftPitch, trailElevation) : shaftPitch, ride);
+    const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(-19), ride);
     // Leave room under the cat for the pinned phone controls during the guide.
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
     const stairElevation = Math.atan2(toCat.y + 0.20, Math.hypot(toCat.x, toCat.z)) + 0.14;
@@ -4534,7 +4574,6 @@ export class Explorer {
       }
       target.lerp(position.clone().addScaledVector(direction.normalize(), FOLLOW.aim), verbWeight);
     }
-    if (dismount) this.frameEscalatorDismount(target);
     this.camera.lookAt(target);
     this.qaSceneTarget?.copy(target);
     const forward = this.camera.getWorldDirection(new THREE.Vector3());
@@ -4646,34 +4685,6 @@ export class Explorer {
       this.setFov(lens(), lensSnap, dt);
       return;
     }
-    // The tread under the lens can be higher than the cat's feet, especially where the
-    // flat landing rejoins the incline. Include one tread of uphill clearance for the near plane.
-    const dismountSpan = this.station?.key === "shinjuku" && this.mode === "guide" && !pinned && this.guide
-      ? this.guide.spans.find((sp, _, spans) => sp.mode === "escalator" && this.guide!.s >= sp.toS - 1.6 && this.guide!.s < sp.toS + 2.4
-        && !spans.some((next) => next.mode === "escalator" && next.fromS === sp.toS))
-      : undefined;
-    const dismount = !!dismountSpan;
-    const treadRise = (trail: number, margin = 0.4) => {
-      if (this.station?.key !== "shinjuku" || this.mode !== "guide" || !this.guide || pinned) return 0;
-      const g = this.guide;
-      const behindS = g.s - trail - margin;
-      const ride = escalatorSpanAt(behindS, g.spans, trail + margin);
-      if (!ride || g.s < ride.fromS) return 0;
-      const behind = samplePolyline(g.pts, g.cum, Math.max(ride.fromS, behindS));
-      const treadY = behindS <= ride.fromS ? behind.y : guideEscalatorHeight(behind, g.pts, g.steps);
-      return Math.max(0, treadY - this.pos.y);
-    };
-    const treadSlope = (trail: number, subjectHeight: number) => {
-      if (treadRise(trail) === 0) return 0;
-      // A tread between the lens and the cat can cut the sightline even when the
-      // tread directly beneath the lens clears it. Check the intervening profile.
-      let slope = 0;
-      for (let distance = 0.2; distance <= trail; distance += 0.1) {
-        const rise = treadRise(distance, 0.3) - subjectHeight + this.camera.near;
-        slope = Math.max(slope, rise / distance);
-      }
-      return slope;
-    };
     if (catScale) {
       const fov = lens();
       const guide = this.mode === "guide" && !pinned && this.guide;
@@ -4703,7 +4714,7 @@ export class Explorer {
         }
       }
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight), treadRise, treadSlope, dismount);
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight));
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.
@@ -4751,12 +4762,6 @@ export class Explorer {
         catCentre = this.catWorldBox().getCenter(new THREE.Vector3());
         break;
       }
-    }
-    const riseBehind = treadRise(wantedDistance);
-    if (this.catAvatar && riseBehind > 0) {
-      catCentre = this.catWorldBox().getCenter(new THREE.Vector3());
-      const slope = Math.max(riseBehind / wantedDistance, treadSlope(wantedDistance, catCentre.y - this.pos.y));
-      stairAngle = Math.max(stairAngle, Math.atan(slope) + THREE.MathUtils.degToRad(8));
     }
     if (walkDescent && !this.previewNext && this.catAvatar && this.escalatorWeight === 0 && !pinned) {
       const run = Math.hypot(this.pos.x - this.lastAvatarPos.x, this.pos.z - this.lastAvatarPos.z);
@@ -4869,7 +4874,6 @@ export class Explorer {
       this.camera.position.copy(pose.pivot).addScaledVector(offset, actual);
     }
     if (gateHeld && !gate!.clearPosition(this.camera.position)) this.camera.position.copy(desired);
-    if (dismount && this.cameraTargets.length) this.sweepCatCamera(this.camera.position, true);
     if (lockOn && !this.previewNext && this.camera.aspect < 1) {
       // On the approach turn the boom is already swinging onto the ride axis while guide yaw is still catching up.
       // Keep the cat in the middle half of the portrait frame without moving the cleared boom or changing pitch.
@@ -4888,12 +4892,12 @@ export class Explorer {
       const aimRaise = this.gateAimHeld ? Math.max(this.boomRaise, Math.asin(this.camera.position.clone().sub(pose.pivot).normalize().y) - Math.asin(pose.back.y)) : this.boomRaise;
       // Keep the feet correction complete while a local gate raise is releasing.
       aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect);
-      if (stairRaise > 0 && !dismount) aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.boomRaise + stairRaise, this.camera.fov, this.camera.aspect,
+      if (stairRaise > 0) aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.boomRaise + stairRaise, this.camera.fov, this.camera.aspect,
         this.camera.aspect >= 1 ? STAIR_POSE.desktop.feetNdc : undefined);
       const ahead = Math.hypot(pose.target.x - this.camera.position.x, pose.target.z - this.camera.position.z);
       const elevation = Math.atan2(pose.target.y - this.camera.position.y, ahead);
-      const resetAim = snap || this.reducedMotion || pinned || this.mode !== "guide" || this.previewNext || dismount;
-      if (stairRaise > 0 || resetAim) this.stairAimElevation = stairRaise > 0 && !dismount ? elevation : undefined;
+      const resetAim = snap || this.reducedMotion || pinned || this.mode !== "guide" || this.previewNext;
+      if (stairRaise > 0 || resetAim) this.stairAimElevation = stairRaise > 0 ? elevation : undefined;
       else if (this.stairAimElevation !== undefined) {
         const eased = easeRaise(this.stairAimElevation, elevation, dt);
         this.stairAimElevation = eased === elevation ? undefined : eased;
@@ -4912,7 +4916,6 @@ export class Explorer {
         .setLength(pose.target.distanceTo(this.camera.position)).add(this.camera.position);
       pose.target.lerp(boardingAim, aimIn * (1 - aimOut));
     }
-    if (dismount && this.catAvatar) this.frameEscalatorDismount(pose.target);
     this.camera.lookAt(pose.target);
     this.qaSceneTarget?.copy(pose.target);
     if (this.openingRelease) {

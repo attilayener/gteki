@@ -11,7 +11,7 @@ import { Explorer } from "./explorer.ts";
 import { guidePaceSpans } from "./guidePace.ts";
 import { castAll } from "./raycast.ts";
 import { angleDelta, cumulativeLengths } from "./walker.ts";
-import { CAT_SCALE } from "./followCamera.ts";
+import { applyEscalatorCombPose, CAT_SCALE, escalatorCombEase } from "./followCamera.ts";
 import { GUIDE_YAW, steerYaw, FOLLOW_CAT_NEXT, ESCALATOR_SHOT, escalatorPose, followLens, stepEscalatorLock, guideSignInView, CAT_RAISE_AIM, DESCENT, FOLLOW, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, clampDistance, descentAimDrop, fadeHold, constrainedPitch, easeRaise, followBoom, followDistance, followPose, patchCameraHold, raisedBack, solveRaisedBoom, stepAvatarFade, stepSlope, targetFov, viewDirection } from "./followCamera.ts";
 
 describe("guided yaw easing (#1331)", () => {
@@ -56,6 +56,55 @@ describe("guided yaw easing (#1331)", () => {
       }
       expect(Math.abs(degrees(state.yaw - start))).toBeLessThanOrEqual(2);
       expect(Math.abs(degrees(Math.atan2(Math.sin(target - state.yaw), Math.cos(target - state.yaw))))).toBeLessThan(0.1);
+    }
+  });
+});
+
+describe("escalator comb camera", () => {
+  it("eases in and out within 1.2 s, 30°/s and the pose limits", () => {
+    const camera = new THREE.PerspectiveCamera(65, 0.45);
+    const feet = new THREE.Vector3();
+    const origin = new THREE.Vector3(0, 1, 2);
+    const angles = new THREE.Euler();
+    const dt = 0.001;
+    let previous = 0;
+    for (let frame = -700; frame <= 700; frame++) {
+      const seconds = frame * dt;
+      camera.position.copy(origin);
+      camera.rotation.set(0, 0, 0);
+      applyEscalatorCombPose(camera, feet, escalatorCombEase(seconds), 0);
+      angles.setFromQuaternion(camera.quaternion, "YXZ");
+      const pitch = THREE.MathUtils.radToDeg(angles.x);
+      expect(Math.abs(pitch - previous) / dt).toBeLessThanOrEqual(30 + 1e-8);
+      expect(Math.abs(pitch)).toBeLessThanOrEqual(8 + 1e-8);
+      expect(angles.y).toBe(0);
+      expect(camera.position.z).toBeGreaterThanOrEqual(1.5);
+      expect(camera.position.y).toBeLessThanOrEqual(1.3);
+      expect(camera.fov).toBe(65);
+      if (Math.abs(seconds) >= 0.6) {
+        expect(camera.position.equals(origin)).toBe(true);
+        expect(Math.abs(pitch)).toBe(0);
+      }
+      previous = pitch;
+    }
+    expect(escalatorCombEase(0)).toEqual({ shorten: 0.25, raise: 0.3, pitch: THREE.MathUtils.degToRad(-8) });
+  });
+
+  it("keeps main’s pitch at the same ride fraction outside the comb ease, even with clearance", () => {
+    const axis = new THREE.Vector3(0, -0.5, -Math.sqrt(0.75));
+    for (const aspect of [0.45, 1.6]) {
+      const camera = new THREE.PerspectiveCamera(70, aspect);
+      for (const fraction of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+        const feet = axis.clone().multiplyScalar(34 * fraction);
+        const main = escalatorPose(feet, axis, 0.2, 1, 0, 0, aspect, camera.fov);
+        camera.position.copy(main.position);
+        camera.lookAt(main.target);
+        const baselinePitch = Math.asin(camera.getWorldDirection(new THREE.Vector3()).y);
+        const secondsFromComb = 34 / 0.5 * Math.min(fraction, 1 - fraction);
+        applyEscalatorCombPose(camera, feet, escalatorCombEase(secondsFromComb), 0.3);
+        const pitch = Math.asin(camera.getWorldDirection(new THREE.Vector3()).y);
+        expect(pitch).toBeCloseTo(baselinePitch, 12);
+      }
     }
   });
 });

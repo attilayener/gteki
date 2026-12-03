@@ -141,6 +141,7 @@ SLOPE	const	apps/web/src/explorer/followCamera.ts
 SQUEEZE	const	apps/web/src/explorer/followCamera.ts
 SlopeState	interface	apps/web/src/explorer/followCamera.ts
 aimAtRaisedCat	function	apps/web/src/explorer/followCamera.ts
+applyEscalatorCombPose	function	apps/web/src/explorer/followCamera.ts
 approachBoom	function	apps/web/src/explorer/followCamera.ts
 approachFov	function	apps/web/src/explorer/followCamera.ts
 arrivalShotState	function	apps/web/src/explorer/followCamera.ts
@@ -152,6 +153,7 @@ clampDistance	function	apps/web/src/explorer/followCamera.ts
 constrainedPitch	function	apps/web/src/explorer/followCamera.ts
 descentAimDrop	function	apps/web/src/explorer/followCamera.ts
 easeRaise	function	apps/web/src/explorer/followCamera.ts
+escalatorCombEase	function	apps/web/src/explorer/followCamera.ts
 escalatorPose	function	apps/web/src/explorer/followCamera.ts
 fadeHold	function	apps/web/src/explorer/followCamera.ts
 followBoom	function	apps/web/src/explorer/followCamera.ts

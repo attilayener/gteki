@@ -156,9 +156,9 @@ export function pacedDistance(s: number, dt: number, tier: GuideTierId, spans: r
  * Seconds the guide takes to cover `totalM` at `tier` (stops at waits excluded). Speed is constant between span edges,
  * so this sums each stretch at the speed pacedDistance would use there: the two agree exactly.
  */
-export function pacedDuration(totalM: number, tier: GuideTierId, spans: readonly PaceSpan[]): number {
-  const edges = new Set<number>([0, totalM]);
-  for (const sp of spans) for (const e of [sp.fromS, sp.toS]) if (e > 0 && e < totalM) edges.add(e);
+export function pacedDuration(totalM: number, tier: GuideTierId, spans: readonly PaceSpan[], fromS = 0): number {
+  const edges = new Set<number>([fromS, totalM]);
+  for (const sp of spans) for (const e of [sp.fromS, sp.toS]) if (e > fromS && e < totalM) edges.add(e);
   const at = [...edges].sort((a, b) => a - b);
   let seconds = 0;
   for (let i = 1; i < at.length; i++) seconds += (at[i]! - at[i - 1]!) / guideSpeedAt(at[i - 1]!, tier, spans);

@@ -122,6 +122,20 @@ export function stepEscalatorLock(progress: number, on: boolean, dt: number, sna
 /** D11 escalator shot (H3): boom behind the cat, height above the axis, and feet fraction from the top. */
 export const ESCALATOR_SHOT = { leadM: 2, desktop: { boom: 2.6, height: 0.7, feet: 0.91 }, phone: { boom: 3.2, height: 0.7, feet: 0.72 } } as const;
 
+/** Seconds relative to the comb. The 0.4 s smoothstep ramps cap an 8° pitch offset at 30°/s. */
+export function escalatorCombEase(seconds: number) {
+  const weight = 1 - THREE.MathUtils.smoothstep(Math.abs(seconds), 0.2, 0.6);
+  return { shorten: 0.25 * weight, raise: 0.3 * weight, pitch: THREE.MathUtils.degToRad(-8) * weight };
+}
+
+export function applyEscalatorCombPose(camera: THREE.PerspectiveCamera, feet: THREE.Vector3,
+  ease: ReturnType<typeof escalatorCombEase>, clearance: number): void {
+  camera.position.x = THREE.MathUtils.lerp(camera.position.x, feet.x, ease.shorten);
+  camera.position.z = THREE.MathUtils.lerp(camera.position.z, feet.z, ease.shorten);
+  camera.position.y += Math.max(ease.raise, clearance);
+  if (ease.pitch !== 0) camera.rotateX(ease.pitch);
+}
+
 export function escalatorPose(feet: THREE.Vector3, axis: THREE.Vector3, shoulder: number, scale: number, yaw: number, pitch: number, aspect: number, fovDeg: number): { position: THREE.Vector3; target: THREE.Vector3 } {
   const shot = aspect < 1 ? ESCALATOR_SHOT.phone : ESCALATOR_SHOT.desktop;
   const a = axis.clone().normalize();
