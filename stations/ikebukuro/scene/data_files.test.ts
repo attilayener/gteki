@@ -95,6 +95,7 @@ const EXPECTED: Record<string, { script: string; sources: () => string[]; author
   "scene/shop_openings.json": { script: "pipeline/extract_shop_openings.py", sources: () => [PLATEAU] },
   // Curated shopfront picks: the openings come from the survey, ルミネ池袋's spot from its printed access line (R1).
   "scene/shop_placements.json": { script: "GTEki-authored", sources: () => ["lumine-ikebukuro-access-2026-10", PLATEAU] },
+  "scene/central-kit-placements.json": { script: "GTEki-authored", sources: () => [PLATEAU] },
   // The catalog's ids, origins and tiers come from the survey anchors; the golden-route flag only selects flights.
   "scene/kit_placements.json": { script: "pipeline/build_kit_catalog.py", sources: () => [PLATEAU] },
   // The atlases pack the catalog pieces' own AO bakes; the catalog source carries their provenance.
