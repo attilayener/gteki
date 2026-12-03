@@ -1759,7 +1759,7 @@ assets.push(
     floorIds: ["toei-nwd-0"],
     role: "visual",
     sourceIds: [LOOK_SOURCE_ID],
-    files: ["assets/look/exit1-dusk.webp", "assets/look/exit1-anime.webp"],
+    files: ["assets/look/exit1-dusk.webp", "assets/look/exit1-anime.webp", "assets/look/gteki_shinjuku_exit1_preview.glb"],
     derivation: "Original Blender canopy, glazing, and UV1 Cycles lightmaps fitted to the symbolic Exit 1 layout. Render-only, downloaded for dusk and anime looks.",
   },
   {
