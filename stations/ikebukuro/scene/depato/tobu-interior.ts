@@ -4,7 +4,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import type { DepatoLayout, PlanPoint } from "./layout.ts";
+import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
@@ -89,7 +90,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
       for(const side of [-1,1])physical(cube(x+side*2.13,y+0.55,(from+to)/2,0.025,1.1,to-from),colliders);
     }
-    for(const [x,z] of plate.counters) physical(cube(x,y+0.48,z,1.1,0.96,4),colliders);
+    const { width:counterWidth, counters, capacity } = depatoFrontages(plan,floor,ctx.bundle,plate.counters,
+      ([x,z]) => !roof || x > -104 || z < -105 || z > -79);
+    for(const {x,z} of counters) physical(cube(x,y+(food?0.29:0.475),z,1.1,food?0.58:0.95,counterWidth),colliders);
     if(lift && (floor.level===lift.entrance || lift.destinations.includes(floor.level))){
       const destinations=floor.level===lift.entrance?lift.destinations:[lift.entrance];
       destinations.forEach((level,i)=>{
@@ -99,7 +102,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       });
       physical(cube(lift.x,y+1.1,lift.z,2+(destinations.length-1)*1.12,2.2,0.12),colliders);
     }
-    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof};
+    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity};
   });
   const flights=levels.slice(1).flatMap((upper,i)=>{
     const lower=levels[i]!, {x,from,to}=lower.bank;
@@ -133,7 +136,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   let groups:T.Group[]=[], shells:T.Mesh[][]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
   let avatar:{x:number;y:number;z:number}|null=null;
   const atlasPx=2048;
-  let crowds:ReturnType<typeof buildCrowd>[]=[];
+  let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
   const retain=<G extends T.BufferGeometry>(g:G)=>{geometries.push(g);return g;};
   const basic=(color:string)=>{const m=new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,fog:false});materials.push(m);return m;};
   const standard=(color:string,roughness:number,emissive=0)=>{
@@ -141,7 +144,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   };
   const glass=()=>{const m=standard("#b4c4c0",0.32);m.transparent=true;m.opacity=0.28;m.depthWrite=false;m.metalness=0.08;return m;};
   const load=()=>{
-    const compactFoodCounters=ctx.quality==="low" && tobu;
+    const compactFoodCounters=ctx.quality==="low";
     const panel=(x:number,y:number,z:number,width:number,height:number,horizontal=false)=>{
       const g=new THREE.PlaneGeometry(width,height).toNonIndexed();
       g.rotateY(Math.PI/2);
@@ -157,25 +160,27 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
     const counterMat=basic("#e6ddcd"), glassMat=glass(), bronze=standard(LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     counterMat.color.multiplyScalar(0.9);
-    const boards=levels.flatMap(l=>[{ja:`${plan.input.store.name.ja} ${l.floor.level}`,en:l.floor.label.en},...l.floor.tenants]);
+    const boards=levels.map(l=>({ja:`${plan.input.store.name.ja} ${l.floor.level}`,en:l.floor.label.en}));
     const directoryStart=boards.length;
-    boards.push(...plan.floors.map(f=>({ja:`${f.level} ${f.label.ja}`,en:`${f.level} ${f.label.en}`})));
+    boards.push(...levels.map(({floor:f,capacity:{gap}})=>({
+      ja:`${f.level} ${f.label.ja}`+(gap?` / 未配置 ${gap} 件`:""),
+      en:`${f.level} ${f.label.en}`+(gap?` / ${gap} without bays`:""),
+    })));
     const liftStart=boards.length;
     if(lift)boards.push(...[...lift.destinations,lift.entrance].map(level=>({ja:`1番地 エレベーター ${level}`,en:`No. 1 lift • ${level}`})));
     const roofRow=boards.length;
     if(levels.some(l=>l.roof))boards.push({ja:"8F 屋上 スカイデッキ広場",en:"8F Sky Deck"});
-    const fontPx=boards.length>100?9:18, rowHeight=fontPx*40/18;
+    const fontPx=18, rowHeight=40;
     const canvas=typeof document!=="undefined"?document.createElement("canvas"):null;
     const slots:{x:number;y:number;width:number;height:number}[]=[];
     let atlas:T.CanvasTexture|null=null;
-    const storeRows=levels.map((_,i)=>levels.slice(0,i).reduce((n,l)=>n+l.floor.tenants.length+1,0));
-    const parcoB1Row=plan.input.store.id==="ikebukuro-parco" ? storeRows[levels.findIndex(l=>l.floor.level==="B1")] : -1;
+    const parcoB1Row=plan.input.store.id==="ikebukuro-parco" ? levels.findIndex(l=>l.floor.level==="B1") : -1;
     if(canvas){
       canvas.width=canvas.height=atlasPx;const paint=canvas.getContext("2d")!;
       paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);paint.textAlign="center";
       let x=0,y=0,lineHeight=0;
       boards.forEach((b,i)=>{
-        const nameBoard=storeRows.includes(i), large=i===parcoB1Row || (!lift&&nameBoard&&boards.length>100);
+        const nameBoard=i<directoryStart, large=i===parcoB1Row;
         const directory=lift && (nameBoard || i>=directoryStart);
         const px=large?36:directory?18:fontPx, height=large?80:directory?40:rowHeight;
         paint.font=`600 ${px}px "GTEki Sign JP"`;const ja=paint.measureText(b.ja).width;
@@ -190,6 +195,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         x+=width;
       });
       atlas=new THREE.CanvasTexture(canvas);atlas.colorSpace=THREE.SRGBColorSpace;textures.push(atlas);
+    } else {
+      boards.forEach(() => slots.push({x:0,y:0,width:80,height:40}));
     }
     const boardMaterial=basic("#ffffff");boardMaterial.map=atlas;boardMaterial.side=THREE.FrontSide;
     const instance=(group:T.Group,g:T.BufferGeometry,m:T.Material,positions:{x:number;y:number;z:number;scale?:[number,number,number]}[])=>{
@@ -200,9 +207,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     matteNormal.allowOverride=false;
     materials.push(matteNormal);
     const matte=(mesh:T.Mesh)=>{depthTwins.push({mesh,twin:matteNormal,original:mesh.material as T.Material});return mesh;};
-    let label=0;
     for(const l of levels){
-      const {bounds,footprint,contains,counters}=l.plate, {x:aisleX}=l.bank;
+      const {bounds,footprint,contains}=l.plate, {x:aisleX}=l.bank;
+      const {counters,counterWidth,index:label}=l;
       const group=new THREE.Group(), landing=new THREE.Group();groups.push(group);landingGroups.push(landing);root.add(group,landing);
       const fm=basic("#d6cfc2");fm.map=pool;
       const floorPositions=l.floorG.getAttribute("position");
@@ -238,9 +245,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         const sky=l.roof && x>l.roof[0]![0] && x<l.roof[2]![0] && z>l.roof[0]![1] && z<l.roof[2]![1];
         if(!sky && contains([x,z]) && !(Math.abs(x-l.bank.x)<2.3 && z>l.bank.from && z<l.bank.to))discs.push({x,y:l.y+l.clear-0.025,z});
       }
-      instance(group,new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs);
-      const positions=counters.map(([x,z])=>({x,y:l.y+0.475,z}));
-      instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,4),counterMat,positions.map(p=>({...p,y:l.y+(l.food?0.29:0.475)})));
+      instance(group,compactFoodCounters?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs);
+      const positions=counters.map(({x,z})=>({x,y:l.y+0.475,z}));
+      instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,counterWidth),counterMat,positions.map(p=>({...p,y:l.y+(l.food?0.29:0.475)})));
       const detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
       if(!plan.input.entrances.some(e=>e.inward)) {
@@ -280,24 +287,28 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         }
       };
       const contents:{x:number;y:number;z:number}[]=[];
-      counters.forEach(([x,z],i)=>{
-        const side=x<aisleX?-1:1, front=x-side*0.56;
+      counters.forEach(({x,z,facing})=>{
+        const side=-facing, front=x-side*0.56, span=counterWidth/4;
         if(l.food){
           if(compactFoodCounters){
-            glassPieces.push(panel(front,l.y+0.76,z,4,0.38));
-            detail.push(panel(x+side*0.48,l.y+1.2,z,4,2.4));
-            lit.push(panel(x,l.y+0.59,z,3.96,1.06,true),panel(x+side*0.43,l.y+0.76,z,3.96,0.34),panel(front,l.y+0.95,z,3.96,0.06,true));
-            for(let j=0;j<3;j++)contents.push({x:x-0.3+(j%2)*0.32,y:l.y+0.68,z:z-1.7+j*1.665});
+            glassPieces.push(panel(front,l.y+0.76,z,counterWidth,0.38));
+            detail.push(panel(x+side*0.48,l.y+1.2,z,counterWidth,2.4));
+            lit.push(panel(x,l.y+0.59,z,counterWidth-0.04,1.06,true),panel(x+side*0.43,l.y+0.76,z,counterWidth-0.04,0.34),panel(front,l.y+0.95,z,counterWidth-0.04,0.06,true));
+            for(let j=0;j<3;j++)contents.push({x:x-0.3+(j%2)*0.32,y:l.y+0.68,z:z+(-1.7+j*1.665)*span});
           }else{
-            glassPieces.push(cube(front,l.y+0.76,z,0.025,0.38,4));
-            detail.push(cube(x+side*0.48,l.y+1.2,z,0.12,2.4,4));
-            lit.push(cube(x,l.y+0.58,z,1.06,0.025,3.96),cube(x+side*0.43,l.y+0.76,z,0.025,0.34,3.96),cube(front,l.y+0.95,z,0.06,0.035,3.96));
+            glassPieces.push(cube(front,l.y+0.76,z,0.025,0.38,counterWidth));
+            detail.push(cube(x+side*0.48,l.y+1.2,z,0.12,2.4,counterWidth));
+            lit.push(cube(x,l.y+0.58,z,1.06,0.025,counterWidth-0.04),cube(x+side*0.43,l.y+0.76,z,0.025,0.34,counterWidth-0.04),cube(front,l.y+0.95,z,0.06,0.035,counterWidth-0.04));
             const rows=ctx.quality==="low"?3:10;
-            for(let j=0;j<rows;j++)for(let k=0;k<2;k++)contents.push({x:x-0.3+k*0.32,y:l.y+0.68,z:z-1.7+j*3.33/(rows-1)});
+            for(let j=0;j<rows;j++)for(let k=0;k<2;k++)contents.push({x:x-0.3+k*0.32,y:l.y+0.68,z:z+(-1.7+j*3.33/(rows-1))*span});
           }
-        }else detail.push(cube(x+side*0.3,l.y+1.25,z,0.04,0.55,2.8));
-        board(x-side*0.58,l.y+2.2,z,label+(l.floor.tenants.length?1+i%l.floor.tenants.length:0),side<0?Math.PI/2:-Math.PI/2);
+        }else detail.push(cube(x+side*0.3,l.y+1.25,z,0.04,0.55,counterWidth*0.7));
       });
+      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+(l.food?0.58:0.95),counters,l.floor.tenants)){
+        retain(sign.geometry);materials.push(sign.material);
+        if(sign.material.map)textures.push(sign.material.map);
+        group.add(sign);
+      }
       if(contents.length){
         const foodMesh=instance(group,ctx.quality==="low"?new THREE.BoxGeometry(0.13,0.12,0.13):new THREE.CapsuleGeometry(0.065,0.06,3,5),glow,contents.map(p=>({...p,scale:[1,0.7,1.4] as [number,number,number]})));
         const tones=["#d8c8a3","#b99b74","#8e745e","#9caa88"];
@@ -367,18 +378,17 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       // Station whole-body people use short, narrow counter-side paths, away from circulation.
       const lanes:Record<string,Lane>={};
-      const paths=counters.filter(([x])=>Math.abs(x-aisleX)>6).map(([x,z],i)=>{
-        const id=`retail-${i}`,side=x<aisleX?-1:1,px=x+side*1.3;
+      const paths=counters.filter(({x})=>Math.abs(x-aisleX)>6).map(({x,z,facing},i)=>{
+        const id=`retail-${i}`,px=x+facing*1.3;
         lanes[id]={stepM:3,left:[0.2],right:[0.2]};
         return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
       }).filter(p=>p.geometry.every(p=>contains([p.x,-p.y])));
-      const crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
-      crowds.push(crowd);group.add(crowd.group);
+      const crowd=compactFoodCounters?null:buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
+      crowds.push(crowd);if(crowd)group.add(crowd.group);
       if(detail.length){const g=mergeGeometries(detail);retain(g);detail.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,counterMat));}
       if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,bronze));}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
       if(signs.length){const g=mergeGeometries(signs);retain(g);signs.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,boardMaterial));}
-      label+=l.floor.tenants.length+1;
     }
     for(const lower of levels.slice(0,-1)){
       const pair=flights.filter(f=>f.lower===lower.index);
@@ -408,9 +418,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       group.add(finishMesh,new THREE.Mesh(glassG,glassMat));
     }
     bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
-    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15};
+    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15,capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({x,y,z}:NonNullable<typeof avatar>) =>
     plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear;
@@ -424,7 +434,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       if(!near){if(loaded)unload();return;}
       if(!loaded){loaded=loadVisuals();if(!loaded)return;}
       let floor=0;for(const l of levels)if(l.y<=p.y+0.2)floor=l.index;
-      groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]!.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
+      groups.forEach((g,i)=>{g.visible=i===floor;if(g.visible)crowds[i]?.update(dt,elapsed);});landingGroups.forEach(g=>g.visible=false);
       const riding=p.y>levels[floor]!.y+0.25 && floor+1<levels.length;
       if(riding)landingGroups[floor+1]!.visible=true;
       if(plan.input.upperBank)shells.forEach((meshes,i)=>meshes.forEach(mesh=>{mesh.visible=Math.abs(i-floor)<=1;}));
