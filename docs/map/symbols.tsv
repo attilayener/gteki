@@ -97,6 +97,7 @@ advancePaws	function	apps/web/src/explorer/catSound.ts
 pawSurface	function	apps/web/src/explorer/catSound.ts
 playCatGesture	function	apps/web/src/explorer/catSound.ts
 playCatMeow	function	apps/web/src/explorer/catSound.ts
+playEscalatorAccent	function	apps/web/src/explorer/catSound.ts
 playPawStep	function	apps/web/src/explorer/catSound.ts
 contactShadow	function	apps/web/src/explorer/contactShadow.ts
 pawShadowState	function	apps/web/src/explorer/contactShadow.ts
@@ -384,6 +385,7 @@ headingFromYaw	function	apps/web/src/explorer/pose.ts
 FadeAwareGTAOPass	class	apps/web/src/explorer/postfx.ts
 GradeShader	const	apps/web/src/explorer/postfx.ts
 POSTFX_HIGH	const	apps/web/src/explorer/postfx.ts
+POSTFX_NEXT	const	apps/web/src/explorer/postfx.ts
 POSTFX_SHINJUKU_V2	const	apps/web/src/explorer/postfx.ts
 PostFx	class	apps/web/src/explorer/postfx.ts
 PostFxSettings	interface	apps/web/src/explorer/postfx.ts
@@ -943,6 +945,7 @@ WALKER_BODY	const	packages/scene-api/src/index.ts
 WALKER_SPEED	const	packages/scene-api/src/index.ts
 WallSegment	interface	packages/scene-api/src/index.ts
 glbPrimitivePlugin	function	packages/scene-api/src/index.ts
+markPostFxEmitter	function	packages/scene-api/src/index.ts
 roleOf	function	packages/scene-api/src/index.ts
 sceneFromGlbRoles	function	packages/scene-api/src/index.ts
 seeThroughMeshes	function	packages/scene-api/src/index.ts
@@ -1271,10 +1274,22 @@ LandmarkFacade	type	stations/ikebukuro/scene/landmark-style.ts
 addLandmarks	function	stations/ikebukuro/scene/landmarks.ts
 removeLandmarkContext	function	stations/ikebukuro/scene/landmarks.ts
 ENV_INTENSITY	const	stations/ikebukuro/scene/materials.ts
+ENV_INTENSITY	const	stations/ikebukuro/scene/materials.ts
+ENV_INTENSITY	const	stations/ikebukuro/scene/materials.ts
+LIGHTMAP_BALANCE	const	stations/ikebukuro/scene/materials.ts
+LIGHTMAP_BALANCE	const	stations/ikebukuro/scene/materials.ts
 LIGHTMAP_BALANCE	const	stations/ikebukuro/scene/materials.ts
 StationMaterials	interface	stations/ikebukuro/scene/materials.ts
+StationMaterials	interface	stations/ikebukuro/scene/materials.ts
+StationMaterials	interface	stations/ikebukuro/scene/materials.ts
+createMaterials	function	stations/ikebukuro/scene/materials.ts
+createMaterials	function	stations/ikebukuro/scene/materials.ts
 createMaterials	function	stations/ikebukuro/scene/materials.ts
 normalFromHeight	function	stations/ikebukuro/scene/materials.ts
+normalFromHeight	function	stations/ikebukuro/scene/materials.ts
+normalFromHeight	function	stations/ikebukuro/scene/materials.ts
+roleSide	function	stations/ikebukuro/scene/materials.ts
+roleSide	function	stations/ikebukuro/scene/materials.ts
 roleSide	function	stations/ikebukuro/scene/materials.ts
 N02_COLORS	const	stations/ikebukuro/scene/n02_overlay.ts
 N02_GLB	const	stations/ikebukuro/scene/n02_overlay.ts

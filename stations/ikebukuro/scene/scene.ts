@@ -3,6 +3,7 @@
 // Uses ctx.THREE so it shares the explorer's three instance.
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { markPostFxEmitter } from "@gteki/scene-api";
 import { ENV_INTENSITY, createMaterials } from "./materials.ts";
 import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
@@ -582,7 +583,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   // Kit finish packs (scene/finishes.json, empty today): a role without one keeps its procedural texture.
   const finishes = await loadFinishPacks(THREE, ctx, finishManifest as FinishManifest, low);
-  const mats = createMaterials(THREE, low, finishes.packs);
+  const mats = createMaterials(THREE, low, finishes.packs, ctx.previewNext);
+  if (ctx.previewNext && !low) markPostFxEmitter(mats.byRole.light_fixtures);
   const root = new THREE.Group();
   root.name = "ikebukuro";
   // These flights have surveyed stair meshes. Keep the generated support, but omit the overlapping

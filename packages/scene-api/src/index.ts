@@ -15,6 +15,18 @@ import type { StationBundle } from "@gteki/schema";
 
 export const SCENE_API_VERSION = "gteki.scene/0.1" as const;
 
+/** Opt an opaque emitter into selective post-FX. HDR alpha above 1 carries its coverage alongside the lit RGB. */
+export function markPostFxEmitter(material: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial, coverage = "1.0"): void {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => `${key}-postfx-emitter-${coverage}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
+      `#include <opaque_fragment>\n gl_FragColor.a = 1.0 + (${coverage});`);
+  };
+}
+
 /**
  * The explorer's walker body, part of the 0.1 contract so scenes can author walls/colliders against it.
  * Changing any value is a contract change (station leads are consulted first).

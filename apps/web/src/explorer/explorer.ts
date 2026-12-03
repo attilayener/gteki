@@ -34,7 +34,7 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings } from "./postfx.ts";
+import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
@@ -50,7 +50,7 @@ import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel,
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
-import { advancePaws, pawSurface, playCatGesture, playCatMeow, playPawStep } from "./catSound.ts";
+import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
 import { contactShadow, placePawShadows } from "./contactShadow.ts";
 import { followShadow, type FollowShadowInfo } from "./followShadow.ts";
@@ -238,7 +238,9 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
-  private composerV2 = false;
+  private composerPreset: PostFxSettings | undefined;
+  private fountainPlaza?: THREE.Object3D;
+  private readonly plazaCamera = new THREE.Vector3();
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
   private slope: SlopeState = NO_SLOPE;
@@ -409,12 +411,14 @@ export class Explorer {
   private readonly shadowOut: FollowShadowInfo = { texelM: 0, near: 0, far: 0, centre: new THREE.Vector3() };
   private bloomThreshold = resolveLighting().bloomThreshold;
   /** Host-owned WebAudio for station scenes; created lazily, resumed on the first user gesture. */
-  private audio: { context: AudioContext; master: GainNode } | null = null;
+  private audio: { context: AudioContext; master: GainNode; output: AudioNode } | null = null;
   /**
    * Per-load bus between a station scene and the master gain. Cancelling or clearing a station
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
    */
   private stationAudio: GainNode | null = null;
+  /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
+  private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
@@ -1520,11 +1524,14 @@ export class Explorer {
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
     if (this.quality !== "high") return;
-    const v2 = Boolean(this.look && this.stationScene);
-    if (this.composer && this.composerV2 === v2) return;
+    this.fountainPlaza = this.previewNext && this.station?.key === "ikebukuro"
+      ? this.stationScene?.root.getObjectByName("sunshine-fountain-plaza")
+      : undefined;
+    const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
+    if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
-    this.composerV2 = v2;
-    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, v2 ? POSTFX_SHINJUKU_V2 : undefined));
+    this.composerPreset = preset;
+    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, preset));
     // The GTAO override would render the transparent marker and shadow planes as solid geometry.
     this.composer.setOcclusionExcluded(this.routeGroup, this.avatarMarkerGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here
@@ -1622,6 +1629,7 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
+    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
@@ -1637,7 +1645,7 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
-    const audioBus = this.audio ? this.newStationAudioBus() : null;
+    const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
       bundle,
@@ -1931,6 +1939,7 @@ export class Explorer {
     this.streetTops = [];
     this.streetProbe.at.set(Infinity, 0, 0);
     this.overviewLook.set(this.scene, this.world, false);
+    this.stationAudioDeferred = false;
     this.disconnectStationAudio();
     this.stopGuide();
     this.clearRoute();
@@ -2896,6 +2905,7 @@ export class Explorer {
       const isSelected = selected.includes(poi.id);
       const el = document.createElement("button");
       el.className = `poi-label cat-${poi.category}${isSelected ? " selected" : ""}${node ? "" : " search-only"}`;
+      el.dataset.poi = poi.id;
       el.textContent = label(poi);
       el.addEventListener("click", (ev) => { ev.stopPropagation(); this.events.onPoiClick?.(poi.id); });
       const obj = new CSS2DObject(el);
@@ -3223,7 +3233,7 @@ export class Explorer {
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
     const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
-    const hold = this.stationScene?.forEachCommuterUpperBody || protectCat
+    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
@@ -3715,7 +3725,12 @@ export class Explorer {
 
   startPlayablePresentation(): void {
     const station = this.stationScene;
-    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview") {
+    if (!station || this.phase !== "ready") return;
+    if (this.stationAudioDeferred) {
+      this.stationAudioDeferred = false;
+      this.startStationAudio();
+    }
+    if (station.startPlayablePresentation && this.mode !== "overview") {
       const start = station.startPlayablePresentation;
       station.startPlayablePresentation = undefined;
       start();
@@ -3731,8 +3746,12 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
-    if (this.composer) this.composer.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      const plaza = this.fountainPlaza;
+      const bounds = plaza?.userData.plazaBounds as THREE.Box3 | undefined;
+      const inPlaza = plaza !== undefined && bounds?.containsPoint(plaza.worldToLocal(this.camera.getWorldPosition(this.plazaCamera)));
+      this.composer.render(dt, inPlaza);
+    } else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }
@@ -4209,7 +4228,12 @@ export class Explorer {
     const total = g.cum[g.cum.length - 1]!;
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
+    const riding = this.catRidingEscalator();
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+      const boarding = this.catRidingEscalator();
+      if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
+    }
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
@@ -4881,8 +4905,16 @@ export class Explorer {
       const context = new Ctor();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
-      master.connect(context.destination);
-      this.audio = { context, master };
+      let output: AudioNode = master;
+      if (this.previewNext) {
+        const ceiling = context.createWaveShaper();
+        // Limit at 4× the mix rate, with margin for the reconstruction filter.
+        ceiling.oversample = "4x";
+        ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
+        output = master.connect(ceiling);
+      }
+      output.connect(context.destination);
+      this.audio = { context, master, output };
     } catch {
       return false;
     }
@@ -4891,7 +4923,7 @@ export class Explorer {
   }
 
   private startStationAudio(): void {
-    if (!this.audio || !this.stationScene?.startAudio) return;
+    if (this.stationAudioDeferred || !this.audio || !this.stationScene?.startAudio) return;
     const destination = this.stationAudio ?? this.newStationAudioBus();
     this.stationScene.startAudio({ context: this.audio.context, destination, isMuted: () => this.muted });
     this.stationScene.setAcousticZone?.(this.zone);

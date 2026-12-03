@@ -71,6 +71,11 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
   let page = initialPage;
   const filter = process.env.GTEKI_GOLDEN_STATION;
   if (filter && !["ikebukuro", "shinjuku"].includes(filter)) throw new Error(`Unknown golden station: ${filter}`);
+  const cameraId = process.env.GTEKI_GOLDEN_CAMERA;
+  const phone = testInfo.project.name !== "desktop-chromium";
+  const cameras = config.cameras.filter(c => (!filter || c.station === filter) &&
+    (cameraId ? c.id === cameraId : !phone || c.stairFeatures || c.id === "ike-sw_h"));
+  if (!cameras.length) throw new Error(`No golden cameras match ${[filter, cameraId].filter(Boolean).join(" / ")}`);
   const out = path.join(ARTIFACTS, "golden", testInfo.project.name);
   fs.mkdirSync(out, { recursive: true });
   let sha: string;
@@ -82,8 +87,7 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
   const rows: object[] = [], failures: string[] = [];
   let station: StationKey | undefined, tier = "", renderer: unknown = null;
   let nodeFloors = new Map<string, string>();
-  const phone = testInfo.project.name !== "desktop-chromium";
-  for (const camera of config.cameras.filter(c => (!filter || c.station === filter) && (!phone || c.stairFeatures))) {
+  for (const camera of cameras) {
     const started = Date.now();
     const phases = { setup: 0, hold: 0, place: 0, frame: 0, screenshotBefore: 0, screenshot: 0, screenshotAfter: 0, probe: 0, flat: 0, image: 0, release: 0 };
     const diagnostics: Record<string, unknown> = {};
