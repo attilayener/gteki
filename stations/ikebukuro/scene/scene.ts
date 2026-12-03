@@ -828,7 +828,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
-  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles);
+  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
