@@ -37,13 +37,13 @@ export function createTrainSound({ context, destination, chimeAt, recorded, isMu
   let cues = 0;
   function position(p: PannerNode, at: V3) { if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else p.setPosition(at.x, at.y, at.z); }
   const arrivals = new Set<AudioBufferSourceNode>();
-  function oneShot(cue: Cue, at: V3) {
+  const playedArrival: boolean[] = [];
+  function oneShot(cue: Cue, at: V3, arrivalOffset: number) {
     if (recorded) {
-      if (cue !== "approach") return;
       const pan = context.createPanner(); pan.panningModel = "equalpower"; pan.refDistance = 3;
       position(pan, at); pan.connect(destination);
       const arrival = context.createBufferSource(); arrival.buffer = recorded;
-      arrival.connect(pan); arrivals.add(arrival); arrival.start(); cues++;
+      arrival.connect(pan); arrivals.add(arrival); arrival.start(0, arrivalOffset); cues++;
       arrival.onended = () => { arrival.disconnect(); pan.disconnect(); arrivals.delete(arrival); };
       return;
     }
@@ -77,9 +77,14 @@ export function createTrainSound({ context, destination, chimeAt, recorded, isMu
       if (disposed) return;
       let nearest: Track | undefined; let distance = Infinity;
       tracks.forEach((track, i) => {
-        const gap = prev[i] === undefined ? 0 : (track.tt - prev[i]! + track.headway) % track.headway;
-        const approachGap = (track.headway - 22 - (prev[i] ?? track.tt) + track.headway) % track.headway;
-        const cues: Cue[] = recorded ? (gap > 0 && gap <= 2 && approachGap > 0 && approachGap <= gap ? ["approach"] : []) : trainSoundCues(prev[i] ?? track.tt, track.tt, track.headway);
+        const arrivalOffset = (track.tt + 22) % track.headway;
+        let cues: Cue[];
+        if (recorded) {
+          if (arrivalOffset >= recorded.duration) playedArrival[i] = false;
+          cues = arrivalOffset < recorded.duration && !playedArrival[i] ? ["approach"] : [];
+        } else {
+          cues = trainSoundCues(prev[i] ?? track.tt, track.tt, track.headway);
+        }
         for (const cue of cues) {
           const offset = cue === "brake" && track.pos ? { x: track.pos.x - track.stop.x, y: track.pos.y - track.stop.y, z: track.pos.z - track.stop.z } : { x: 0, y: 0, z: 0 };
           const [a, b] = track.stopEnds;
@@ -87,7 +92,10 @@ export function createTrainSound({ context, destination, chimeAt, recorded, isMu
           const lengthSquared = dx * dx + dy * dy + dz * dz;
           const along = lengthSquared ? Math.max(0, Math.min(1, ((listener.x - a.x - offset.x) * dx + (listener.y - a.y - offset.y) * dy + (listener.z - a.z - offset.z) * dz) / lengthSquared)) : 0;
           const at = { x: a.x + along * dx + offset.x, y: a.y + along * dy + offset.y, z: a.z + along * dz + offset.z };
-          if (context.state === "running" && !isMuted() && Math.hypot(at.x - listener.x, at.y - listener.y, at.z - listener.z) <= 40) oneShot(cue, at);
+          if (context.state === "running" && !isMuted() && Math.hypot(at.x - listener.x, at.y - listener.y, at.z - listener.z) <= 40) {
+            oneShot(cue, at, arrivalOffset);
+            if (recorded) playedArrival[i] = true;
+          }
         }
         prev[i] = track.tt;
         if (track.pos) { const d = Math.hypot(track.pos.x - listener.x, track.pos.y - listener.y, track.pos.z - listener.z); if (d < distance) { distance = d; nearest = track; } }
