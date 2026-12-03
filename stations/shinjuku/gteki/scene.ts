@@ -43,7 +43,7 @@ const markScene = (name: string) => { if (typeof performance !== "undefined") pe
  * no copied fascia buffer or extra stairwell-cut target is introduced.
  * Kept outside assembleScene so its closure cannot retain the build layout. */
 function addOverheadRoofQueries(T: typeof THREE, cap: THREE.Mesh, root: THREE.Object3D) {
-  Object.defineProperty(cap.userData, "gtekiOverheadRaycast", { value: (ray: THREE.Raycaster, hits: THREE.Intersection[]) => {
+  Object.defineProperty(cap.userData, "gtekiOverheadRaycast", { value: (ray: THREE.Raycaster, hits: THREE.Intersection[], includeShaftFinish: boolean) => {
     root.traverseVisible((o) => {
       const roof = o as THREE.Mesh;
       if (!roof.isMesh || Array.isArray(roof.material) || !roof.material.visible || roof.material.name !== "mat.ceiling") return;
@@ -66,7 +66,7 @@ function addOverheadRoofQueries(T: typeof THREE, cap: THREE.Mesh, root: THREE.Ob
       for (const hit of added) {
         if (!hit.face || (!pitched && hit.point.y > STREET_UNDERSIDE + 0.0001)) continue;
         const normal = hit.face.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(roof.matrixWorld));
-        if (Math.abs(normal.y) < 0.000001) continue; // vertical fascias are not roofs
+        if (!includeShaftFinish && Math.abs(normal.y) < 0.000001) continue;
         normal.applyNormalMatrix(new T.Matrix3().getNormalMatrix(cap.matrixWorld).invert());
         hit.face = { ...hit.face, normal };
         hit.object = cap;

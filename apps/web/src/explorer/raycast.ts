@@ -87,9 +87,9 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
  * `ray.intersectObjects(targets, false)`, with each static mesh's tree (prepareRayTrees, built at load) picking
  * the triangles three tests: the same hits in the same order, without testing every triangle of a merged mesh.
  */
-export function castAll(ray: THREE.Raycaster, targets: readonly THREE.Object3D[]): THREE.Intersection[] {
+export function castAll(ray: THREE.Raycaster, targets: readonly THREE.Object3D[], includeShaftFinish = false): THREE.Intersection[] {
   const hits: THREE.Intersection[] = [];
-  for (const object of targets) if (object.layers.test(ray.layers)) raycastObject(object, ray, hits);
+  for (const object of targets) if (object.layers.test(ray.layers)) raycastObject(object, ray, hits, includeShaftFinish);
   return hits.filter(hit => !portalPassable(hit)).sort((a, b) => a.distance - b.distance);
 }
 
@@ -101,8 +101,8 @@ const TWO_SIDED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
  * it came from a GLB role or a scene module (Godot enables back-face collision to match). Their materials
  * are swapped only for the duration of the test and never changed.
  */
-export function castCamera(ray: THREE.Raycaster, targets: readonly THREE.Object3D[], twoSided: ReadonlySet<THREE.Object3D>): THREE.Intersection[] {
-  if (twoSided.size === 0) return castAll(ray, targets);
+export function castCamera(ray: THREE.Raycaster, targets: readonly THREE.Object3D[], twoSided: ReadonlySet<THREE.Object3D>, includeShaftFinish = false): THREE.Intersection[] {
+  if (twoSided.size === 0) return castAll(ray, targets, includeShaftFinish);
   const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   for (const object of targets) {
     if (!twoSided.has(object)) continue;
@@ -111,7 +111,7 @@ export function castCamera(ray: THREE.Raycaster, targets: readonly THREE.Object3
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(() => TWO_SIDED) : TWO_SIDED;
   }
   try {
-    return castAll(ray, targets);
+    return castAll(ray, targets, includeShaftFinish);
   } finally {
     for (const [mesh, material] of saved) mesh.material = material;
   }

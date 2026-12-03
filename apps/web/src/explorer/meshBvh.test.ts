@@ -82,6 +82,9 @@ describe("BVH ray tests match three's brute-force Mesh.raycast", () => {
       expect(hits[0]!.distance).toBeCloseTo(3, 6);
       expect(hits[1]!.distance).toBeCloseTo(5, 6);
       expect(calls).toBe(1);
+      const shallow = new THREE.Raycaster(new THREE.Vector3(0.13, 0, 0.27), new THREE.Vector3(0, 1, 1.1).normalize(), 0, 25);
+      expect(castAll(shallow, [cap])).toHaveLength(0);
+      expect(castAll(shallow, [cap], true)[0]?.point.y).toBeCloseTo(3, 6);
       expect(cap.raycast).toBe(THREE.Mesh.prototype.raycast);
       expect(currentBvh(cap.geometry)).not.toBeNull();
     } finally { cap.geometry.dispose(); roof.geometry.dispose(); material.dispose(); }

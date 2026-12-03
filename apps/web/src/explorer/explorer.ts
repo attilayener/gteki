@@ -4350,7 +4350,7 @@ export class Explorer {
     return anchor;
   }
 
-  private sweepCatCamera(position: THREE.Vector3): number {
+  private sweepCatCamera(position: THREE.Vector3, dismount = false): number {
     const pivot = this.followHead();
     const offset = position.clone().sub(pivot);
     const length = offset.length();
@@ -4360,18 +4360,34 @@ export class Explorer {
     this.ray.far = length + 0.12;
     let clear = length;
     // Sweep the bottom of the lens as well: on descent, treads can clear the centre ray and fill the near plane.
-    for (const below of [0, 0.12]) {
+    for (const below of dismount ? [0, 0.12, -0.12] : [0, 0.12]) {
       this.ray.set(pivot.clone().setY(pivot.y - below), offset);
-      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
+      const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides, dismount)[0];
       if (hit) clear = Math.max(0, Math.min(clear, hit.distance - 0.12));
     }
     position.copy(pivot).addScaledVector(offset, clear);
     return clear;
   }
 
+  private frameEscalatorDismount(target: THREE.Vector3): void {
+    const position = this.camera.position;
+    const ahead = target.clone().sub(position);
+    const cat = this.catWorldBox().getCenter(new THREE.Vector3()).sub(position);
+    const heading = Math.atan2(ahead.x, ahead.z), catHeading = Math.atan2(cat.x, cat.z);
+    const pitch = Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z));
+    const catPitch = Math.atan2(cat.y, Math.hypot(cat.x, cat.z));
+    const inset = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * 0.65;
+    const maxYaw = Math.atan(inset * this.camera.aspect), maxPitch = Math.atan(inset);
+    const yaw = catHeading + THREE.MathUtils.clamp(angleDelta(catHeading, heading), -maxYaw, maxYaw);
+    const elevation = THREE.MathUtils.clamp(pitch, catPitch - maxPitch, catPitch + maxPitch);
+    target.copy(position).addScaledVector(new THREE.Vector3(
+      Math.sin(yaw) * Math.cos(elevation), Math.sin(elevation), Math.cos(yaw) * Math.cos(elevation),
+    ), ahead.length());
+  }
+
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
     stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number,
-    treadRise: (trail: number) => number, treadSlope: (trail: number, subjectHeight: number) => number): void {
+    treadRise: (trail: number) => number, treadSlope: (trail: number, subjectHeight: number) => number, dismount: boolean): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
@@ -4451,7 +4467,7 @@ export class Explorer {
     const back = position.clone().sub(this.pos).setY(0).clampLength(0, Math.max(Math.hypot(boom, shoulder), Math.hypot(desired.x - this.pos.x, desired.z - this.pos.z)));
     position.x = this.pos.x + back.x;
     position.z = this.pos.z + back.z;
-    this.boomActual = this.sweepCatCamera(position);
+    this.boomActual = this.sweepCatCamera(position, dismount);
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
@@ -4515,6 +4531,7 @@ export class Explorer {
       }
       target.lerp(position.clone().addScaledVector(direction.normalize(), FOLLOW.aim), verbWeight);
     }
+    if (dismount) this.frameEscalatorDismount(target);
     this.camera.lookAt(target);
     this.qaSceneTarget?.copy(target);
     const forward = this.camera.getWorldDirection(new THREE.Vector3());
@@ -4628,6 +4645,12 @@ export class Explorer {
     }
     // The tread under the lens can be higher than the cat's feet, especially where the
     // flat landing rejoins the incline. Include one tread of uphill clearance for the near plane.
+    const dismountSpan = this.station?.key === "shinjuku" && this.mode === "guide" && !pinned && this.guide
+      ? this.guide.spans.find((sp, _, spans) => sp.mode === "escalator" && this.guide!.s >= sp.toS - 1.6 && this.guide!.s < sp.toS + 2.4
+        && !spans.some((next) => next.mode === "escalator" && next.fromS === sp.toS))
+      : undefined;
+    const dismount = !!dismountSpan;
+    const treadRelease = dismountSpan ? THREE.MathUtils.smoothstep(dismountSpan.toS - this.guide!.s, 0, 1.6) : 1;
     const treadRise = (trail: number, margin = 0.4) => {
       if (this.station?.key !== "shinjuku" || this.mode !== "guide" || !this.guide || pinned) return 0;
       const g = this.guide;
@@ -4636,7 +4659,7 @@ export class Explorer {
       if (!ride || g.s < ride.fromS) return 0;
       const behind = samplePolyline(g.pts, g.cum, Math.max(ride.fromS, behindS));
       const treadY = behindS <= ride.fromS ? behind.y : guideEscalatorHeight(behind, g.pts, g.steps);
-      return Math.max(0, treadY - this.pos.y);
+      return Math.max(0, treadY - this.pos.y) * treadRelease;
     };
     const treadSlope = (trail: number, subjectHeight: number) => {
       if (treadRise(trail) === 0) return 0;
@@ -4678,7 +4701,7 @@ export class Explorer {
         }
       }
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight), treadRise, treadSlope);
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight), treadRise, treadSlope, dismount);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.
@@ -4844,6 +4867,7 @@ export class Explorer {
       this.camera.position.copy(pose.pivot).addScaledVector(offset, actual);
     }
     if (gateHeld && !gate!.clearPosition(this.camera.position)) this.camera.position.copy(desired);
+    if (dismount && this.cameraTargets.length) this.sweepCatCamera(this.camera.position, true);
     if (lockOn && !this.previewNext && this.camera.aspect < 1) {
       // On the approach turn the boom is already swinging onto the ride axis while guide yaw is still catching up.
       // Keep the cat in the middle half of the portrait frame without moving the cleared boom or changing pitch.
@@ -4862,12 +4886,12 @@ export class Explorer {
       const aimRaise = this.gateAimHeld ? Math.max(this.boomRaise, Math.asin(this.camera.position.clone().sub(pose.pivot).normalize().y) - Math.asin(pose.back.y)) : this.boomRaise;
       // Keep the feet correction complete while a local gate raise is releasing.
       aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.gateAimHeld ? Math.max(aimRaise, CAT_RAISE_AIM.end) : aimRaise, this.camera.fov, this.camera.aspect);
-      if (stairRaise > 0) aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.boomRaise + stairRaise, this.camera.fov, this.camera.aspect,
+      if (stairRaise > 0 && !dismount) aimAtRaisedCat(pose.target, this.camera.position, this.pos, this.boomRaise + stairRaise, this.camera.fov, this.camera.aspect,
         this.camera.aspect >= 1 ? STAIR_POSE.desktop.feetNdc : undefined);
       const ahead = Math.hypot(pose.target.x - this.camera.position.x, pose.target.z - this.camera.position.z);
       const elevation = Math.atan2(pose.target.y - this.camera.position.y, ahead);
-      const resetAim = snap || this.reducedMotion || pinned || this.mode !== "guide" || this.previewNext;
-      if (stairRaise > 0 || resetAim) this.stairAimElevation = stairRaise > 0 ? elevation : undefined;
+      const resetAim = snap || this.reducedMotion || pinned || this.mode !== "guide" || this.previewNext || dismount;
+      if (stairRaise > 0 || resetAim) this.stairAimElevation = stairRaise > 0 && !dismount ? elevation : undefined;
       else if (this.stairAimElevation !== undefined) {
         const eased = easeRaise(this.stairAimElevation, elevation, dt);
         this.stairAimElevation = eased === elevation ? undefined : eased;
@@ -4886,6 +4910,7 @@ export class Explorer {
         .setLength(pose.target.distanceTo(this.camera.position)).add(this.camera.position);
       pose.target.lerp(boardingAim, aimIn * (1 - aimOut));
     }
+    if (dismount && this.catAvatar) this.frameEscalatorDismount(pose.target);
     this.camera.lookAt(pose.target);
     this.qaSceneTarget?.copy(pose.target);
     if (this.openingRelease) {

@@ -27,11 +27,12 @@ import { stableHypot } from "./stable-hypot.ts";
 import { stairProfile } from "./stairProfile.ts";
 import { undergroundLook, type UndergroundEmitter } from "./underground-look.ts";
 import type { loadArrivalDoors, loadExitLook, loadShaftLook } from "./exit-look.ts";
-import { ESCALATOR_STEP_DEPTH_M } from "./kit/config.ts";
 import { escalatorHeight, escalatorBreaks } from "@gteki/scene-api";
 export { OEDO_MAGENTA };
 
 const v3 = (p: XYZ) => new THREE.Vector3(p.x, p.z, -p.y);
+const polygon = (rings: XY[][]): polygonClipping.Polygon => rings.map((ring) => ring.map((p) => [p.x, p.y]));
+const ringsOf = (poly: polygonClipping.Polygon): XY[][] => poly.map((ring) => ring.map(([x, y]) => ({ x: x!, y: y! })));
 const markScene = (name: string) => { if (typeof performance !== "undefined") performance.mark(`gteki:scene:${name}`); };
 
 export interface BuiltStation {
@@ -254,8 +255,6 @@ type Finish = Parameters<typeof soffitHeight>[0];
  * These panels belong only to the visible root; never append them to the layout/wall lists.
  */
 export function deriveEscalatorShell(layout: Layout, bundle: StationBundle) {
-  const polygon = (rings: XY[][]): polygonClipping.Polygon => rings.map((ring) => ring.map((p) => [p.x, p.y]));
-  const ringsOf = (poly: polygonClipping.Polygon): XY[][] => poly.map((ring) => ring.map(([x, y]) => ({ x: x!, y: y! })));
   const strip = (r: Run, margin: number, extend: number): XY[][] => {
     const length = stableHypot(r.b.x - r.a.x, r.b.y - r.a.y);
     const u = { x: (r.b.x - r.a.x) / length, y: (r.b.y - r.a.y) / length };
@@ -959,10 +958,23 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   {
     const platform = v2 ? layout.levels.find(({ label }) => label === "B6") : undefined;
     const other: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [];
-    // The pads sit just above the slab. Match its tile finish as well as its world-planar UVs.
+    const escalatorPads = new Set(layout.runs.filter((r) => r.mode === "escalator")
+      .flatMap((r) => [`pad:${r.edgeId}:-1`, `pad:${r.edgeId}:1`]));
+    const floors = layout.levels.flatMap((level) => level.slabs);
+    const fixedLandings: typeof floors = [];
     for (const [pieces, offset] of [[layout.pads, .002], [layout.linkStrips.filter((s) => s.z < -.5), -.006]] as const) {
-      for (const { rings, z } of pieces) {
-        (platform && Math.abs(z - platform.z) < .01 ? deck : other).push(slabGeometry(rings, z + offset, 2.4));
+      for (const piece of pieces) {
+        const { rings, z } = piece;
+        const target = platform && Math.abs(z - platform.z) < .01 ? deck : other;
+        if (!escalatorPads.has(piece.spaceId)) {
+          target.push(slabGeometry(rings, z + offset, 2.4));
+          continue;
+        }
+        // Fill only the part of each landing the floor does not already cover, using the floor datum.
+        const sameFloor = [...floors, ...fixedLandings].filter((s) => Math.abs(s.z - z) < 0.001);
+        const open = polygonClipping.difference(polygon(rings), ...sameFloor.map((s) => polygon(s.rings)));
+        for (const surface of open) target.push(slabGeometry(ringsOf(surface), z, 2.4));
+        fixedLandings.push(piece);
       }
     }
     for (const [pieces, material] of [[other, mat.floor], [deck, mat.floorPlatform]] as const) {
@@ -1146,14 +1158,6 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         for (let i = 1; i < profile.length; i++) {
           const a = profile[i - 1]!, b = profile[i]!;
           trussGeos.push(contactShade(boxAlong(v3({ ...a, z: a.z - 0.7 }), v3({ ...b, z: b.z - 0.7 }), r.width + 0.3, 0.9), (p) => (inclineAt(p) - 0.25 - p.y) / 0.9, 0.6));
-        }
-        // Landing plates cover the whole tread before it wraps, including runs without kit dressing.
-        for (const [end, direction] of [[lo, -1], [hi, 1]] as const) {
-          const plate = new THREE.BoxGeometry(ESCALATOR_STEP_DEPTH_M, 0.04, r.width - 0.08);
-          plate.rotateY(yaw);
-          plate.translate(end.x + u.x * direction * ESCALATOR_STEP_DEPTH_M / 2, end.z - 0.018,
-            -(end.y + u.y * direction * ESCALATOR_STEP_DEPTH_M / 2));
-          steelGeos.push(plate);
         }
         // animated steps: a level tread and the riser under its downhill edge, so the run reads as steps, not a ramp
         const L3 = stableHypot(L, dz);
@@ -1800,6 +1804,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const tmpM = new THREE.Matrix4();
   const tmpQ = new THREE.Quaternion();
   const tmpS = new THREE.Vector3(1, 1, 1);
+  const clippedStepScale = new THREE.Vector3();
   const zeroS = new THREE.Vector3(0, 0, 0);
   const tmpP = new THREE.Vector3();
   const tmpE = new THREE.Euler();
@@ -1871,17 +1876,23 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       lo: XYZ; hi: XYZ; yaw: number; count: number; L3: number; stepLen: number; scale?: THREE.Vector3;
     };
     const length = stableHypot(hi.x - lo.x, hi.y - lo.y) || 1;
-    const halfDepth = stepLen * length / L3 / 2;
+    const halfDepth = stepLen * length / L3 * 0.485;
     tmpQ.setFromEuler(new THREE.Euler(0, yaw, 0, "YXZ"));
     const cycle = count * stepLen;
     const phase = freezeStepPhase ? 0 : ((t * esc.speed % cycle) + cycle) % cycle;
     for (let i = 0; i < count; i++) {
       const s = (i * stepLen + phase) % cycle - stepLen;
-      const f = s / L3;
-      const along = f * length;
+      const centre = s * length / L3;
+      const start = Math.max(0, centre - halfDepth);
+      const end = Math.min(length, centre + halfDepth);
+      // The floor is the fixed landing surface. Clip only the partial tread at each comb
+      // so it slides out of view at the floor edge without drawing over the landing.
+      const fraction = Math.max(0, (end - start) / (2 * halfDepth));
+      const along = fraction > 0 ? (start + end) / 2 : centre;
+      const f = along / length;
       tmpP.set(lo.x + (hi.x - lo.x) * f, lo.z + escalatorHeight(along, length, hi.z - lo.z), -(lo.y + (hi.y - lo.y) * f));
-      // Hide only after the entire tread is beneath a landing plate, never in the visible band.
-      tmpM.compose(tmpP, tmpQ, along < -halfDepth || along > length + halfDepth ? zeroS : scale);
+      clippedStepScale.copy(scale).x *= fraction;
+      tmpM.compose(tmpP, tmpQ, fraction > 0 ? clippedStepScale : zeroS);
       esc.steps.setMatrixAt(offset + i, tmpM);
     }
     return count;

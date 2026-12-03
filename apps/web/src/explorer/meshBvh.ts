@@ -160,13 +160,13 @@ const SMALL_MESH_TRIANGLES = 32;
  * group), in three's order. So hits, their distances, points, faces and order are exactly three's: the tree
  * only skips triangles the ray cannot touch.
  */
-export function raycastObject(object: THREE.Object3D, raycaster: THREE.Raycaster, intersects: THREE.Intersection[]): void {
+export function raycastObject(object: THREE.Object3D, raycaster: THREE.Raycaster, intersects: THREE.Intersection[], includeShaftFinish = false): void {
   // A station may supplement its attributed ceiling cap with rendered roof
   // faces for steep upward camera queries. Keep the native mesh raycast and
   // static collider BVH intact for walking, proximity probes and normal booms.
-  if (raycaster.ray.direction.y > Math.SQRT1_2) {
+  if (includeShaftFinish || raycaster.ray.direction.y > Math.SQRT1_2) {
     const overhead = object.userData.gtekiOverheadRaycast;
-    if (typeof overhead === "function") overhead(raycaster, intersects);
+    if (typeof overhead === "function") overhead(raycaster, intersects, includeShaftFinish);
   }
   if (nativeInstances(object)) {
     raycastInstances(object, raycaster, intersects);
