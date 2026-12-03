@@ -4,6 +4,41 @@ import { installBootFrameProbe, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, 
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
+test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
+  test.skip(info.project.name === "desktop-chromium", "Exercises touch layouts, including landscape");
+  await page.setContent(`
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <main class="app" data-mode="guide" style="--topbar-bottom: 28px">
+      <div class="hud">
+        <div class="hud-line">
+          <button class="hud-instruction guide-card" aria-expanded="false">
+            <span class="guide-card-line">Walk toward the ticket gates</span>
+          </button>
+        </div>
+        <div class="hud-row guide-actions"><button class="guide-more">Ⅱ</button></div>
+      </div>
+      <div class="greybox-legend">Approximate, not surveyed</div>
+    </main>`);
+  await page.addStyleTag({ content: fs.readFileSync(new URL("../../../apps/web/src/styles.css", import.meta.url), "utf8") });
+  for (const [width, height] of [[390, 844], [412, 839], [600, 900], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const rects = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return { hud: rect(".hud-instruction"), legend: rect(".greybox-legend"), badge: rect(".guide-more") };
+    });
+    const { hud, legend } = rects;
+    const overlap = hud.x < legend.x + legend.width && legend.x < hud.x + hud.width
+      && hud.y < legend.y + legend.height && legend.y < hud.y + hud.height;
+    const sample = `${width}×${height} ${JSON.stringify(rects)}`;
+    console.log(`[greybox-hud] ${sample}`);
+    expect.soft(overlap, sample).toBe(false);
+  }
+});
+
 test("compact guide and arrival @phone", async ({ page }, info) => {
   test.setTimeout(720_000);
   await page.setViewportSize(info.project.name === "phone-chromium" ? { width: 390, height: 844 } : { width: 1280, height: 800 });

@@ -710,6 +710,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="guide"] .cat-verbs button > :not(.cat-verb-short) { position: absolute; clip-path: inset(50%); }
   .app[data-mode="guide"] .cat-verb-short { display: inline; }
   .app[data-mode="guide"] .cat-verbs button::after { content: none; }
+  .app[data-mode="guide"]:not(.arrival) .greybox-legend { top: calc(var(--topbar-bottom) + 44px); bottom: auto; }
 }
 @media (max-width: 480px) {
   .app[data-mode="guide"]:not(.arrival) .guide-actions { bottom: env(safe-area-inset-bottom); }
