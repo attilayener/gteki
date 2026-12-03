@@ -39,8 +39,13 @@ function centralLanes(THREE: typeof Three, edges: CrowdArgs[1], toRenderer: Crow
     return reverse ? points.reverse() : points;
   }
 
+  const route = spine.map((id, i) => lane(id, i === 0));
+  const cMid = route[0]!.length + route[1]!.length - 2;
+  // Seed the busy central sightline while keeping the journeys through the full hall.
+  const centralM = [-4, -8, -12, -16, -20, -24, -28, -33, 4, 10];
   return [
-    { points: spine.flatMap((id, i) => lane(id, i === 0).slice(i === 0 ? 0 : 1)), count: { low: 15, high: 20 } },
+    { points: route.flatMap((points, i) => points.slice(i === 0 ? 0 : 1)),
+      count: { low: 15, high: 20 }, starts: centralM.map(m => cMid + m * 5) },
     ...bays.map((id, i) => {
       const points = lane(id, i === 1);
       return { points: points.slice(Math.floor(points.length * .3), Math.floor(points.length * .6)), count: { low: 1, high: 1 }, waiting: true };
@@ -75,7 +80,7 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
   const eye = new THREE.Vector3(1e8, 1e8, 1e8);
   const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4();
   const bounds = new THREE.Sphere(new THREE.Vector3(), 1.5);
-  const cat = new THREE.Vector3(), sign = new THREE.Vector3();
+  const sign = new THREE.Vector3();
   const banners = signs.filter(({ id }) => id.startsWith("sign-c_"))
     .map(({ position: p }) => toRenderer(p.x, p.y, p.z));
   const direction = new THREE.Vector3(), delta = new THREE.Vector3();
@@ -107,14 +112,14 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
     ...legacy, group,
     setCameraFocus(...args: Parameters<typeof legacy.setCameraFocus>) {
       legacy.setCameraFocus(...args);
-      view.cat = args[5] ? cat.copy(args[5]) : null;
       guideSign = args[3] ? sign.copy(args[3]) : null;
       if (args[4]) setView(args[4].camera);
     },
-    update(dt: number, elapsed: number) {
+    update(dt: number, elapsed: number, catFeet?: Three.Vector3) {
       legacy.update(dt, elapsed);
       if (!group.visible) return;
       view.sign = guideSign ?? walkSign;
+      view.cat = catFeet ?? null;
       modern.update(dt, elapsed, view);
       modern.group.visible = true;
     },

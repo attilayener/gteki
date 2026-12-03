@@ -3818,7 +3818,7 @@ export class Explorer {
     }
     if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
-    this.stationScene?.update?.(dt, t, this.camera);
+    this.stationScene?.update?.(dt, t, this.camera, this.previewNext && this.catAvatar && this.mode !== "overview" ? this.pos : undefined);
     // Overview looks down on the underground model: Shinjuku's street surface layer (shown from any camera at
     // or above street level) would cover it with buildings and haze. The layer re-checks its own visibility on
     // every render pass, so veto it through its suppressed flag rather than setting visible once.

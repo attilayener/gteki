@@ -871,12 +871,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     settled: async () => { root.add(stairEnclosures); await catalogKit.settled(); await contextReady; },
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
-    update: (dt, elapsed, camera) => {
+    update: (dt, elapsed, camera, catFeet) => {
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
       if (!stairEnclosures.parent) root.add(stairEnclosures);
       catalogKit.start();
       if (camera) catalogKit.update(camera);
-      crowd.update(dt, elapsed);
+      crowd.update(dt, elapsed, catFeet);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);

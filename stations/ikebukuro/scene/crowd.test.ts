@@ -35,15 +35,21 @@ it("keeps Central B1 commuters separated and out of the camera-to-cat corridor f
   const crowd = buildCommuterCrowd(THREE, centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes), models, "low", new THREE.Texture(), shadow);
   const eye = toRenderer(-22.9, 70.3, 28.36), cat = toRenderer(-24.1, 70.2, 28.13);
   const view = { eye, cat, sign: null, visible: (point: THREE.Vector3) => point.distanceTo(eye) < 42 };
-  const segment = cat.clone().sub(eye).setY(0), delta = new THREE.Vector3();
-  let separation = Infinity, camera = Infinity, slide = 0;
+  const segment = cat.clone().sub(eye).setY(0), delta = new THREE.Vector3(), start = cat.clone();
+  const catDirection = new THREE.Vector3(-.92, 0, .39);
+  let separation = Infinity, camera = Infinity, catDistance = Infinity, slide = 0, idleSamples = 0;
   const centers = crowd.people.map(person => person.position.clone());
   const previous = crowd.people.map(person => person.feet.map(() => new THREE.Vector3()));
   const wasPlanted = crowd.people.map(person => person.feet.map(() => false));
+  const stopped = crowd.people.map(() => 0);
   for (let frame = 0; frame < 3600; frame++) {
+    const travel = 4 * (1 - Math.cos(frame / 60 * .22));
+    cat.copy(start).addScaledVector(catDirection, travel);
+    eye.copy(cat).sub(segment).setY(28.36);
     crowd.update(1 / 60, frame / 60, view);
     crowd.people.forEach((person, i) => {
       for (let j = 0; j < i; j++) separation = Math.min(separation, person.position.distanceTo(crowd.people[j]!.position));
+      catDistance = Math.min(catDistance, Math.hypot(person.position.x - cat.x, person.position.z - cat.z));
       delta.copy(person.position).sub(eye).setY(0);
       const t = THREE.MathUtils.clamp(delta.dot(segment) / segment.lengthSq(), 0, 1);
       camera = Math.min(camera, delta.addScaledVector(segment, -t).length());
@@ -53,6 +59,12 @@ it("keeps Central B1 commuters separated and out of the camera-to-cat corridor f
         expect(view.visible(centers[i]!)).toBe(false);
         expect(view.visible(person.position)).toBe(false);
       }
+      stopped[i] = person.position.distanceTo(centers[i]!) <= .001 ? stopped[i]! + 1 : 0;
+      if (stopped[i]! > 14) {
+        idleSamples++;
+        expect(person.feet.every(foot => foot.planted && Math.abs(foot.point.y - person.position.y) < .01)).toBe(true);
+        expect(person.feet[0]!.point.distanceTo(person.feet[1]!.point)).toBeLessThan(.24);
+      }
       centers[i]!.copy(person.position);
       person.feet.forEach(({ point, planted }, j) => {
         if (continues && planted && wasPlanted[i]![j]) slide = Math.max(slide, point.distanceTo(previous[i]![j]!));
@@ -61,10 +73,36 @@ it("keeps Central B1 commuters separated and out of the camera-to-cat corridor f
       });
     });
   }
-  crowd.dispose();
-  console.info(`Central B1 at 60 Hz for 60 s: separation ${separation.toFixed(4)} m, camera ${camera.toFixed(4)} m, planted-foot slide ${slide.toFixed(6)} m/frame`);
+  console.info(`Central B1 at 60 Hz for 60 s: separation ${separation.toFixed(4)} m, camera ${camera.toFixed(4)} m, cat ${catDistance.toFixed(4)} m, planted-foot slide ${slide.toFixed(6)} m/frame, standing samples ${idleSamples}`);
   expect(separation).toBeGreaterThanOrEqual(.65);
   expect(camera).toBeGreaterThanOrEqual(.76);
+  expect(catDistance).toBeGreaterThanOrEqual(.76);
+  expect(idleSamples).toBeGreaterThan(0);
+  crowd.dispose();
+
+  const hall = Array.from({ length: 61 }, (_, i) => ({ center: new THREE.Vector3(i / 5, 0, 0), left: .84, right: .84 }));
+  const encounter = buildCommuterCrowd(THREE, [{ points: hall, count: { low: 1, high: 1 }, starts: [30] }], models, "low",
+    new THREE.Texture(), new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  const [walker] = encounter.people;
+  const initial = walker!.off;
+  let onset = 0, sidestep = 0, nearest = Infinity;
+  for (let frame = 0; frame < 300; frame++) {
+    cat.set(2 + frame * .88 / 60, 0, initial);
+    eye.copy(cat).add(new THREE.Vector3(-1.35, .45, 0));
+    encounter.update(1 / 60, frame / 60, view);
+    const distance = walker!.position.distanceTo(cat);
+    const offset = Math.abs(walker!.off - initial);
+    if (onset === 0 && offset > .03) onset = distance;
+    sidestep = Math.max(sidestep, offset);
+    nearest = Math.min(nearest, distance);
+  }
+  console.info(`Head-on: started at ${onset.toFixed(3)} m, sidestep ${sidestep.toFixed(3)} m, clearance ${nearest.toFixed(3)} m`);
+  expect(onset).toBeGreaterThanOrEqual(1.8);
+  expect(onset).toBeLessThanOrEqual(2.25);
+  expect(sidestep).toBeGreaterThanOrEqual(.6);
+  expect(nearest).toBeGreaterThanOrEqual(.76);
+  expect(walker!.position.x).toBeLessThan(cat.x - .76);
+  encounter.dispose();
 });
 
 describe("ikebukuro crowd", () => {

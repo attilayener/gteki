@@ -7,6 +7,7 @@ interface CrowdLane {
   points: readonly { center: Three.Vector3; left: number; right: number }[];
   count: Record<"high" | "low", number>;
   waiting?: boolean;
+  starts?: readonly number[];
 }
 
 interface CrowdView {
@@ -17,6 +18,7 @@ interface CrowdView {
 }
 
 const spacing = .65;
+const catClearance = .76;
 const stance = .60;
 const joints = ["body", "head", "upper_arm_l", "forearm_l", "thigh_l", "shin_l", "foot_l",
   "upper_arm_r", "forearm_r", "thigh_r", "shin_r", "foot_r"];
@@ -73,15 +75,19 @@ function buildCommuterCrowd(
   const makeFoot = () => ({ point: new THREE.Vector3(), start: new THREE.Vector3(), planted: true, yaw: 0 });
   const people = lanes.flatMap((lane, laneIndex) => Array.from({ length: lane.count[tier] }, (_, i) => {
     const path = points[laneIndex]!, end = path.at(-1)!.s;
-    const s = lane.waiting ? end : end * (lane.count[tier] - i - .56 + .18 * Math.sin(i * 2.39)) / lane.count[tier];
+    const starts = lane.starts ?? [];
+    const dispersed = lane.count[tier] - starts.length;
+    const s = lane.waiting ? end : path[starts[i] ?? -1]?.s ?? end * (lane.count[tier] - i - .56) / dispersed;
+    const flow = i % 2 === 0 ? -1 : 1;
     const position = new THREE.Vector3();
-    const preferred = lane.waiting ? 0 : .16 + .32 * Math.sin(i * 2.39);
+    const preferred = lane.waiting ? 0 : flow * .24;
     const off = sample(path, s, preferred, position);
     const ahead = new THREE.Vector3();
-    sample(path, s + (lane.waiting ? -.3 : .3), off, ahead);
-    return { path, end, s, off, preferred, position, yaw: Math.atan2(position.x - ahead.x, position.z - ahead.z),
+    sample(path, s + (lane.waiting ? -.3 : flow * .3), off, ahead);
+    return { path, end, s, off, preferred, position, flow, yieldOffset: null as number | null,
+      yaw: Math.atan2(position.x - ahead.x, position.z - ahead.z),
       stride: 1.08 + .20 * ((i * 7) % 13) / 12, pace: .94 + .26 * ((i * 5) % 11) / 10,
-      waiting: !!lane.waiting, retreating: false, phase: (i * .381966) % 1, feet: [makeFoot(), makeFoot()], walking: false, initialized: false };
+      waiting: !!lane.waiting, retreating: false, phase: (i * .381966) % 1, feet: [makeFoot(), makeFoot()], gait: 0, initialized: false };
   }));
 
   const data = new Float32Array(people.length * joints.length * 16);
@@ -153,19 +159,31 @@ function buildCommuterCrowd(
   const shadowScale = new THREE.Vector3(1, 1, .75);
   let initialized = false;
   const previousEye = new THREE.Vector3(), motion = new THREE.Vector3();
-  const futureEye = new THREE.Vector3(), futureCat = new THREE.Vector3();
+  const futureEye = new THREE.Vector3(), futureCat = new THREE.Vector3(), previousCat = new THREE.Vector3();
+  const aim = new THREE.Vector3();
+  let hadCat = false;
 
   function update(dt: number, elapsed: number, view: CrowdView) {
+    const cat = view.cat;
+    if (cat) {
+      motion.subVectors(cat, previousCat);
+      if (!hadCat || motion.lengthSq() > .35 ** 2 || dt <= 0) motion.set(0, 0, 0);
+      else motion.multiplyScalar(.85 / dt).clampLength(0, 1.15);
+      futureCat.copy(cat).add(motion);
+      previousCat.copy(cat);
+    }
+    hadCat = cat !== null;
+    const catMargin = (p: Three.Vector3) => cat ? clearance(p, cat, cat, catClearance) : Infinity;
+    const catPathMargin = (p: Three.Vector3) => cat ? clearance(p, cat, futureCat, catClearance) : Infinity;
     const cameraMargin = (p: Three.Vector3) => Math.min(
-      clearance(p, view.eye, view.cat ?? view.eye, .76),
+      clearance(p, view.eye, cat ?? view.eye, .76),
       view.sign ? clearance(p, view.eye, view.sign, .52) : Infinity);
     motion.subVectors(view.eye, previousEye);
     if (!initialized || motion.lengthSq() > .3 ** 2 || dt <= 0) motion.set(0, 0, 0);
     else motion.multiplyScalar(.36 / dt).clampLength(0, .8);
     previousEye.copy(view.eye);
     futureEye.copy(view.eye).add(motion);
-    futureCat.copy(view.cat ?? view.eye).add(motion);
-    const nextCameraMargin = (p: Three.Vector3) => clearance(p, futureEye, futureCat, .76);
+    const nextCameraMargin = (p: Three.Vector3) => clearance(p, futureEye, cat ?? futureEye, .76);
     const neighbourMargin = (p: Three.Vector3, i: number) => {
       let nearest = Infinity;
       for (let j = 0; j < people.length; j++) if (j !== i) {
@@ -187,39 +205,64 @@ function buildCommuterCrowd(
     people.forEach((a, i) => {
       const { path, position } = a;
       const before = cameraMargin(position);
-      const walk = a.waiting && before > .65 ? 0 : dt * a.pace;
+      const walk = a.waiting && before > .65 && catMargin(position) > 1.4 ? 0 : dt * a.pace;
       let distance = 0;
-      if (!a.waiting && a.s === a.end && !view.visible(position)) {
-        sample(path, 0, a.preferred, next);
+      const exit = a.flow > 0 ? a.end : 0, entrance = a.end - exit;
+      if (!a.waiting && a.s === exit && !view.visible(position)) {
+        sample(path, entrance, a.preferred, next);
         if (!view.visible(next) && cameraMargin(next) >= 0 && neighbourMargin(next, i) >= 0) {
-          a.s = 0;
+          a.s = entrance;
           a.off = sample(path, a.s, a.preferred, position);
           a.initialized = false;
+          a.yieldOffset = null;
         }
       }
       if (a.retreating && before > .85) a.retreating = false;
       if (walk > 0) {
-        // Pick a side using a look ahead, then walk into it within the surveyed lane width.
-        const sign = a.waiting || a.retreating ? -1 : 1;
-        const ahead = a.s + sign * 1.2;
+        const sign = a.waiting ? -1 : a.retreating ? -a.flow : a.flow;
+        const ahead = a.s + sign * 1.15;
+        const catBefore = catMargin(position);
+        sample(path, ahead, a.preferred, probe);
+        if (catBefore > 1.5) a.yieldOffset = null;
+        if (a.yieldOffset === null && catBefore < 1.45 && catPathMargin(probe) < .48) {
+          // Commit to the available side until the cat has passed.
+          let best = -Infinity;
+          for (const offset of [sign * .84, -sign * .84]) {
+            sample(path, ahead, offset, probe);
+            sample(path, a.s, offset, aim);
+            const score = Math.min(catPathMargin(probe), catPathMargin(aim), neighbourMargin(probe, i) + .4);
+            if (score > best) { best = score; a.yieldOffset = offset; }
+          }
+        }
         let preferred = a.preferred, score = -Infinity;
-        for (const aim of [a.preferred, -.82, .82]) {
-          const offset = sample(path, ahead, aim, probe);
-          const value = Math.min(.8, cameraMargin(probe), nextCameraMargin(probe), neighbourMargin(probe, i) + .4)
-            - .34 * Math.abs(offset - a.off) - .15 * Math.abs(aim - a.preferred);
-          if (value > score) { preferred = aim; score = value; }
+        if (a.yieldOffset !== null) preferred = a.yieldOffset;
+        else for (const target of [a.preferred, sign * .84, -sign * .84]) {
+          const offset = sample(path, ahead, target, probe);
+          const value = Math.min(.8, cameraMargin(probe), nextCameraMargin(probe), neighbourMargin(probe, i))
+            - .27 * Math.abs(offset - a.off) - .15 * Math.abs(target - a.preferred);
+          if (value > score) { preferred = target; score = value; }
         }
         const retreat = !a.waiting && !a.retreating && before < .55 && nextCameraMargin(position) < before - .1;
-        const steps = retreat ? [-walk, walk, walk * .45] : [sign * walk, sign * walk * .45];
+        const yielding = a.yieldOffset !== null;
+        const steps = yielding ? [sign * walk * .75, 0, -sign * walk]
+          : retreat ? [-sign * walk, sign * walk, sign * walk * .45, 0] : [sign * walk, sign * walk * .45, 0];
         for (const step of steps) {
           const s = clamp(a.s + step, 0, a.end);
-          if (s === a.s) continue;
-          const off = sample(path, s, clamp(preferred, a.off - .68 * dt, a.off + .68 * dt), next);
+          const lateral = (yielding ? 1.20 : .68) * dt;
+          const off = sample(path, s, clamp(preferred, a.off - lateral, a.off + lateral), next);
+          if (s === a.s && off === a.off) continue;
           const after = cameraMargin(next);
-          if ((after < 0 && after <= before) || neighbourMargin(next, i) < 0) continue;
-          if (retreat && step < 0) a.retreating = true;
+          const catAfter = catMargin(next);
+          if ((catAfter < 0 && catAfter <= catBefore) || neighbourMargin(next, i) < 0) continue;
+          const projected = catPathMargin(next);
+          if (yielding && projected < 0 && projected <= catPathMargin(position)) continue;
+          if (after < 0 && after <= before && !(yielding && catAfter > catBefore && catBefore < .5)) continue;
+          if (retreat && step * sign < 0) a.retreating = true;
           distance = position.distanceTo(next);
-          const yaw = Math.atan2(position.x - next.x, position.z - next.z);
+          // Keep facing along the route during the side step.
+          sample(path, s - sign * .2, off, probe);
+          sample(path, s + sign * .2, off, aim);
+          const yaw = Math.atan2(probe.x - aim.x, probe.z - aim.z);
           a.yaw += clamp(Math.atan2(Math.sin(yaw - a.yaw), Math.cos(yaw - a.yaw)), -5 * dt, 5 * dt);
           a.off = off;
           a.s = s;
@@ -228,40 +271,45 @@ function buildCommuterCrowd(
         }
       }
       const stride = a.stride, idle = Math.sin(elapsed * 2 + i * 2.39);
-      if (distance > 0) a.phase += distance / stride;
-      else if (a.walking && a.feet.some(foot => !foot.planted)) a.phase += dt * 1.4;
-      else a.walking = false;
-      if (distance > 0) a.walking = true;
+      const walking = dt > 0 && distance > .06 * dt;
+      if (walking) a.phase += distance / stride;
+      a.gait = clamp(a.gait + dt * (walking ? 6 : -5), 0, 1);
       heading.setFromAxisAngle(up, a.yaw);
       inverseHeading.copy(heading).invert();
       forward.set(0, 0, -1).applyQuaternion(heading);
       right.set(1, 0, 0).applyQuaternion(heading);
       const restJoints = pivots[variantAt(i)]!;
-      let bob = a.walking ? -.04 + .016 * Math.cos(a.phase * 4 * Math.PI) : -.024 + .005 * idle;
+      const idleBob = -.014 + .003 * idle;
+      let bob = idleBob + a.gait * (-.044 + .017 * Math.cos(a.phase * 4 * Math.PI) - idleBob);
       a.feet.forEach((foot, leg) => {
         const j = 2 + leg * 5;
         const hipRest = restJoints[j + 2]!, kneeRest = restJoints[j + 3]!, footRest = restJoints[j + 4]!;
         const cycle = (a.phase + leg * .5) % 1;
-        const swing = a.walking && cycle >= stance;
+        const swing = walking && cycle >= stance;
         if (!a.initialized) {
           foot.point.copy(position).addScaledVector(right, footRest.x)
             .addScaledVector(forward, (Math.min(cycle, stance) - .3) * -stride - footRest.z);
-          if (!a.walking) foot.point.copy(position).addScaledVector(right, footRest.x).addScaledVector(forward, -footRest.z);
           foot.planted = true;
           foot.yaw = a.yaw;
         }
-        if (swing && foot.planted) foot.start.copy(foot.point);
-        if (swing || !foot.planted) {
+        if (!walking) {
+          probe.copy(position).addScaledVector(right, footRest.x).addScaledVector(forward, -footRest.z);
+          foot.point.lerp(probe, a.gait === 0 ? 1 : Math.min(1, dt * 14));
+          foot.yaw = a.yaw;
+        } else if (swing || !foot.planted) {
+          if (swing && foot.planted) foot.start.copy(foot.point);
           const travel = stride * (.3 + (swing ? 1 - cycle : 0));
-          sample(path, a.s + (a.retreating ? -travel : travel), a.off, probe);
+          sample(path, a.s + (a.retreating ? -a.flow : a.flow) * travel, a.off, probe);
           const floorY = probe.y;
           probe.copy(position).addScaledVector(right, footRest.x).addScaledVector(forward, travel - footRest.z).setY(floorY);
-          const t = swing ? clamp((cycle - stance) / (1 - stance), 0, 1) : 1;
+          const t = swing ? (cycle - stance) / (1 - stance) : 1;
           foot.point.lerpVectors(foot.start, probe, smooth(t));
-          foot.point.y += .11 * Math.sin(Math.PI * t);
+          foot.point.y += .20 * Math.sin(Math.PI * t) * a.gait;
           foot.yaw = a.yaw;
         }
-        foot.planted = !swing;
+        // While settling, update the swing origin so resuming cannot reuse a stale step.
+        if (!walking) foot.start.copy(foot.point);
+        foot.planted = !swing && (walking || a.gait === 0);
         // Lower the pelvis enough to reach the planted sole without stretching the shin.
         localFoot.copy(foot.point).sub(position).applyQuaternion(inverseHeading);
         const length = hipRest.distanceTo(kneeRest) + kneeRest.distanceTo(footRest) - .002;
@@ -291,10 +339,11 @@ function buildCommuterCrowd(
         write(j + 2, hip, angle.setFromUnitVectors(rest.subVectors(kneeRest, hipRest).normalize(), direction.subVectors(knee, hip).normalize()));
         write(j + 3, knee, angle.setFromUnitVectors(rest.subVectors(footRest, kneeRest).normalize(), direction.subVectors(ankle, knee).normalize()));
         write(j + 4, ankle, angle.setFromAxisAngle(up, foot.yaw - a.yaw));
-        const arm = a.walking ? -.29 * Math.cos(cycle * 2 * Math.PI) : .035 * idle;
+        const arm = -.46 * a.gait * Math.cos(cycle * 2 * Math.PI) + .025 * (1 - a.gait) * idle;
         write(j, shoulder, angle.setFromAxisAngle(xAxis, arm));
         rest.subVectors(elbow, shoulder).applyQuaternion(angle).add(shoulder);
-        write(j + 1, rest, angle.setFromAxisAngle(xAxis, arm + .12 + .28 * Math.max(0, arm / .29)));
+        const flex = .08 + a.gait * (.22 + .36 * Math.max(0, arm / .46));
+        write(j + 1, rest, angle.setFromAxisAngle(xAxis, arm + flex));
       });
       a.initialized = true;
       pose.compose(transform.copy(position).add(shadow.position), heading, shadowScale);
