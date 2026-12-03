@@ -4359,8 +4359,9 @@ export class Explorer {
     this.ray.near = 0;
     this.ray.far = length + 0.12;
     let clear = length;
-    // Sweep the bottom of the lens as well: on descent, treads can clear the centre ray and fill the near plane.
-    for (const below of dismount ? [0, 0.12, -0.12] : [0, 0.12]) {
+    // Approaching the landing, the tread profile sets the lower clearance.
+    // Sweep towards the soffit without starting the shaft query under the tread lips.
+    for (const below of dismount ? [0, -0.12] : [0, 0.12]) {
       this.ray.set(pivot.clone().setY(pivot.y - below), offset);
       const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides, dismount)[0];
       if (hit) clear = Math.max(0, Math.min(clear, hit.distance - 0.12));
@@ -4650,7 +4651,6 @@ export class Explorer {
         && !spans.some((next) => next.mode === "escalator" && next.fromS === sp.toS))
       : undefined;
     const dismount = !!dismountSpan;
-    const treadRelease = dismountSpan ? THREE.MathUtils.smoothstep(dismountSpan.toS - this.guide!.s, 0, 1.6) : 1;
     const treadRise = (trail: number, margin = 0.4) => {
       if (this.station?.key !== "shinjuku" || this.mode !== "guide" || !this.guide || pinned) return 0;
       const g = this.guide;
@@ -4659,7 +4659,7 @@ export class Explorer {
       if (!ride || g.s < ride.fromS) return 0;
       const behind = samplePolyline(g.pts, g.cum, Math.max(ride.fromS, behindS));
       const treadY = behindS <= ride.fromS ? behind.y : guideEscalatorHeight(behind, g.pts, g.steps);
-      return Math.max(0, treadY - this.pos.y) * treadRelease;
+      return Math.max(0, treadY - this.pos.y);
     };
     const treadSlope = (trail: number, subjectHeight: number) => {
       if (treadRise(trail) === 0) return 0;
