@@ -21,6 +21,22 @@ const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
 
 describe("ikebukuro crowd", () => {
+  it("keeps two walkers on a narrow edge at least half a metre apart", () => {
+    const crowd = buildCrowd(THREE, [edges[0]!], toRenderer, 2, new THREE.Texture(), {}, undefined, [], undefined, [], false, 1);
+    const mesh = named(crowd, "torso"), matrix = new THREE.Matrix4();
+    const feet = (index: number) => {
+      mesh.getMatrixAt(index, matrix);
+      return new THREE.Vector3().setFromMatrixPosition(matrix);
+    };
+    let gap = Infinity;
+    for (let frame = 1; frame <= 150; frame++) {
+      crowd.update(1 / 60, frame / 60);
+      gap = Math.min(gap, feet(0).distanceTo(feet(1)));
+    }
+    expect(gap).toBeGreaterThanOrEqual(0.5);
+    crowd.dispose();
+  });
+
   it("walks past the cat and stopped responder without entering the space between them", () => {
     const lane = { ...edges[0]!, geometry: [{ x: 0, y: 0, z: 0 }, { x: 14, y: 0, z: 0 }] };
     const crowd = buildCrowd(THREE, [lane], toRenderer, 7, new THREE.Texture(),

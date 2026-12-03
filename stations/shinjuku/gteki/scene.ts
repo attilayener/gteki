@@ -128,6 +128,7 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
         episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
         scene.root.add(episode.root);
         crowd.setStagedCommuter(feet);
+        crowd.setStagedCommuter(episode.fruitSellerFeet);
       });
     },
     swatTarget(position: THREE.Vector3) { return episode?.swatTarget(position) ?? null; },

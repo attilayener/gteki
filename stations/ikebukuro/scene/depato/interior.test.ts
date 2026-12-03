@@ -42,12 +42,27 @@ it("builds tenant board atlases for every department-store preview", () => {
       for (const layout of layouts) {
         const store = layout.input.store.id;
         const build = store === "tobu-ikebukuro" ? buildTobuInterior : buildDepatoInterior;
-        const interior = build(ctx, layout);
+        const interior = build(ctx, layout, store === "tobu-ikebukuro" ? new THREE.Texture() : undefined);
         try {
           const { level, point: [x, z] } = layout.input.entrances[0]!;
           interior.setAvatar({ x, y: layout.height(level), z });
           expect(() => interior.update(camera), store).not.toThrow();
           expect(interior.root.userData.depato, `${store} finished building`).toBeDefined();
+          if (store === "tobu-ikebukuro") {
+            const matrix = new THREE.Matrix4();
+            const shoppers: THREE.Vector3[] = [];
+            interior.root.traverse(object => {
+              if (object.name !== "crowd_low") return;
+              const mesh = object as THREE.InstancedMesh;
+              for (let i = 0; i < mesh.count; i++) {
+                mesh.getMatrixAt(i, matrix);
+                shoppers.push(new THREE.Vector3().setFromMatrixPosition(matrix));
+              }
+            });
+            expect(shoppers.length).toBeGreaterThan(1);
+            const smallestGap = Math.min(...shoppers.flatMap((a, i) => shoppers.slice(i + 1).map(b => a.distanceTo(b))));
+            expect(smallestGap).toBeGreaterThanOrEqual(0.5);
+          }
         } finally {
           interior.dispose();
         }
