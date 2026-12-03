@@ -42,6 +42,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const physicalGeometry: T.BufferGeometry[] = [];
   const collisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const physical = (g: T.BufferGeometry, target: T.Mesh[], support = false) => {
+    // Reject rays outside narrow flights and floor plates before testing their triangles.
+    if (target === walkable) g.computeBoundingBox();
     const mesh = new THREE.Mesh(g, collisionMaterial); mesh.visible = false;
     mesh.userData.gteki_role = target === walkable ? "floor" : "collider";
     if (support) mesh.userData.gtekiStairWalkSupport = true;
