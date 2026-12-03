@@ -254,7 +254,6 @@ export class PostFx {
     if (this.reflections) this.reflections.enabled = !inFountainPlaza;
     this.bloom.enabled = !inFountainPlaza && this.settings.bloom.strength > 0;
     this.grade.uniforms.uVignette!.value = inFountainPlaza ? 0.045 : this.settings.grade.vignette;
-    this.grade.uniforms.uLift!.value = this.settings.grade.lift + (inFountainPlaza ? 0.016 : 0);
     this.composer.render(dt);
   }
 

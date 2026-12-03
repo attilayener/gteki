@@ -133,8 +133,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     // Repeat the depato's 4.4 m baked downlight pools under the gallery slabs.
     const pool = paint.createRadialGradient(32, 32, 0, 32, 32, 31);
     pool.addColorStop(0, "#fff9e9");
-    pool.addColorStop(0.45, "#fae8c9");
-    pool.addColorStop(0.73, "#edd5b7");
+    pool.addColorStop(0.48, "#fcebd0");
+    pool.addColorStop(0.75, "#f2ddbf");
     pool.addColorStop(1, "#a28a73");
     paint.fillStyle = pool;
     paint.fillRect(0, 0, 64, 64);
@@ -185,7 +185,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     return [a * (7.28 - inset), 9.96 - inset - (4.86 - 2 * inset) * Math.pow(1 - a * a, 0.35)];
   });
   const rim = basin(0);
-  const floor = plate(footprint, 0, mat(0xf4eddf), rim);
+  const floor = plate(footprint, 0, mat(0xfbf5e9), rim);
   floor.name = "fountain-plaza-B1-floor";
   walkable.push(floor);
   colliders.push(plate(rim, 0, [fascia, trim], basin(0.18), 0.94));
@@ -471,7 +471,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     back: painted(256, 128, paint => {
       const wash = paint.createRadialGradient(128, 5, 12, 128, 5, 175);
       wash.addColorStop(0, "#fff9e8");
-      wash.addColorStop(0.67, "#f7d7a5");
+      wash.addColorStop(0.72, "#faddad");
       wash.addColorStop(1, "#c59061");
       paint.fillStyle = wash;
       paint.fillRect(0, 0, 256, 128);
