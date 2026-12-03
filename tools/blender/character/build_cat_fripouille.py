@@ -2779,6 +2779,10 @@ def authored_pose(name, seconds):
             # Keep the gathered flight high and bring the two low points under support.
             root["height_offset_m"] = (-.037 + .52 * (root["height_offset_m"] + .035)
                                        - .003 * math.cos(2 * math.tau * (phase - .105)))
+            # The right hind paw is airborne here. Extend it just enough to
+            # keep the gathered hock in the authored bend range.
+            legs["hind_R"]["target_m"][2] -= (.0025 * smoothstep((phase - .331) / .019)
+                                                 * smoothstep((.410 - phase) / .040))
         fk.update(locomotion_tail(angle, run))
         pose["head_aim"] = (pitch, 0.0, .2 * yaw)
     return pose
