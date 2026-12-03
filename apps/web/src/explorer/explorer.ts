@@ -70,7 +70,7 @@ const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 7
 
 export type ExplorerMode = "overview" | "walk" | "guide";
 
-export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode }
+export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode; guideStepIndex?: number }
 
 export interface ExplorerOptions {
   avatarGlbUrl?: string;
@@ -1120,7 +1120,11 @@ export class Explorer {
   getPose(): ExplorerPose | null {
     if (!this.station) return null;
     const { x, y, z } = this.avatarEnu;
-    return { east: x, north: y, up: z, headingDeg: headingFromYaw(this.bodyYaw), mode: this.mode };
+    const guide = this.mode === "guide" ? this.guide : null;
+    return {
+      east: x, north: y, up: z, headingDeg: headingFromYaw(this.bodyYaw), mode: this.mode,
+      ...(guide && { guideStepIndex: guide.steps[samplePolyline(guide.pts, guide.cum, guide.s).segment + 1] }),
+    };
   }
 
   /** Opted-in scene diagnostics. Route steps are resolved when the probe runs. */
@@ -3759,6 +3763,10 @@ export class Explorer {
   private updateMinimapYield(t: number): void {
     const map = this.minimapEl;
     if (!map || this.mode === "overview" || map.hidden || map.getClientRects().length === 0) return;
+    if (this.catVerbPhone.matches && this.catPose?.kind === "swat" && this.catPose.seconds >= 0.78) {
+      map.dataset.yield = "swat";
+      return;
+    }
     const mapRect = map.getBoundingClientRect();
     const canvasRect = this.renderer.domElement.getBoundingClientRect();
     for (let i = 0; i < this.minimapSigns.length; i++) {
@@ -3892,7 +3900,7 @@ export class Explorer {
     if (this.catAvatar) this.avatarRig?.setLookPitch?.(this.mode === "overview" ? 0 : this.pitch);
     this.stepPaws(dt, motion.speed);
     this.avatar.position.copy(this.pos);
-    this.avatar.rotation.y = this.bodyYaw;
+    this.avatar.rotation.set(0, this.bodyYaw, 0);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
@@ -4229,7 +4237,9 @@ export class Explorer {
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
     const riding = this.catRidingEscalator();
-    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    // Linger within paw reach so the player can choose Swat while the guide keeps moving.
+    const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
+    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
     if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
@@ -4431,6 +4441,10 @@ export class Explorer {
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;
+    // Open the follow lens after the paw strike so the owner's turn fits above the cat.
+    const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
+    const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
+      * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
     const phoneMeow = portrait && verb?.kind === "meow" && verb.toward;
     let verbTarget: THREE.Vector3 | undefined;
     if (verb && verbWeight > 0) {
@@ -4481,7 +4495,8 @@ export class Explorer {
     // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
     const verbFov = verb?.toward ? (portrait && verb.rub ? 57 : 59) : (portrait ? 59 : 48);
     const stairFov = THREE.MathUtils.lerp(rideFov, portrait ? 55 : 62, closeWeight);
-    this.setFov(THREE.MathUtils.lerp(stairFov + 21 * landing, verbFov, verbWeight), snap,
+    const actionFov = THREE.MathUtils.lerp(stairFov + 21 * landing, verbFov, verbWeight);
+    this.setFov(THREE.MathUtils.lerp(actionFov, Math.max(actionFov, 96), swatWeight), snap,
       dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
