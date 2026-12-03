@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as THREE from "three";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import ikbStation from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
@@ -10,6 +11,10 @@ import sjkStation from "../../../../stations/shinjuku/gteki/station.json" with {
 import sjkGraph from "../../../../stations/shinjuku/gteki/graph.json" with { type: "json" };
 import sjkPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
 import sjkTenants from "../../../../stations/shinjuku/gteki/tenants.json" with { type: "json" };
+import shinjukuPlan from "../../../../stations/shinjuku/data/plan.json" with { type: "json" };
+import { buildStation } from "../../../../stations/shinjuku/scene/build.ts";
+import type { Plan } from "../../../../stations/shinjuku/scene/layout.ts";
+import { SceneQuery } from "../explorer/sceneQuery.ts";
 
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
@@ -22,6 +27,8 @@ type Harness = {
     toInput: HTMLInputElement; fromInput: HTMLInputElement; toResults: HTMLElement; fromResults: HTMLElement;
     openNowFilter: HTMLInputElement;
   };
+  stationReady: boolean;
+  explorer: unknown;
   layout: () => void;
   layoutText: () => void;
 };
@@ -61,6 +68,77 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren();
 });
+
+it("finds a picked Ikebukuro exit with a display suffix after refocus and an Open now change", () => {
+  const bundle = bundleOf(ikbStation, ikbGraph, ikbPois, ikbTenants);
+  const { a, search, toggle } = mount(bundle, "ikebukuro");
+  a.s.lang = "en";
+  a.stationReady = true;
+  a.explorer = {
+    setCreditLine: vi.fn(), showPois: vi.fn(), clearRoute: vi.fn(), refitOverview: vi.fn(), currentMode: "overview",
+  };
+  const label = "Exit 4 (stair foot)";
+  const { toInput, toResults } = a.ui;
+  const shownExit = () => toResults.querySelector('[data-poi="exit-4"] .result-name')?.textContent;
+
+  toInput.focus();
+  search("4番出口").find((row) => row.dataset.poi === "exit-4")!.click();
+  expect(toInput.value).toBe(label);
+  vi.advanceTimersByTime(160);
+  toInput.focus();
+  expect(shownExit()).toBe(label);
+
+  a.ui.openNowFilter.focus();
+  toggle(true);
+  vi.advanceTimersByTime(160);
+  toInput.focus();
+  expect(shownExit()).toBe(label);
+  expect(search("東武百貨店").some((row) => row.dataset.poi === "shop-ikb-tobudept")).toBe(true);
+});
+
+it("keeps the portrait guide lens clear of Shinjuku's animated treads at step-off", async () => {
+  const { Explorer } = await vi.importActual<typeof import("../explorer/explorer.ts")>("../explorer/explorer.ts");
+  const bundle = bundleOf(sjkStation, sjkGraph, sjkPois, sjkTenants);
+  const textureContext = new Proxy({}, {
+    get: (_target, key) => key === "createLinearGradient" || key === "createRadialGradient"
+      ? () => ({ addColorStop() {} }) : () => undefined,
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(textureContext as CanvasRenderingContext2D);
+  const station = buildStation(bundle, shinjukuPlan as unknown as Plan, { quality: "low", previewNext: true });
+  const { run, steps, speed } = station.escalators.find(({ run }) => run.edgeId === "e:e1fa653048b94a5695777d1063b34417")!;
+  try {
+    const scene = new THREE.Scene();
+    scene.add(steps);
+    const camera = new THREE.PerspectiveCamera(94.3669, 412 / 839, 0.05, 2000);
+    // Frame 32 of CI run 47113381756, just after the cat steps onto B3.
+    camera.position.set(-47.912677, -23.328748, -165.718256);
+    const explorer = Object.assign(Object.create(Explorer.prototype) as {
+      placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number,
+        arrival: number, lens: number, stairRise: null, stairAnchor: undefined, closeWeight: number): void;
+    }, {
+      camera, pos: new THREE.Vector3(-48.482335, -23.74, -165.04654), catAvatar: true,
+      previewNext: true, station: { key: "shinjuku" }, phase: "ready", mode: "guide", guide: null,
+      slope: { velocity: -0.0885 }, escalatorWeight: 0.259259,
+      escalatorAxis: new THREE.Vector3(run.b.x - run.a.x, run.b.z - run.a.z, run.a.y - run.b.y).normalize(),
+      ray: new THREE.Raycaster(), cameraTargets: [], cameraSides: new Set(),
+      setCameraFocus() {}, applyAvatarFade() {},
+    });
+    explorer.placeCatScaleCamera(0, false, -4.168707, 0.04, 1.16, 0, 65, null, undefined, 0);
+    const query = new SceneQuery(scene, camera, new THREE.Group(), () => ({ left: 0, top: 0, width: 412, height: 839 }));
+    camera.updateMatrixWorld(true);
+    let worst = 0;
+    for (let phase = 0; phase < 0.4; phase += 0.02) {
+      station.update(0, phase / Math.abs(speed));
+      station.beforeRender!(null, camera);
+      worst = Math.max(worst, query.nearClip().ratio);
+      station.afterRender!();
+    }
+    expect(worst).toBeLessThanOrEqual(0.10);
+  } finally {
+    station.root.add(steps);
+    station.dispose();
+  }
+}, 120_000);
 
 it("filters the real public stores and their brands at noon and 21:00 JST, retaining unknown hours", () => {
   const ikb = bundleOf(ikbStation, ikbGraph, ikbPois, ikbTenants);
