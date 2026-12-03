@@ -1408,10 +1408,14 @@ def stabilize_head(arm, aim, weight=1.0):
 
 def apply_trunk_roll(arm, hip, shoulder):
     import bpy
-    from mathutils import Matrix
-    for name, angle in (("spine_01", hip), ("spine_03", shoulder - hip)):
+    from mathutils import Matrix, Vector
+    for name, angle in (("spine_01", hip), ("spine_03", shoulder)):
         bone = arm.pose.bones[name]
-        matrix = (Matrix.Rotation(angle, 3, "Y") @ bone.matrix.to_3x3()).to_4x4()
+        lateral = bone.matrix.to_3x3() @ (bone.bone.matrix_local.to_3x3().transposed()
+                                          @ Vector((1, 0, 0)))
+        # Cancel roll contributed by the pitched and yawed ancestors first.
+        current = math.atan2(lateral.z, lateral.x)
+        matrix = (Matrix.Rotation(current + angle, 3, "Y") @ bone.matrix.to_3x3()).to_4x4()
         matrix.translation = bone.head
         bone.matrix = matrix
         bpy.context.view_layer.update()
@@ -2772,7 +2776,9 @@ def authored_pose(name, seconds):
             fk["neck"][0] *= .45
             root["height_offset_m"] = -.032 - .005 * math.cos(2 * math.tau * (phase - .265))
         else:
-            root["height_offset_m"] = -.035 + (root["height_offset_m"] + .035) * (2 / 3)
+            # Keep the gathered flight high and bring the two low points under support.
+            root["height_offset_m"] = (-.037 + .52 * (root["height_offset_m"] + .035)
+                                       - .003 * math.cos(2 * math.tau * (phase - .105)))
         fk.update(locomotion_tail(angle, run))
         pose["head_aim"] = (pitch, 0.0, .2 * yaw)
     return pose
