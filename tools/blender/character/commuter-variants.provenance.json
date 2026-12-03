@@ -1,0 +1,174 @@
+{
+  "issue": "#1826",
+  "source": "tools/blender/character/build_commuter_variants.py",
+  "provenance": "Original lofted meshes and palette by GTEki contributors; no external inputs.",
+  "blender": "5.2.2 LTS",
+  "license_spdx": "CC-BY-4.0",
+  "attribution": "GTEki contributors",
+  "orientation": "Y up, -Z forward, pivot on sole plane",
+  "low_bytes": 311604,
+  "variants": [
+    {
+      "id": "trench",
+      "label": "Beige trench",
+      "height_m": 1.72,
+      "palette": {
+        "outer": "#b3a084",
+        "inner": "#484337",
+        "bottom": "#534746",
+        "skin": "#e1ab90",
+        "hair": "#362923",
+        "shoe": "#3b2b25",
+        "carry": "#624837",
+        "trim": "#87745c"
+      },
+      "high": {
+        "file": "apps/web/public/commuter-variants/high/trench.glb",
+        "triangles": 4026,
+        "bytes": 83716,
+        "sha256": "3b6b4cda36b5e5e472d1ea8645a0f277218c60d45070617482281bf4a5168f05"
+      },
+      "low": {
+        "file": "apps/web/public/commuter-variants/low/trench.glb",
+        "triangles": 2202,
+        "bytes": 51472,
+        "sha256": "f353b5815be0aac786f485ba21dc5d9ec3555880d7657213ea6086e4dd9d0461"
+      }
+    },
+    {
+      "id": "suit",
+      "label": "Navy suit",
+      "height_m": 1.8,
+      "palette": {
+        "outer": "#293c5c",
+        "inner": "#c4b9a8",
+        "bottom": "#303a4c",
+        "skin": "#d2aa93",
+        "hair": "#2c2522",
+        "shoe": "#2d2421",
+        "carry": "#47352b",
+        "trim": "#60404a"
+      },
+      "high": {
+        "file": "apps/web/public/commuter-variants/high/suit.glb",
+        "triangles": 3861,
+        "bytes": 76308,
+        "sha256": "117ab7a2f9486fe250b0f1cb56c6645d2d564ea4f8e80fcdacdc2dd0b33571eb"
+      },
+      "low": {
+        "file": "apps/web/public/commuter-variants/low/suit.glb",
+        "triangles": 2157,
+        "bytes": 48348,
+        "sha256": "d0d37561eab7053347729dd4d3c87dbefb2b30f31d71b8b5278d520fff230010"
+      }
+    },
+    {
+      "id": "knit",
+      "label": "Cream knit",
+      "height_m": 1.6,
+      "palette": {
+        "outer": "#d3bb9c",
+        "inner": "#726346",
+        "bottom": "#474b3d",
+        "skin": "#f0c7b0",
+        "hair": "#4f372b",
+        "shoe": "#6c493b",
+        "carry": "#733b44",
+        "trim": "#a28c6e"
+      },
+      "high": {
+        "file": "apps/web/public/commuter-variants/high/knit.glb",
+        "triangles": 4358,
+        "bytes": 88700,
+        "sha256": "e1f60b6cddea3a26ac8a49762354244acb33930890435ee58a8c3964a61a3503"
+      },
+      "low": {
+        "file": "apps/web/public/commuter-variants/low/knit.glb",
+        "triangles": 2434,
+        "bytes": 55372,
+        "sha256": "0d3d12b764c2cdf9744ae6931c9e0850b8a828d79b19313c277238451906f1d9"
+      }
+    },
+    {
+      "id": "bomber",
+      "label": "Olive bomber",
+      "height_m": 1.76,
+      "palette": {
+        "outer": "#657151",
+        "inner": "#b3a48d",
+        "bottom": "#554635",
+        "skin": "#af7458",
+        "hair": "#282623",
+        "shoe": "#93816b",
+        "carry": "#403b37",
+        "trim": "#434d39"
+      },
+      "high": {
+        "file": "apps/web/public/commuter-variants/high/bomber.glb",
+        "triangles": 3906,
+        "bytes": 80708,
+        "sha256": "9b69015561f8fec15b6001944bd50d9cd9f5a8f18347279d22f7ec84c9039476"
+      },
+      "low": {
+        "file": "apps/web/public/commuter-variants/low/bomber.glb",
+        "triangles": 2202,
+        "bytes": 51500,
+        "sha256": "b9141c1aa064476e7bfbdece35148b00cffb5a4a99bb00f8e03598b47a299cc9"
+      }
+    },
+    {
+      "id": "cardigan",
+      "label": "Wine cardigan",
+      "height_m": 1.66,
+      "palette": {
+        "outer": "#773a45",
+        "inner": "#bbac9e",
+        "bottom": "#494351",
+        "skin": "#e8b89d",
+        "hair": "#3c2c26",
+        "shoe": "#624638",
+        "carry": "#b5a588",
+        "trim": "#a88674"
+      },
+      "high": {
+        "file": "apps/web/public/commuter-variants/high/cardigan.glb",
+        "triangles": 3918,
+        "bytes": 81680,
+        "sha256": "11af63e84d857759f8e3038881780fbb8ef5d58129563559f48bc59224ed91dd"
+      },
+      "low": {
+        "file": "apps/web/public/commuter-variants/low/cardigan.glb",
+        "triangles": 2154,
+        "bytes": 50656,
+        "sha256": "70047a460a8fd7cec0e73b488874c4922fd78c28913bafdf3d5249098d9cec7c"
+      }
+    },
+    {
+      "id": "overcoat",
+      "label": "Charcoal overcoat",
+      "height_m": 1.78,
+      "palette": {
+        "outer": "#444756",
+        "inner": "#9a6a60",
+        "bottom": "#504539",
+        "skin": "#956047",
+        "hair": "#4a3c33",
+        "shoe": "#363032",
+        "carry": "#795649",
+        "trim": "#353844"
+      },
+      "high": {
+        "file": "apps/web/public/commuter-variants/high/overcoat.glb",
+        "triangles": 4134,
+        "bytes": 84900,
+        "sha256": "95e46ac33058a3f663f876bd41138348ba81b35aeb8a693dc8ea1af835e2ead9"
+      },
+      "low": {
+        "file": "apps/web/public/commuter-variants/low/overcoat.glb",
+        "triangles": 2350,
+        "bytes": 54256,
+        "sha256": "37b7d40820e0082f61f46c3e36c74f885293e2cccca24867f9414bcede4b518e"
+      }
+    }
+  ]
+}

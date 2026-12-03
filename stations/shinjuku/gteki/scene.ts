@@ -5,6 +5,7 @@
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
 import { streamHeroZones } from "@gteki/scene-api/hero-zones";
 import type * as THREE from "three";
+import { fencedUrlResolver } from "../../../apps/web/src/explorer/assetFence.ts";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -111,14 +112,11 @@ function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFad
   return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
 }
 
-function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, exit: ReturnType<typeof surfaceEntrances>[number], envMap: THREE.Texture, hallY: number) {
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
-  // Street-side shoulder beside the canopy, outside the guarded stair footprint.
-  const side = Math.max(1.80, exit.halfWidth) + 0.35;
-  const x = exit.top.x - 1.35 * exit.u.x + side * exit.u.y;
-  const y = exit.top.y - 1.35 * exit.u.y - side * exit.u.x;
-  const feet = new T.Vector3(...ctx.enuToRenderer({ x, y, z: 0 }));
-  const yaw = Math.atan2(exit.top.x - x, y - exit.top.y);
+  // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
+  const feet = new T.Vector3(-58.35, -3.23, -204.75);
+  const yaw = -2.90;
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
@@ -241,6 +239,44 @@ function exitDressing(escalators: BuiltStation["escalators"]): NonNullable<Param
  * same reason as sceneLifecycle: the closures keep only the audio nodes and the train-audio sampler, never the
  * build layout or the built station (#968). Conditions and order are unchanged.
  */
+// Blend the tail into the head, then loop after that head overlap (250 ms).
+function recordingLoop(context: AudioContext, buffer: AudioBuffer, start = 0, end = buffer.duration) {
+  const first = Math.round(start * buffer.sampleRate), last = Math.round(end * buffer.sampleRate);
+  const fade = Math.round(0.25 * buffer.sampleRate), length = last - first - fade;
+  const loop = context.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const input = buffer.getChannelData(channel), output = loop.getChannelData(channel);
+    output.set(input.subarray(first + fade, last));
+    for (let i = 0; i < fade; i++) {
+      const mix = (i + 1) / fade, at = length - fade + i;
+      output[at] = output[at]! * (1 - mix) + input[first + i]! * mix;
+    }
+  }
+  return loop;
+}
+
+async function stationRecordings(context: AudioContext) {
+  const urls = [
+    new URL("../../../apps/web/src/audio/youtube-cc/shinjuku-street-walk-tokyolife.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/tokyo-station-shinkansen-concourse.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/ic-gate-hatchonawate.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/escalator-montreal-metro.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/subway-platform-white-noise.opus", import.meta.url).href,
+    new URL("../../../apps/web/src/audio/youtube-cc/oedo-ushigome-yanagicho.opus", import.meta.url).href,
+  ];
+  const resolve = fencedUrlResolver(new Map(urls.map((url) => [url, url])));
+  const buffers = await Promise.all(urls.map(async (url) => {
+    const response = await fetch(resolve(url));
+    if (!response.ok) throw new Error(`J11 audio load failed: ${response.status} ${url}`);
+    return context.decodeAudioData(await response.arrayBuffer());
+  }));
+  return {
+    street: recordingLoop(context, buffers[0]!), concourse: recordingLoop(context, buffers[1]!),
+    gate: buffers[2]!, escalator: recordingLoop(context, buffers[3]!, 22, 52),
+    platform: recordingLoop(context, buffers[4]!), train: buffers[5]!,
+  };
+}
+
 function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
   let acoustics: ReturnType<typeof createZoneAcoustics> | null = null;
   let ambience: ReturnType<typeof createAmbience> | null = null;
@@ -248,32 +284,40 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let stationSound: ReturnType<typeof createStationSound> | null = null;
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
+  let disposed = false;
+  let zone: AcousticZone = "passage";
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    ambience = createAmbience(audio.context, acoustics.input);
-    streetAmbience = createStreetAmbience(audio.context, acoustics.input);
-    const graphNodes = bundle.nodes;
-    const siteAt = (n: (typeof graphNodes)[number]): V3 => {
-      const [x, y, z] = enuToRenderer({ x: n.position.x, y: n.position.y, z: n.position.z ?? n.renderZ ?? 0 });
-      return { x, y, z };
+    const initialize = (recorded?: Awaited<ReturnType<typeof stationRecordings>>) => {
+      if (disposed) return;
+      ambience = createAmbience(audio.context, acoustics!.input, recorded);
+      streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded?.street);
+      streetAmbience.setZone(zone);
+      const graphNodes = bundle.nodes;
+      const siteAt = (n: (typeof graphNodes)[number]): V3 => {
+        const [x, y, z] = enuToRenderer({ x: n.position.x, y: n.position.y, z: n.position.z ?? n.renderZ ?? 0 });
+        return { x, y, z };
+      };
+      stationSound = createStationSound({
+        context: audio.context,
+        destination: acoustics!.input,
+        isMuted: audio.isMuted,
+        stationNameJa: "新宿",
+        ...(recorded ? { gateBuffer: recorded.gate, speech: null } : {}),
+        sites: {
+          gates: graphNodes.filter((n) => n.kind === "ticket_gate").map(siteAt),
+          announce: graphNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "escalator_end").map(siteAt),
+          chime: [],
+        },
+      });
+      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded?.train });
+      if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
-    stationSound = createStationSound({
-      context: audio.context,
-      destination: acoustics.input,
-      isMuted: audio.isMuted,
-      stationNameJa: "新宿",
-      sites: {
-        gates: graphNodes.filter((n) => n.kind === "ticket_gate").map(siteAt),
-        announce: graphNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "escalator_end").map(siteAt),
-        chime: [],
-      },
-    });
-    trainSound = createTrainSound({ context: audio.context, destination: acoustics.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt });
-    if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics.input, runs: escalatorRuns, isMuted: audio.isMuted });
+    if (!previewNext) return initialize();
+    void stationRecordings(audio.context).then(initialize).catch((error: unknown) => { console.error("J11 station audio failed", error); });
   };
   if (initialAudio) startAudio(initialAudio);
-  let zone: AcousticZone = "passage";
   let trainAudioElapsed = 0.25;
   return {
     audioInfo: (): ReturnType<NonNullable<StationScene["audioInfo"]>> => ({
@@ -284,7 +328,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
     }),
     startAudio,
     stepAudio: (dt: number, camera?: THREE.Camera) => {
-      ambience?.update({ nearby: crowd?.nearby() ?? 6, openness: ZONE_ACOUSTICS[zone].openness });
+      ambience?.update({ nearby: crowd?.nearby() ?? 6, zone, openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
       trainAudioElapsed += dt;
@@ -295,6 +339,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       }
     },
     disposeAudio: () => {
+      disposed = true;
       escalatorSound?.dispose();
       trainSound?.dispose();
       stationSound?.dispose();
@@ -781,9 +826,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
-    const exit = street.entrances.find(entrance => entrance.id === "poi:exit:1")!;
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
+    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
   }
   return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
 };
