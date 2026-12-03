@@ -37,7 +37,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const [accent,,,signature,landmarkNames]=style;
   const accentColor=new THREE.Color(accent);
   const accentInk=0.2126*accentColor.r+0.7152*accentColor.g+0.0722*accentColor.b<=0.183?"#ffffff":"#000000";
-  const english=typeof document!=="undefined"&&document.documentElement.lang==="en";
+  const english=typeof document!=="undefined"&&document.documentElement?.lang==="en";
   const walkable: T.Mesh[] = [], colliders: T.Mesh[] = [], cameraBlockers: T.Mesh[] = [];
   const physicalGeometry: T.BufferGeometry[] = [];
   const collisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
