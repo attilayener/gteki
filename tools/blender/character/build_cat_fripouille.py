@@ -2249,7 +2249,7 @@ def add_brisket_corrective(doc, binary):
         if name not in ("sit", "walk", "start", "stop"):
             continue
         duration = CLIPS[name]["frames"] / FPS
-        weights = {"start": [0.0, 1.0], "stop": [1.0, 0.0]}.get(name, [1.0, 1.0])
+        weights = {"start": [0.0, 1.0], "stop": [1.0, 0.0], "sit": [.65, .65]}.get(name, [1.0, 1.0])
         times = append_accessor([(0.0,), (duration,)], "SCALAR")
         values = append_accessor([(value,) for value in weights], "SCALAR")
         animation["channels"].append({"sampler": len(animation["samplers"]),
@@ -2770,7 +2770,7 @@ def authored_pose(name, seconds):
         if not run:
             fk["spine_02"][0] += math.radians(2) * beat
             fk["neck"][0] *= .45
-            root["height_offset_m"] = -.026 - .005 * math.cos(2 * math.tau * (phase - .265))
+            root["height_offset_m"] = -.032 - .005 * math.cos(2 * math.tau * (phase - .265))
         else:
             root["height_offset_m"] = -.035 + (root["height_offset_m"] + .035) * (2 / 3)
         fk.update(locomotion_tail(angle, run))
