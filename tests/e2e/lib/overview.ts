@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 /** One POI label as the user sees it (a CSS2D element under `.gteki-labels`), measured from the DOM. */
 export interface LabelBox {
+  poiId: string;
   text: string;
   category: string | null;
   /** In the DOM but `display: none` (hidden by floor rules, occlusion bookkeeping or the overview declutter). */
@@ -27,6 +28,7 @@ export async function labelBoxes(page: Page): Promise<{ view: ViewInfo; boxes: L
       const hiddenByStyle = style.display === "none" || style.visibility !== "visible" || Number(style.opacity) < 0.3;
       const onScreen = r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
       return {
+        poiId: e.dataset.poi!,
         text: (e.textContent ?? "").trim(),
         category: [...e.classList].find((c) => c.startsWith("cat-"))?.slice(4) ?? null,
         hiddenByStyle,

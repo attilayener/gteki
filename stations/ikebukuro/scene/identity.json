@@ -184,19 +184,19 @@
       ],
       "textVerification": "VERIFIED",
       "position": {
-        "x": -112.369,
-        "y": -30.958,
-        "z": 29.865
+        "x": -110.251,
+        "y": -32.968,
+        "z": 29.875
       },
       "facing": {
-        "x": -0.9397,
-        "y": 0.342
+        "x": -0.848,
+        "y": 0.5299
       },
-      "widthM": 1.8,
-      "heightM": 0.513,
+      "widthM": 2.0,
+      "heightM": 0.495,
       "ceilingZ": 30.17,
       "mount": "ceiling",
-      "headingDeg": 110,
+      "headingDeg": 115,
       "placement": "GTEki-authored, not a surveyed sign location"
     },
     {

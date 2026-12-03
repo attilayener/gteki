@@ -132,6 +132,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .sheet > .card + .card { border-top: 1px solid var(--line); }
 /* ---- search category filter (#213) ---- */
 .filter-row { display: flex; gap: 6px; margin-top: 8px; }
+.filter-row + .fields { margin-top: 8px; }
 .filter-row:empty { display: none; }
 .category-filter {
   max-width: 100%; padding: 6px 10px; border-radius: 999px; font-size: 12px;
@@ -214,7 +215,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { left: auto; right: 16px; transform: none; justify-items: end; }
 
 .hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; }
-.app[data-mode="walk"] .hint { display: block; }
+.app[data-mode="walk"] .hint:not([hidden]) { display: block; }
 
 /* ---- guide mascots (#132): placeholder art; transform/opacity animation only, off for reduced motion and the phone tier ---- */
 .mascot { display: flex; align-items: center; gap: 8px; pointer-events: none; }
@@ -273,6 +274,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 /* Behind a floor or wall from this view (or a selected label on another floor). */
 .poi-label.occluded { opacity: 0.3; }
 .poi-label.occluded:hover, .poi-label.occluded:focus-visible { opacity: 0.9; }
+.app[data-mode="overview"] .poi-label.occluded { opacity: 1; }
 
 /* ---- joystick ---- */
 .joystick { position: absolute; z-index: 6; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); display: none; pointer-events: none; }
@@ -669,6 +671,14 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .top-more-button { cursor: pointer; list-style: none; padding: 4px 10px; }
 .top-more-items { position: absolute; right: 0; top: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 130px; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 8px; }
 .top-more-items button { white-space: nowrap; }
+.landmark-picker { display: grid; gap: 4px; width: max-content; max-width: calc(100vw - 48px); }
+.app:has(.boot-card:not([hidden])) .landmark-picker { display: none; }
+.landmark-picker strong { padding: 4px 8px; }
+.landmark-picker a { display: flex; align-items: center; padding: 8px; color: inherit; border-radius: 6px; text-decoration: none; }
+.landmark-picker a:hover, .landmark-picker a:focus-visible { background: rgba(255, 255, 255, 0.12); }
+@media (max-width: 600px) {
+  .landmark-picker a { min-height: 44px; box-sizing: border-box; }
+}
 .feedback-dialog { box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; background: var(--glass-strong); color: var(--text); }
 .feedback-dialog::backdrop { background: #0008; }
 .feedback-dialog h2 { margin-top: 0; }
@@ -744,7 +754,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 }
 @media (max-width: 480px) {
   .app.arrival[data-mode="guide"] .arrival-controls.menu-open { display: contents; }
-  .app.arrival[data-mode="guide"] .arrival-controls.menu-open .guide-more { grid-column: 2; }
+  .app.arrival[data-mode="guide"] .arrival-controls.menu-open button.guide-more { grid-column: 2; background: #0e141e; transition: border-color 0.15s, transform 0.08s; }
   .app.arrival[data-mode="guide"] .arrival-controls.menu-open .arrival-menu { grid-column: 1 / -1; justify-self: end; }
   .app.arrival.arrival-bottom[data-mode="guide"] .arrival-controls.menu-open .arrival-menu { grid-row: 1; }
   .app.arrival.arrival-left[data-mode="guide"] .arrival-controls.menu-open .arrival-menu { justify-self: start; }

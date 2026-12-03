@@ -122,6 +122,22 @@ it("leaves zero context surface area in every street-exit stair opening in both 
     const originals = new Map<THREE.Mesh, THREE.BufferGeometry>();
     gltf.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) originals.set(o as THREE.Mesh, (o as THREE.Mesh).geometry); });
     expect(await cutContextStairOpenings(THREE, gltf.scene, bundle)).toBeGreaterThan(0);
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 7);
+    const meshes = [...originals.keys()];
+    for (const id of ["se_j__x42", "se_j__x43"]) {
+      const edge = bundle.edges.find(edge => edge.id === id)!;
+      const exit = bundle.nodes.find(node => node.id === edge.to)!;
+      const rect = wells.find(well => well.edgeId === id)!.rects.at(-1)!;
+      const probes: [number, number][] = [[exit.position.x, -exit.position.y]];
+      for (const fraction of [-0.8, 0, 0.8]) probes.push([
+        rect.center.x + rect.along.x * rect.halfLength * fraction,
+        rect.center.z + rect.along.z * rect.halfLength * fraction,
+      ]);
+      for (const [x, z] of probes) {
+        ray.ray.origin.set(x, 33, z);
+        expect.soft(ray.intersectObjects(meshes, false), `${uri}: ${id} context lid at ${x}, ${z}`).toHaveLength(0);
+      }
+    }
     const triangle = new THREE.Triangle(), local = new THREE.Triangle();
     for (const well of wells) {
       let intrusions = 0, maxArea = 0;
