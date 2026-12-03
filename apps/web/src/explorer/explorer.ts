@@ -50,7 +50,7 @@ import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel,
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
-import { advancePaws, pawSurface, playCatGesture, playCatMeow, playPawStep } from "./catSound.ts";
+import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
 import { contactShadow, placePawShadows } from "./contactShadow.ts";
 import { followShadow, type FollowShadowInfo } from "./followShadow.ts";
@@ -407,7 +407,7 @@ export class Explorer {
   private readonly shadowOut: FollowShadowInfo = { texelM: 0, near: 0, far: 0, centre: new THREE.Vector3() };
   private bloomThreshold = resolveLighting().bloomThreshold;
   /** Host-owned WebAudio for station scenes; created lazily, resumed on the first user gesture. */
-  private audio: { context: AudioContext; master: GainNode } | null = null;
+  private audio: { context: AudioContext; master: GainNode; output: AudioNode } | null = null;
   /**
    * Per-load bus between a station scene and the master gain. Cancelling or clearing a station
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
@@ -4182,7 +4182,12 @@ export class Explorer {
     const total = g.cum[g.cum.length - 1]!;
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
+    const riding = this.catRidingEscalator();
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+      const boarding = this.catRidingEscalator();
+      if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
+    }
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
@@ -4852,8 +4857,12 @@ export class Explorer {
       const context = new Ctor();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
-      master.connect(context.destination);
-      this.audio = { context, master };
+      const output = context.createWaveShaper();
+      // Limit at 4× the mix rate, with margin for the reconstruction filter.
+      output.oversample = "4x";
+      output.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
+      master.connect(output).connect(context.destination);
+      this.audio = { context, master, output };
     } catch {
       return false;
     }

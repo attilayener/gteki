@@ -97,6 +97,7 @@ advancePaws	function	apps/web/src/explorer/catSound.ts
 pawSurface	function	apps/web/src/explorer/catSound.ts
 playCatGesture	function	apps/web/src/explorer/catSound.ts
 playCatMeow	function	apps/web/src/explorer/catSound.ts
+playEscalatorAccent	function	apps/web/src/explorer/catSound.ts
 playPawStep	function	apps/web/src/explorer/catSound.ts
 contactShadow	function	apps/web/src/explorer/contactShadow.ts
 pawShadowState	function	apps/web/src/explorer/contactShadow.ts

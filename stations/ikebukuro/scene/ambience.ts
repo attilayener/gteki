@@ -30,38 +30,10 @@ export function noiseBuffer(ctx: AudioContext, seconds: number, brown: boolean) 
 }
 
 export function createAmbience(ctx: AudioContext, destination: AudioNode, recorded?: { concourse: AudioBuffer; platform: AudioBuffer }) {
-  if (recorded) {
-    const layers = [recorded.concourse, recorded.platform].map((buffer) => {
-      const source = ctx.createBufferSource(); source.buffer = buffer; source.loop = true;
-      const gain = ctx.createGain(); gain.gain.value = 0;
-      source.connect(gain).connect(destination); source.start();
-      return { source, gain };
-    });
-    return {
-      info: () => ({ bedGain: layers[0]!.gain.gain.value, murmurGain: 0 }),
-      update(input: AmbienceInput) {
-        layers[0]!.gain.gain.setTargetAtTime(input.zone === "concourse" || input.zone === "passage" ? 0.65 : 0, ctx.currentTime, 0.8);
-        layers[1]!.gain.gain.setTargetAtTime(input.zone === "platform" ? 0.65 : 0, ctx.currentTime, 0.8);
-      },
-      dispose() { for (const { source, gain } of layers) { source.stop(); source.disconnect(); gain.disconnect(); } },
-    };
-  }
   const master = ctx.createGain();
   master.gain.value = 0;
   master.connect(destination);
   master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 2.5); // fade in
-
-  // HVAC / room tone: looped brown noise, low-passed.
-  const bed = ctx.createBufferSource();
-  bed.buffer = noiseBuffer(ctx, 6, true);
-  bed.loop = true;
-  const bedLp = ctx.createBiquadFilter();
-  bedLp.type = "lowpass";
-  bedLp.frequency.value = 320;
-  const bedGain = ctx.createGain();
-  bedGain.gain.value = 0.16;
-  bed.connect(bedLp).connect(bedGain).connect(master);
-  bed.start();
 
   // Crowd murmur: band-passed white noise around speech formants, slowly modulated.
   const mur = ctx.createBufferSource();
@@ -81,6 +53,39 @@ export function createAmbience(ctx: AudioContext, destination: AudioNode, record
   mur.connect(murBp).connect(murGain).connect(master);
   mur.start();
   lfo.start();
+
+  if (recorded) {
+    const layers = [recorded.concourse, recorded.platform].map((buffer) => {
+      const source = ctx.createBufferSource(); source.buffer = buffer; source.loop = true;
+      const gain = ctx.createGain(); gain.gain.value = 0;
+      source.connect(gain).connect(destination); source.start();
+      return { source, gain };
+    });
+    return {
+      info: () => ({ bedGain: layers[0]!.gain.gain.value + layers[1]!.gain.gain.value, murmurGain: murGain.gain.value }),
+      update(input: AmbienceInput) {
+        updateMurmur(input);
+        layers[0]!.gain.gain.setTargetAtTime(input.zone === "concourse" || input.zone === "passage" ? 0.60 : 0, ctx.currentTime, 0.8);
+        layers[1]!.gain.gain.setTargetAtTime(input.zone === "platform" ? 0.65 : 0, ctx.currentTime, 0.8);
+      },
+      dispose() {
+        mur.stop(); lfo.stop(); master.disconnect();
+        for (const { source, gain } of layers) { source.stop(); source.disconnect(); gain.disconnect(); }
+      },
+    };
+  }
+
+  // HVAC / room tone: looped brown noise, low-passed.
+  const bed = ctx.createBufferSource();
+  bed.buffer = noiseBuffer(ctx, 6, true);
+  bed.loop = true;
+  const bedLp = ctx.createBiquadFilter();
+  bedLp.type = "lowpass";
+  bedLp.frequency.value = 320;
+  const bedGain = ctx.createGain();
+  bedGain.gain.value = 0.16;
+  bed.connect(bedLp).connect(bedGain).connect(master);
+  bed.start();
 
   // Footsteps: short filtered noise bursts, scheduled ahead.
   const click = noiseBuffer(ctx, 0.08, false);
@@ -127,7 +132,7 @@ export function createAmbience(ctx: AudioContext, destination: AudioNode, record
     update(input: AmbienceInput) {
       // each walker ~1.8 steps/s; distant ones are masked by the bed
       rate = Math.min(14, input.nearby * 1.8);
-      murGain.gain.setTargetAtTime(0.02 + Math.min(0.05, input.nearby * 0.006) * (0.6 + 0.4 * input.openness), ctx.currentTime, 1.5);
+      updateMurmur(input);
       bedGain.gain.setTargetAtTime(0.13 + 0.06 * input.openness, ctx.currentTime, 2);
       const horizon = ctx.currentTime + 0.25;
       if (nextAt < ctx.currentTime) nextAt = ctx.currentTime;
@@ -146,4 +151,8 @@ export function createAmbience(ctx: AudioContext, destination: AudioNode, record
       }, 600);
     },
   };
+
+  function updateMurmur(input: AmbienceInput) {
+    murGain.gain.setTargetAtTime(0.02 + Math.min(0.05, input.nearby * 0.006) * (0.6 + 0.4 * input.openness), ctx.currentTime, 1.5);
+  }
 }
