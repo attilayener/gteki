@@ -97,6 +97,7 @@ advancePaws	function	apps/web/src/explorer/catSound.ts
 pawSurface	function	apps/web/src/explorer/catSound.ts
 playCatGesture	function	apps/web/src/explorer/catSound.ts
 playCatMeow	function	apps/web/src/explorer/catSound.ts
+playEscalatorAccent	function	apps/web/src/explorer/catSound.ts
 playPawStep	function	apps/web/src/explorer/catSound.ts
 contactShadow	function	apps/web/src/explorer/contactShadow.ts
 pawShadowState	function	apps/web/src/explorer/contactShadow.ts
@@ -384,6 +385,7 @@ headingFromYaw	function	apps/web/src/explorer/pose.ts
 FadeAwareGTAOPass	class	apps/web/src/explorer/postfx.ts
 GradeShader	const	apps/web/src/explorer/postfx.ts
 POSTFX_HIGH	const	apps/web/src/explorer/postfx.ts
+POSTFX_NEXT	const	apps/web/src/explorer/postfx.ts
 POSTFX_SHINJUKU_V2	const	apps/web/src/explorer/postfx.ts
 PostFx	class	apps/web/src/explorer/postfx.ts
 PostFxSettings	interface	apps/web/src/explorer/postfx.ts
@@ -943,6 +945,7 @@ WALKER_BODY	const	packages/scene-api/src/index.ts
 WALKER_SPEED	const	packages/scene-api/src/index.ts
 WallSegment	interface	packages/scene-api/src/index.ts
 glbPrimitivePlugin	function	packages/scene-api/src/index.ts
+markPostFxEmitter	function	packages/scene-api/src/index.ts
 roleOf	function	packages/scene-api/src/index.ts
 sceneFromGlbRoles	function	packages/scene-api/src/index.ts
 seeThroughMeshes	function	packages/scene-api/src/index.ts
@@ -1092,6 +1095,9 @@ yawToward	const	stations/ikebukuro/pipeline/walker_replay.ts
 AmbienceInput	interface	stations/ikebukuro/scene/ambience.ts
 createAmbience	function	stations/ikebukuro/scene/ambience.ts
 noiseBuffer	function	stations/ikebukuro/scene/ambience.ts
+applyCentralLook	function	stations/ikebukuro/scene/central-look.ts
+buildCentralLook	function	stations/ikebukuro/scene/central-look.ts
+buildTactile	function	stations/ikebukuro/scene/central-tactile.ts
 BLOCKER_REACH_M	const	stations/ikebukuro/scene/context.ts
 CONTEXT_GATE	const	stations/ikebukuro/scene/context.ts
 CONTEXT_GLB	const	stations/ikebukuro/scene/context.ts
