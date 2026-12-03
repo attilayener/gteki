@@ -143,9 +143,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
     }
     if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
-    const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))) : null;
+    const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))).expandByScalar(2) : null;
     const allows = (point:PlanPoint) => (!deck || point[0]+0.6<deck.edgeX) &&
-      (!plazaBounds || !plazaBounds.clone().expandByScalar(2).containsPoint(new THREE.Vector2(...point))) &&
+      (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
       (floor.level!=="B1" || !plaza?.clearsCounter(point));
     const { width:counterWidth, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
@@ -259,7 +259,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const y=25+i*27;
         paint.fillText(floor.level,16,y);
         paint.fillText(floor.label.ja,88,y,400);
-        paint.fillText(floor.label.en+(capacity.gap?` / ${capacity.gap} without bays`:""),512,y,430);
+        paint.fillText(floor.label.en+(capacity.gap?` / ${capacity.gap} without bays`:"")+(capacity.incomplete?" / Directory incomplete":""),512,y,430);
       });
     }else if(directoryPage?.paint){
       const paint=directoryPage.paint,half=Math.ceil(levels.length/2);
@@ -267,11 +267,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       paint.fillStyle=LANDMARK_SIGN.band;paint.textAlign="left";
       for(const [column,rows] of [levels.slice(0,half),levels.slice(half)].entries()){
         let y=24;
-        for(const {floor,capacity:{gap}} of rows){
+        for(const {floor,capacity:{gap,incomplete}} of rows){
           const left=column*512+12;
           paint.font=signFont(18);paint.fillText(floor.level,left,y);
           const labels=[floor.label.ja+(gap?` / 未配置 ${gap} 件`:""),
-            (floor.label.en===floor.label.ja?"":floor.label.en)+(gap?` / ${gap} listings without bays`:"")];
+            (floor.label.en===floor.label.ja?"":floor.label.en)+(gap?` / ${gap} listings without bays`:"")+(incomplete?" / Directory incomplete":"")];
           for(const [language,label] of labels.entries()){
             const px=language===0?17:13;
             paint.font=signFont(px);
@@ -320,14 +320,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       paint=sharedAtlas.paint;
       if(paint){
         paint.textAlign="left";
-        [...levels].reverse().forEach(({floor,capacity:{gap}},i)=>{
+        [...levels].reverse().forEach(({floor,capacity:{gap,incomplete}},i)=>{
           const top=directoryTop+i*line;
           paint.fillStyle=i%2?"#EFE9DD":"#ded5c3";paint.fillRect(directoryLeft,top,width,line);
           paint.fillStyle=LANDMARK_SIGN.band;
           const labelX=luminePreview?72:66;
           paint.font=signFont(luminePreview?20:21);paint.fillText(floor.level,directoryLeft+(luminePreview?12:10),top+23);
           paint.font=signFont(16);paint.fillText(floor.label.ja,directoryLeft+labelX,top+14,width-labelX-(luminePreview?12:10));
-          paint.font=signFont(12);paint.fillText(floor.label.en+(gap?` / ${gap} without bays`:""),directoryLeft+labelX,top+27,width-labelX-(luminePreview?12:10));
+          paint.font=signFont(12);paint.fillText(floor.label.en+(gap?` / ${gap} without bays`:"")+(incomplete?" / Directory incomplete":""),directoryLeft+labelX,top+27,width-labelX-(luminePreview?12:10));
         });
       }
     }
@@ -467,7 +467,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const unplaced=capacity.gap;
         return wayfinding({
           ja:`${f.level} ${f.label.ja}`+(unplaced?` / 未配置 ${unplaced} 件`:""),
-          en:`${f.level} ${f.label.en}`+(unplaced?` / ${unplaced} listings without bays`:""),
+          en:`${f.level} ${f.label.en}`+(unplaced?` / ${unplaced} listings without bays`:"")+(capacity.incomplete?" / Directory incomplete":""),
         },false);
       });
       const directorySlot=directoryPage?{page:{...directoryPage,pieces:[] as T.BufferGeometry[]},x:0,y:0,width:directoryWidth,height:directoryHeight}:null;

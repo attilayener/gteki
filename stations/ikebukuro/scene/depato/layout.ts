@@ -49,6 +49,7 @@ export interface DepatoInput {
   tobuLift?: { x: number; z: number; entrance: string; destinations: string[]; source: string };
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
+  retailBounds?: { left: number; right: number; front: number; back: number };
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
@@ -127,7 +128,7 @@ export function depatoFrontages(
 
   let width = 4;
   let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
-  if (listings.length > counters.length && !plan.input.flights) {
+  if (listings.length > counters.length || listings.length > 80) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
     const nodes = new Map(bundle.nodes.filter(n => n.id.startsWith(prefix)).map(n => [n.id, n.position]));
@@ -142,7 +143,7 @@ export function depatoFrontages(
     const previous = plan.floors[floorIndex-1];
     const banks = new Set([bank, ...(previous ? [plan.bank(previous.level)] : [])]);
     for (const { x, from, to } of banks) passages.push([x - 6, x + 4.8, from - 5, to + 4]);
-    const { left, right, front, back } = plate.bounds;
+    const { left, right, front, back } = plan.input.retailBounds ?? plate.bounds;
     const rows: { distance: number; counters: Counter[] }[] = [];
     // Two 1.1 m counter bodies share a back. Aisles between rows are 2.6 m wide.
     for (let center = bank.x + 2.4 - Math.floor((bank.x + 2.4 - left)/4.8)*4.8; center < right; center += 4.8) {
@@ -153,6 +154,7 @@ export function depatoFrontages(
           const x = center + facing * 0.55, z = start + width / 2 + (facing < 0 ? i : 11-i) * 1.55;
           if (!allows([x,z]) || passages.some(([l,r,f,b]) => x+0.55>l! && x-0.55<r! && z+0.75>f! && z-0.75<b!)) continue;
           const edgeX = x - facing * 0.56, aisleX = x + facing * 1.95;
+          if (Math.min(edgeX, aisleX) < left || Math.max(edgeX, aisleX) > right || z + 1.1 > back) continue;
           if ([edgeX, aisleX].every(px => [-1.1,1.1].every(dz => plate.contains([px,z+dz])))) row.push({ x, z, facing });
         }
         if (row.length) rows.push({ distance: Math.hypot(center - (enter?.point[0] ?? bank.x), start + 9 - entranceZ), counters: row });
@@ -169,11 +171,12 @@ export function depatoFrontages(
   counters = counters.map((counter, i) => ({ ...counter, listing: listings[i] }));
   const gap = tenants.length - placed;
   const reasons = [
-    ...(listings.length > bays ? ["aisle, shell and circulation clearances"] : []),
+    ...(listings.length > bays ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
     ...(paid ? [`${paid} listings beyond the modeled fare boundary`] : []),
   ];
   return { width, counters, capacity: {
     level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length, bays, gap, reason: reasons.join("; "),
+    incomplete: floor.tenant_coverage === "partial",
   } };
 }
 

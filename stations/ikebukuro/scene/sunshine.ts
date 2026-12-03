@@ -113,6 +113,7 @@ export function sunshineLayouts() {
         ({ from: fromLevel, to, x: aisleX + dx, z: from + 18, label: { ja, en }, source })),
       ...(roof && { roof: { level: "10F", edgeX: aisleX + 6, label: { ja: `RF ${roof.label.ja}`, en: `RF ${roof.label.en}` } } }),
       circulation: { aisleX, from, to: from + 12 },
+      retailBounds: { left: aisleX - 11, right: aisleX + 11, front: from - 12, back: from + 28 },
       entrances: [{ level: "1F", point: [...doorPoint(site, 0)], outsideNode: site.id, inward: [-site.outward[0], -site.outward[1]] }],
     });
     // Furnish the public concourse around the escalator without filling the entire building mass.

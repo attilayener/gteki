@@ -40,9 +40,10 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
 
   const ik = parseStationFiles(ikebukuroStation, ikebukuroGraph, ikebukuroPois, ikebukuroTenants);
   if (!ik.ok) throw new Error("Ikebukuro station files failed validation");
+  const sunshine = sunshineLayouts();
   const previews = [
     { bundle: depatoPreviewBundle(loadShinjukuBundle().bundle), plans: shinjukuDepatoLayouts, source: shinjukuFloors },
-    { bundle: sunshineBundle(ikebukuroPreviewBundle(ik.bundle)), plans: [...ikebukuroDepatoLayouts(), ...sunshineLayouts()], source: ikebukuroFloors },
+    { bundle: sunshineBundle(ikebukuroPreviewBundle(ik.bundle)), plans: [...ikebukuroDepatoLayouts(), ...sunshine], source: ikebukuroFloors },
   ];
   const camera = new THREE.PerspectiveCamera();
   const inventory = ["| Store | Floor | Listings | Signed frontages | Gap | Bays that fit | Reason |",
@@ -52,7 +53,7 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
     const id = plan.input.store.id;
     const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
     const scene = id === "tobu-ikebukuro" ? buildTobuInterior(ctx, plan) :
-      buildDepatoInterior(ctx, plan, undefined, "plaza" in plan ? plan.plaza : undefined);
+      buildDepatoInterior(ctx, plan, undefined, sunshine.find(s => s === plan)?.plaza);
     try {
       const { level, point: [x, z] } = plan.input.entrances[0]!;
       scene.setAvatar({ x, y: plan.height(level), z });

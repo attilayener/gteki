@@ -162,9 +162,9 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     counterMat.color.multiplyScalar(0.9);
     const boards=levels.map(l=>({ja:`${plan.input.store.name.ja} ${l.floor.level}`,en:l.floor.label.en}));
     const directoryStart=boards.length;
-    boards.push(...levels.map(({floor:f,capacity:{gap}})=>({
+    boards.push(...levels.map(({floor:f,capacity:{gap,incomplete}})=>({
       ja:`${f.level} ${f.label.ja}`+(gap?` / 未配置 ${gap} 件`:""),
-      en:`${f.level} ${f.label.en}`+(gap?` / ${gap} without bays`:""),
+      en:`${f.level} ${f.label.en}`+(gap?` / ${gap} without bays`:"")+(incomplete?" / Directory incomplete":""),
     })));
     const liftStart=boards.length;
     if(lift)boards.push(...[...lift.destinations,lift.entrance].map(level=>({ja:`1番地 エレベーター ${level}`,en:`No. 1 lift • ${level}`})));
