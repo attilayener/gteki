@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import type { Edge, Node, StationBundle } from "@gteki/schema";
+import type { Edge, Node, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
@@ -14,6 +14,15 @@ import { stableHypot } from "./stable-hypot.ts";
 const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
 const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
 const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-est-shinjuku", "newoman-shinjuku"]);
+const entrancePublishers = new Map([
+  ["www.keionet.com", "株式会社京王百貨店"],
+  ["www.lumine.ne.jp", "株式会社ルミネ"],
+  ["www.newoman.jp", "株式会社ルミネ"],
+  ["www.takashimaya.co.jp", "株式会社高島屋"],
+  ["www.odakyu-dept.co.jp", "株式会社小田急百貨店"],
+  ["www.mistore.jp", "株式会社三越伊勢丹ホールディングス"],
+  ["www.0101.co.jp", "株式会社丸井"],
+]);
 const floorStores = readDepatoFloors(floorData);
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
@@ -140,8 +149,22 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
     }, layouts[index]!);
     const door = withInterior.nodes.find(n => n.id === `depato-${row.id}-1F-door0`)!;
     const streetEdgeCount = current.edges.length + edges.length;
-    const doorAccess = row.entrance.source ? { ...evidence, method: row.entrance.source } : null;
-    return { ...withInterior, edges: withInterior.edges.map((edge, i): Edge => {
+    const url = row.entrance.source;
+    const registered = current.sources.find(source => source.url === url || source.downloadUrls?.includes(url));
+    const publisher = url ? entrancePublishers.get(new URL(url).hostname) : undefined;
+    const title = `${layouts[index]!.input.store.name.ja} 1F 入口`;
+    const entranceSource: Source | undefined = registered ?? (publisher ? {
+      id: `depato-${row.id}-1f-entrance`, title, publisher, url,
+      license: null, rights: "REFERENCE_ONLY", usage: "facts-only",
+      decision: { url: "https://github.com/nurockplayer/gteki/issues/1596#issuecomment-7378799742", date: "2026-12-03" },
+      attribution: `${publisher} — ${title} (public entrance fact only)`,
+      modified: false, retrievedAt: null, datasetDate: evidence.checkedDate,
+      notes: "Date of the public entrance observation recorded in the rollout.",
+    } : undefined);
+    const sources = entranceSource && !registered ? [...current.sources, entranceSource] : current.sources;
+    const doorAccess = entranceSource?.datasetDate
+      ? { sourceIds: [entranceSource.id], checkedDate: evidence.checkedDate, method: url } : null;
+    return { ...withInterior, sources, edges: withInterior.edges.map((edge, i): Edge => {
       if (i < streetEdgeCount) return edge;
       const accessEvidence = edge.from === row.entrance.outsideNode && edge.to === door.id ? doorAccess : null;
       return { ...edge, verification: accessEvidence ? "verified" : "geometry_only", accessEvidence,

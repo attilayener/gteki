@@ -27,4 +27,13 @@ it("guides from the station to public depato doors while keeping interior circul
     const interior = bundle.edges.filter(edge => interiorNodes.has(edge.from) && interiorNodes.has(edge.to));
     expect(interior.every(edge => edge.verification === "geometry_only"), id).toBe(true);
   }
+
+  for (const { id, entrance } of rollout.stores) {
+    const door = bundle.edges.find(edge => edge.from === entrance.outsideNode && edge.to === `depato-${id}-1F-door0`)!;
+    if (door.verification !== "verified") continue;
+    const ids = door.accessEvidence?.sourceIds ?? [];
+    expect(ids.length > 0 && ids.every(sourceId => bundle.sources.some(source =>
+      source.id === sourceId && Boolean(source.datasetDate) &&
+      (source.url === entrance.source || source.downloadUrls?.includes(entrance.source)))), id).toBe(true);
+  }
 });
