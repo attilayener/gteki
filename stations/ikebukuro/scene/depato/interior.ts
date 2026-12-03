@@ -13,6 +13,11 @@ import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmar
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
   clearsCounter: (point: PlanPoint) => boolean;
+}, signs?: {
+  accent: string;
+  doorZ: number;
+  zone: { text: string; z: number };
+  landmark: string;
 }) {
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
@@ -384,6 +389,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const counters=l.counters.map(({x,z,facing})=>({x,z,side:-facing}));
       if(counters.length){
         instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,l.counterWidth),counterMat,counters.map(({x,z})=>({x,z,y:l.y+(l.food?0.29:0.475)})));
+        if(signs){
+          instance(group,new THREE.BoxGeometry(1.13,0.045,l.counterWidth+0.03),bronze,
+            counters.map(({x,z})=>({x,z,y:l.y+(l.food?0.58:0.95)})));
+        }
         if(l.rooftop){
           const planter=fullIsetan||luminePreview?new THREE.BoxGeometry(0.9,0.22,l.counterWidth-0.2):new THREE.BoxGeometry(1.08,0.12,l.counterWidth-0.02);
           instance(group,planter,basic(fullIsetan||luminePreview?"#637a4f":"#587449"),counters.map(({x,z})=>({x,z,y:l.y+(fullIsetan||luminePreview?0.97:0.99)})));
@@ -483,10 +492,69 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             text?labelWidth*scale:width,text?labelHeight*scale:height,text);
         }
       };
-      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+(l.food?0.58:0.95),l.counters,l.floor.tenants)){
+      if(!signs)for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+(l.food?0.58:0.95),l.counters,l.floor.tenants)){
         retain(sign.geometry);materials.push(sign.material);
         if(sign.material.map)textures.push(sign.material.map);
         group.add(sign);
+      }
+      const signScale=192;
+      const panel=(section:number,lines:{text:string;px:number}[],back:string,ink:string)=>{
+        const padding=16;
+        const width=Math.ceil(Math.max(...lines.map(line=>textWidth(line.text,line.px))))+padding;
+        const height=Math.ceil(lines.reduce((h,line)=>h+line.px*1.15,padding));
+        const s=slot(section,width,height);
+        const paint=s.page.paint;
+        if(paint){
+          paint.fillStyle=back;paint.fillRect(s.x,s.y,width,height);
+          paint.fillStyle=ink;paint.textBaseline="middle";
+          let top=s.y+padding/2;
+          for(const {text,px} of lines){
+            const step=px*1.15;
+            paint.font=signFont(px);paint.fillText(text,s.x+width/2,top+step/2);
+            top+=step;
+          }
+        }
+        return s;
+      };
+      const signFace=(s:ReturnType<typeof slot>,x:number,y:number,z:number,yaw:number)=>{
+        quad(s,x,y,z,yaw,s.width/signScale,s.height/signScale);
+      };
+      const hang=(s:ReturnType<typeof slot>,x:number,y:number,z:number)=>{
+        const top=y+s.height/signScale/2,ceiling=l.y+l.clear;
+        frames.push(cube(x,(top+ceiling)/2,z,0.04,ceiling-top,0.035));
+      };
+      const placed=signs?Math.min(l.floor.tenants.length,counters.length):0;
+      for(let i=0;i<placed;i++){
+        const name=l.floor.tenants[i]!,{x,z,side}=counters[Math.floor(i*counters.length/placed)]!;
+        const front=x-side*0.58,yaw=-side*Math.PI/2,section=Math.floor((z-plan.bounds.front)/21);
+        if(signs){
+          const ja=32,en=ja*0.55,secondary=name.en!==name.ja?name.en:"";
+          let primary=[name.ja];
+          if(!secondary&&textWidth(name.ja,ja)>l.counterWidth*signScale-16){
+            let best=textWidth(name.ja,ja);
+            for(const {index} of name.ja.matchAll(/\s+|(?=[(（【「［])|(?<=[)）】」］])/gu)){
+              const split=[name.ja.slice(0,index).trimEnd(),name.ja.slice(index).trimStart()];
+              const widest=Math.max(...split.map(line=>textWidth(line,ja)));
+              if(split.every(Boolean)&&widest<best){primary=split;best=widest;}
+            }
+          }
+          const fascia=panel(section,[
+            ...primary.map(text=>({text,px:ja})),
+            ...(secondary?[{text:secondary,px:en}]:[]),
+          ],"#EFE9DD",LANDMARK_SIGN.band);
+          signFace(fascia,front,l.y+2.3,z,yaw);
+          for(const dz of [-0.32,0.32]){
+            frames.push(cube(front+side*0.025,l.y+1.61,z+dz,0.045,1.34,0.045));
+          }
+          if(name.ja===signs.landmark){
+            const blade=panel(section,[{text:name.ja,px:58}], "#EFE9DD",LANDMARK_SIGN.band);
+            const bladeX=front-side*blade.width/signScale/2;
+            signFace(blade,bladeX,l.y+2.8,z,Math.PI);
+            signFace(blade,bladeX,l.y+2.8,z+0.024,0);
+            hang(blade,bladeX,l.y+2.8,z);
+          }
+          continue;
+        }
       }
       const contents:{x:number;y:number;z:number}[]=[];
       if(l.food&&!l.rooftop)for(const {x,z,side} of counters){
@@ -566,7 +634,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       // Keep Seibu's B2 arrival sign below the HUD in the follow-camera view.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
-      if(odakyuOrKeio&&l.rooftop){
+      if(signs){
+        const zone=panel(-1,[{text:signs.zone.text,px:48}],signs.accent,LANDMARK_SIGN.letters);
+        signFace(zone,plan.aisleX,l.y+3.05,signs.zone.z,Math.PI);
+        hang(zone,plan.aisleX,l.y+3.05,signs.zone.z);
+        const header=panel(-1,[{text:`${plan.input.store.name.ja} ${l.floor.level}`,px:30}],LANDMARK_SIGN.band,LANDMARK_SIGN.letters);
+        signFace(header,plan.aisleX,l.y+3.22,signs.doorZ,Math.PI);
+        hang(header,plan.aisleX,l.y+3.22,signs.doorZ);
+      }else if(odakyuOrKeio&&l.rooftop){
         board(plan.aisleX,l.y+1.4,plan.stair.to+5,headerSlot,0,3.4,0.6);
         for(const dx of [-1.55,1.55])frames.push(cube(plan.aisleX+dx,l.y+0.6,plan.stair.to+5,0.08,1.2,0.1));
       }else{
