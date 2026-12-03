@@ -126,15 +126,16 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     material.map = texture;
     return material;
   };
-  const stone = mat(0xf0e8d8), wall = mat(0xe8e3d9), trim = mat(0x797e7d);
+  const stone = mat(0xf0e8d8), wall = mat(0xf4ede0), trim = mat(0x797e7d);
   const fascia = mat(0xfaf9f3), glass = mat(0xadd1d5, 0.18);
   const cap = mat(0xf6ffff), warmLight = mat(0xfff3d4);
   const downlight = painted(64, 64, paint => {
     // Repeat the depato's 4.4 m baked downlight pools under the gallery slabs.
     const pool = paint.createRadialGradient(32, 32, 0, 32, 32, 31);
-    pool.addColorStop(0, "#fff2d6");
-    pool.addColorStop(0.27, "#e5ccaa");
-    pool.addColorStop(1, "#99836d");
+    pool.addColorStop(0, "#fff9e9");
+    pool.addColorStop(0.45, "#fae8c9");
+    pool.addColorStop(0.73, "#edd5b7");
+    pool.addColorStop(1, "#a28a73");
     paint.fillStyle = pool;
     paint.fillRect(0, 0, 64, 64);
   }, [1 / 4.4, 1 / 4.4]);
@@ -289,13 +290,13 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
   const audienceTile = painted(192, 192, paint => {
-    const tiles = ["#d9cbb5", "#ebe0ca", "#d1c2a9", "#bbb4a5"];
+    const tiles = ["#e8dcc7", "#f5ebd8", "#e1d3bc", "#cdc5b5"];
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
         const inlay = (row % 4 === 0 || row % 4 === 1) && col % 4 === 0;
         paint.fillStyle = tiles[inlay ? 3 : (row * 29 + col * 13 + row * col) % 3]!;
         paint.fillRect(col * 24, row * 24, 24, 24);
-        paint.strokeStyle = "#c6bba8";
+        paint.strokeStyle = "#d6cbb6";
         paint.strokeRect(col * 24, row * 24, 24, 24);
       }
     }
@@ -382,18 +383,18 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     float fan = sin(angle * 14.0 + radius * 6.0 - beat * 1.5);
     float sweep = fract(p.x * 0.54 - p.y * 1.65 - beat * 0.35 + 0.12 * sin(p.y * 9.0));
     float pulse = pow(0.5 + 0.5 * cos((radius - beat * 0.42) * 14.0), 6.0);
-    vec3 blue = vec3(0.008, 0.10, 0.96);
+    vec3 blue = vec3(0.008, 0.22, 1.04);
     vec3 aqua = vec3(0.015, 0.91, 1.08);
     vec3 fuchsia = vec3(0.93, 0.008, 0.37);
-    vec3 gold = vec3(1.12, 0.52, 0.024);
+    vec3 gold = vec3(1.23, 0.72, 0.024);
     vec3 hue = mix(blue, aqua, smoothstep(-0.34, 0.12, sin(p.x * 2.1 + p.y * 2.8 - beat)));
     hue = mix(hue, mix(fuchsia, gold, smoothstep(0.35, 0.67, sweep)), smoothstep(0.26, 0.42, sweep));
     float beams = smoothstep(-0.72, 0.10, fan);
     float shutter = smoothstep(0.05, 0.23, sweep) * (1.0 - smoothstep(0.83, 0.97, sweep));
-    vec3 colour = hue * (0.10 + 0.76 * beams + 0.42 * shutter + 0.30 * pulse);
+    vec3 colour = hue * (0.10 + 0.95 * beams + 0.52 * shutter + 0.34 * pulse);
     // The bright beam cores and their halos stop at the display boundary.
-    float cuts = exp(-abs(sweep - 0.40) * 34.0) + 0.7 * exp(-abs(sweep - 0.81) * 40.0);
-    colour += mix(hue, vec3(1.0, 0.94, 0.86), 0.68) * (cuts * (0.45 + 0.8 * beams) + pulse * beams * 0.67);
+    float cuts = exp(-abs(sweep - 0.40) * 18.0) + 0.7 * exp(-abs(sweep - 0.81) * 23.0);
+    colour += mix(hue, vec3(1.0, 0.94, 0.86), 0.68) * (cuts * (0.68 + 1.0 * beams) + pulse * beams * 0.78);
     gl_FragColor = vec4(colour, 1.0);
   `);
   const picture = mesh(new THREE.PlaneGeometry(screenWidth - 0.11, screenHeight - 0.11), led);
@@ -440,12 +441,12 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   // https://co.sunshinecity.co.jp/fountain/
   // https://dareae.info/access-sunshine-city/
   const shopGlass = mat(0xb6cdd0, 0.045), display = mat(0x9a5d3b), shopFrame = mat(0x494039);
-  const shopFloor = mat(0xe1b67f), reveal = mat(0x654d3d);
+  const shopFloor = mat(0xf1cf9c), reveal = mat(0x654d3d);
   const shopCeiling = painted(96, 96, paint => {
     const wash = paint.createRadialGradient(48, 48, 4, 48, 48, 58);
-    wash.addColorStop(0, "#fff5dc");
-    wash.addColorStop(0.39, "#efca98");
-    wash.addColorStop(1, "#815c42");
+    wash.addColorStop(0, "#fff8e5");
+    wash.addColorStop(0.58, "#f6deb9");
+    wash.addColorStop(1, "#bb906d");
     paint.fillStyle = wash;
     paint.fillRect(0, 0, 96, 96);
   });
@@ -469,9 +470,9 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     }),
     back: painted(256, 128, paint => {
       const wash = paint.createRadialGradient(128, 5, 12, 128, 5, 175);
-      wash.addColorStop(0, "#fff2d5");
-      wash.addColorStop(0.62, "#ebbc86");
-      wash.addColorStop(1, "#ab7650");
+      wash.addColorStop(0, "#fff9e8");
+      wash.addColorStop(0.67, "#f7d7a5");
+      wash.addColorStop(1, "#c59061");
       paint.fillStyle = wash;
       paint.fillRect(0, 0, 256, 128);
       for (const x of [22, 108, 194]) {
@@ -559,6 +560,13 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   }
   for (const side of [-1, 1]) {
     colliders.push(box(side * (right + 3) / 2, arcadeHeight / 2, lintel, right - 3, arcadeHeight, 0.18, wall));
+    // Dress the wall at the far end of each shop where it faces down the passage.
+    const shop = shops[side < 0 ? 1 : 3]!;
+    const displayStart: PlanPoint = [side * 3.32, lintel - 0.16];
+    const displayEnd: PlanPoint = [side * 5.54, lintel - 0.16];
+    bar(displayStart, displayEnd, 1.66, 2.63, 0.08, shopFrame);
+    bar([side * 3.40, lintel - 0.20], [side * 5.46, lintel - 0.20], 1.66, 2.47, 0.03, shop.back);
+    bar(displayStart, displayEnd, 2.94, 0.035, 0.14, warmLight);
     for (const d of [-22, -18]) {
       colliders.push(storefront(side * 3.09, d, 0, 4, arcadeHeight, 2.55, [0, 1], [side, 0])!);
     }
