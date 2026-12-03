@@ -1711,10 +1711,6 @@ export class App {
         this.explorer.setGuideTier(next);
         writeGuideTier(next);
         showSpeed();
-        if (pausedByMenu) {
-          pausedByMenu = false;
-          setPaused(false);
-        }
       });
       const stop = el("button", "ghost", t.exitGuide);
       stop.addEventListener("click", () => this.explorer.stopGuide());
