@@ -178,7 +178,6 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
 
 test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page }, info) => {
   if (info.project.name.startsWith("phone")) await page.setViewportSize({ width: 320, height: 760 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await ready(page, "/?next=1", info);
   await page.waitForFunction(() => (window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"));
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
@@ -222,7 +221,7 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
       contactInFrame: inFrame(rim) && inFrame(paw) && inFrame(shoe),
       rimHeight: rim.y - knee.y,
       pawGap: face.distanceToPoint(localPaw),
-      shoulderTurn: Math.abs(chest),
+      shoulderTurn: chest,
       headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
     };
   };
@@ -271,10 +270,35 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   await page.evaluate(() => (window as any).__gteki.simulate(0.50));
   const rolling = await page.evaluate(readFruit);
   expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
-  await page.evaluate(() => (window as any).__gteki.simulate(0.90));
+  const reactionOutsideFrame = (frames: number) => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const owner = e.world.getObjectByName("episode-fruit-owner");
+    const head = owner.getObjectByName("head");
+    const shoulders = owner.getObjectByName("chest").children.filter((child: any) => child.name === "shoulder");
+    const outside = (point: typeof e.pos) => point.project(e.camera).toArray().some((value: number) => Math.abs(value) >= 1);
+    const missed = [];
+    for (let frame = 1; frame <= frames; frame++) {
+      e.step(1 / 60, e.timer.getElapsed());
+      const headClipped = head.children.some((mesh: any) => {
+        mesh.geometry.computeBoundingBox();
+        const { min, max } = mesh.geometry.boundingBox;
+        for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+          if (outside(mesh.localToWorld(e.pos.clone().set(x, y, z)))) return true;
+        }
+        return false;
+      });
+      if (headClipped || shoulders.some((shoulder: any) => outside(shoulder.getWorldPosition(e.pos.clone())))) missed.push(frame);
+    }
+    g.simulate(0);
+    return missed;
+  };
+  await page.evaluate(() => (window as any).__gteki.simulate(0.75));
+  expect(await page.evaluate(reactionOutsideFrame, 9), "Head and shoulders stay in frame from the start of the turn at 1.76 s").toEqual([]);
   const stopped = await page.evaluate(readFruit);
-  // Read the owner's reaction before the three-second Swat pose hands motion back to the guide.
-  await page.evaluate(() => (window as any).__gteki.simulate(65 / 60));
+  expect(await page.evaluate(reactionOutsideFrame, 60), "Head and shoulders stay in frame through the turn at 2.90 s").toEqual([]);
+  // Read the completed turn before the three-second Swat pose hands motion back to the guide.
+  await page.evaluate(() => (window as any).__gteki.simulate(5 / 60));
   const reaction = await page.evaluate(readFruit);
   await page.evaluate(() => (window as any).__gteki.simulate(31 / 60));
   const after = await page.evaluate(readFruit);
