@@ -322,7 +322,7 @@ export async function loadArrivalDoors(ctx: SceneContext) {
       uv.setXY(i, (260 + 248 * uv.getX(i)) / 1024, (508 - 248 * uv.getY(i)) / 768);
     }
     const material = new THREE.MeshBasicMaterial({ map: graphics, toneMapped: false });
-    if (ctx.quality === "high") markPostFxEmitter(material, "0.35");
+    if (ctx.previewNext && ctx.quality === "high") markPostFxEmitter(material, "0.35");
     departures = new THREE.Mesh(face, material);
     departures.name = "B7-departures-board";
     departures.position.set(-15.96, -41.01, -107.35);
