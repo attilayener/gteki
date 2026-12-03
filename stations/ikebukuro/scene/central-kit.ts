@@ -7,14 +7,17 @@ import { mergeByMaterial, visibleParts } from "./kit.ts";
 import columnsFile from "./columns.json";
 import openingsFile from "./shop_openings.json";
 import signage from "./signage.json";
+import { buildTactile } from "./central-tactile.ts";
 import placements from "./central-kit-placements.json";
 
 const zones = Object.entries(placements.zones);
 const columns = new Set(zones.flatMap(([, zone]) => zone.columns));
 const signs = new Set(zones.flatMap(([, zone]) => Object.keys(zone.signs)));
+const signSpecs = signage.signs.filter(sign => signs.has(sign.id));
+const signFaces = signSpecs.flatMap(sign => [[sign], sign.back]);
 const opening = openingsFile.openings.find(o => o.polygon_ids.includes(placements.portal))!;
 const sourceColumn = columnsFile.columns.find(c => c.id === "col_035")!;
-const names = ["column", "cove", "lightbox", "shopfront", "tactile"] as const;
+const names = ["column", "cove", "lightbox", "shopfront"] as const;
 const deg = Math.PI / 180;
 
 async function install(
@@ -29,17 +32,22 @@ async function install(
     new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(sx, sy, sz));
   const translate = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
   const [assets, faces] = await Promise.all([
-    Promise.all(names.map(name => loader.loadAsync(pieceUrl(name === "tactile" ? "low" : quality, name)))),
-    lightboxFaces(THREE),
+    Promise.all(names.map(name => loader.loadAsync(pieceUrl(quality, name)))),
+    lightboxFaces(THREE, signFaces),
   ]);
   const owned = new Set<{ dispose(): void }>([faces.material, faces.texture]);
-  const floorWash = washMaterial(THREE, 0xffb65f, .45);
+  const floorWash = washMaterial(THREE, 0xffd5ab, .90);
   const wallWash = washMaterial(THREE, 0xffcf91, .49);
   const ceilingWash = washMaterial(THREE, 0xffeed5, .25);
   for (const m of [floorWash, wallWash, ceilingWash]) {
     owned.add(m);
     owned.add(m.map!);
   }
+  // The high-tier normal override would otherwise draw additive light and glass as opaque AO casters.
+  const transparentDepth = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  transparentDepth.allowOverride = false;
+  owned.add(transparentDepth);
+
   const models = new Map(names.map((name, i) => [name, visibleParts(THREE, assets[i]!)]));
   // Station base lighting is baked onto surveyed surfaces. These new opaque parts carry their own diffuse lift.
   for (const parts of models.values()) for (const { material, geometry } of parts) {
@@ -51,6 +59,7 @@ async function install(
     }
     m.roughness = Math.max(m.roughness, .56);
     m.envMapIntensity = 0;
+    if (m.transparent) continue;
     if (m.map && m.name.startsWith("gteki_palette")) {
       // Lift the phone palette's non-emissive swatches without losing its baked lightmap swatches.
       m.onBeforeCompile = shader => {
@@ -59,7 +68,7 @@ async function install(
       };
     } else if (m.emissive.getHex() === 0) {
       m.emissive.copy(m.color);
-      m.emissiveIntensity = m.transparent ? .06 : .69;
+      m.emissiveIntensity = .69;
     }
   }
 
@@ -82,26 +91,15 @@ async function install(
   root.updateMatrixWorld(true);
   const groundRay = new THREE.Raycaster();
   const ground = (x: number, y: number, z: number) => {
-    groundRay.set(at(x, y, z + .16), new THREE.Vector3(0, -1, 0));
-    groundRay.far = .4;
+    groundRay.set(at(x, y, z + .52), new THREE.Vector3(0, -1, 0));
+    groundRay.far = 1.03;
     return groundRay.intersectObjects(walkable, false)[0]?.point.y ?? z;
   };
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
-  const spineEdges = new Map(zones.flatMap(([, zone]) => zone.edges)
-    .map(id => [id, ctx.bundle.edges.find(edge => edge.id === id)!.geometry!]));
-  const spine = [...spineEdges.values()].flatMap((line, i) => i ? line.slice(1) : line);
-  const across = (i: number) => {
-    const a = spine[i - 1]!, b = spine[i]!;
-    return new THREE.Vector2(a.y - b.y, b.x - a.x).normalize();
-  };
-  const offsetSpine = spine.map((point, i) => {
-    const incoming = across(Math.max(i, 1));
-    const outgoing = across(Math.min(i + 1, spine.length - 1));
-    const offset = incoming.clone().add(outgoing).multiplyScalar(.48 / (1 + incoming.dot(outgoing)));
-    return { x: point.x + offset.x, y: point.y + offset.y, z: point.z! };
-  });
-  let segment = 0;
+  const tactile = buildTactile(THREE, (x, y, z) => at(x, y, ground(x, y, z) + .009));
+  owned.add(tactile.material);
+  owned.add(tactile.map);
   const groupStats: Record<string, { triangles: number; draws: number }> = {};
   for (const [key, zone] of zones) {
     const parts: ReturnType<typeof visibleParts> = [];
@@ -130,38 +128,17 @@ async function install(
       add(new THREE.Mesh(wash, ceilingWash), mount);
     }
     for (const [id, entry] of Object.entries(zone.signs)) {
-      const [front, back, floor, ceiling] = entry as [Parameters<typeof faces.face>[0], Parameters<typeof faces.face>[0], number, number];
-      const sign = signage.signs.find(s => s.id === id)!;
+      const [floor, ceiling, x, y] = entry as [number, number, number?, number?];
+      const index = signSpecs.findIndex(s => s.id === id);
+      const sign = signSpecs[index]!;
       const signHeight = (ceiling - floor - 1.95) / (sourceColumn.height - 1.97);
-      const matrix = pose(at(sign.position.x, sign.position.y, floor + 1.95 - 1.97 * signHeight),
-        yaw(Math.atan2(sign.facing.x, -sign.facing.y)), 1.25, signHeight);
+      const matrix = pose(at(x ?? sign.position.x, y ?? sign.position.y, floor + 1.95 - 1.97 * signHeight),
+        yaw(Math.atan2(sign.facing.x, -sign.facing.y)), sign.maxWidthM / 1.92, signHeight);
       place("lightbox", matrix);
-      add(faces.face(front), matrix);
-      add(faces.face(back, true), matrix);
+      add(faces.face(2 * index), matrix);
+      add(faces.face(2 * index + 1, true), matrix);
     }
-    for (const id of zone.edges) {
-      const line = spineEdges.get(id)!;
-      for (let i = 1; i < line.length; i++) {
-        const originalA = line[i - 1]!, originalB = line[i]!;
-        const count = Math.ceil(Math.hypot(originalB.x - originalA.x, originalB.y - originalA.y) / 1.2);
-        const a = offsetSpine[segment]!, b = offsetSpine[++segment]!;
-        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
-        const step = len / count;
-        const points = Array.from({ length: count + 1 }, (_, k) => {
-          const t = k / count;
-          const x = a.x + dx * t;
-          const y = a.y + dy * t;
-          return at(x, y, ground(x, y, a.z + (b.z - a.z) * t) + .002);
-        });
-        for (let j = 0; j < count; j++) {
-          const start = points[j]!, end = points[j + 1]!;
-          const slope = Math.atan2(end.y - start.y, step);
-          const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -slope);
-          place("tactile", pose(start.clone().lerp(end, .5), yaw(Math.atan2(dx, -dy)).multiply(pitch),
-            1, .55, Math.hypot(step, end.y - start.y) / 1.2));
-        }
-      }
-    }
+    add(new THREE.Mesh(tactile.zones.get(key)!, tactile.material), new THREE.Matrix4());
     if (key === "central") {
       const [x, y] = opening.centre as [number, number, number];
       const angle = opening.normal_deg * deg;
@@ -169,7 +146,15 @@ async function install(
       place("shopfront", mount.clone().scale(new THREE.Vector3(opening.width / 2.134, .923, 1)));
       cut(mount, new THREE.Vector3(-opening.width / 2 - .012, -.01, -.045),
         new THREE.Vector3(opening.width / 2 + .012, opening.height + .012, .045), ["doors"]);
-      const spill = new THREE.PlaneGeometry(3.45, 2.45).rotateX(-Math.PI / 2).translate(0, .009, .85);
+      for (const id of placements.portalWindows) {
+        const window = openingsFile.openings.find(o => o.polygon_ids.includes(id))!;
+        const [wx, wy] = window.centre as [number, number, number];
+        const windowMount = pose(at(wx, wy, window.base_z), yaw(window.normal_deg * deg + Math.PI / 2));
+        const halfWidth = window.width / 2 + .012;
+        cut(windowMount, new THREE.Vector3(-halfWidth, -.01, -.055),
+          new THREE.Vector3(halfWidth, window.height + .012, .055), ["windows"]);
+      }
+      const spill = new THREE.PlaneGeometry(6.5, 4.3).rotateX(-Math.PI / 2).translate(0, .016, 1.46);
       add(new THREE.Mesh(spill, floorWash), mount);
     }
     if (key === "east") {
@@ -188,6 +173,7 @@ async function install(
       triangles += geometry.index!.count / 3;
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = material.name || group.name;
+      if (material.transparent) mesh.userData.gteki_gtao_twin = transparentDepth;
       group.add(mesh);
     }
     groupStats[key] = { triangles, draws: batches.length };
@@ -195,7 +181,7 @@ async function install(
   }
 
   // Cut render meshes only. The walker and camera keep the original surveyed collision tiles.
-  cutRegions(["ceiling", "light_fixtures", "doors"].flatMap(role => roles.get(role) ?? []),
+  cutRegions(["ceiling", "light_fixtures", "doors", "windows"].flatMap(role => roles.get(role) ?? []),
     cuts, resources, new Set(), false);
   kit.userData.zones = groupStats;
   root.add(kit);

@@ -7,7 +7,7 @@ GTEki contributors authored the ten GLBs in Blender 5.2.2. Each embeds `gteki-as
 | Column | Ikebukuro PLATEAU `col_035` in `stations/ikebukuro/scene/columns.json` (0.913 × 0.866 × 2.827 m). The existing column kit adds 20 mm of cladding clearance per face. The panel envelope is 0.953 × 0.906 m and the collar overhangs by another 16 mm per face. |
 | Cove | The library linear luminaire is 1,200 × 130 mm. The 1,500 × 620 mm baffle folds above a 1,440 × 540 mm slot at the ceiling plane. |
 | Lightbox | The library nine-slice frame supplies the 480 mm height. The 1.92 m sample has a 104 mm housing, its top at 2.45 m and its rod mounts at 2.827 m. Phone rods use six sides. |
-| Shopfront | The library shopfront supplies the 2.4 × 2.8 m bay. The 220 mm glass setback and 550 mm surround depth are showcase dimensions. |
+| Shopfront | The library shopfront supplies the 2.4 × 2.8 m bay. The clear glass is set back 176 mm. The 1.46 m deep room includes three original display racks and procedural product boxes behind the main portal and both side windows. |
 | Tactile strip | The library tactile bars use a 300 mm pitch. The sample spans four tiles, 1.2 × 0.3 m, with an 18 mm overall profile. |
 
 Run from the repository root with Blender 5.2.2.
@@ -19,4 +19,4 @@ tachi-run -- python3 -I tools/blender/validate_glb.py apps/web/src/kit-sheet/ass
 
 Open `/kit-sheet.html` with `?tier=high` or `?tier=low` to select the GLBs. Both bays use the same metre scale and camera. The tabby reuses the shipped Fripouille model and its 0.345 m station height. Its attribution is in `NOTICE` under Cat protagonist base mesh.
 
-Central B1 preview contains the placements in `stations/ikebukuro/scene/central-kit-placements.json`. PLATEAU supplies the surveyed column footprints and shop opening through the station's existing extraction files. Ceiling recesses reuse the baked fixture grid and measured ceiling heights. The selected wayfinding signs inherit the station's authored positions, and the tactile line follows the public graph.
+Central B1 preview contains the placements in `stations/ikebukuro/scene/central-kit-placements.json`. PLATEAU supplies the surveyed column footprints and shop opening through the station's existing extraction files. Ceiling recesses reuse the baked fixture grid and measured ceiling heights. The bands retain the exits, gates and facing from the authored signs, with surveyed rod mounts in the west and central bays. The original station tactile pattern in `stations/ikebukuro/scene/central-tactile.ts` follows an orthogonal route between the surveyed B1 landings for exits 13 and 36 and the two JR Central gates.

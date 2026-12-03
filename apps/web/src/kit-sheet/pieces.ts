@@ -5,60 +5,88 @@ const urls = import.meta.glob<string>("./assets/*/*.glb", {
   eager: true, query: "?url&no-inline", import: "default",
 });
 
-const signCopy = {
-  west: ["西口", "West Exit"],
-  east: ["東口", "East Exit"],
-  central: ["中央 B1", "Central"],
-} as const;
-
 function pieceUrl(tier: "high" | "low", name: string) {
   return urls[`./assets/${tier}/${name}.glb`]!;
 }
 
-async function lightboxFaces(THREE: typeof Three) {
+type Face = {
+  arrow?: string;
+  exits: readonly { label: string }[];
+  gates: readonly { id: string; ja: string | null; en: string | null }[];
+};
+const headings = [["西口", "West Exit", "←"], ["池袋", "Ikebukuro", ""],
+  ["東口", "East Exit", "→"], ["北通路", "North Passage", ""]] as const;
+const arrows: Record<string, string> = { left: "←", right: "→", up: "↑" };
+
+async function lightboxFaces(THREE: typeof Three, faces: readonly (readonly Face[])[]) {
   await loadSignFont();
+  const width = 1536, height = 160;
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 768;
+  canvas.width = width;
+  canvas.height = faces.length * height;
   const paint = canvas.getContext("2d")!;
-  const destinations = ["west", "east", "central"] as const;
-  destinations.forEach((destination, row) => {
-    const y = row * 256;
-    const [ja, en] = signCopy[destination];
-    paint.fillStyle = "#fffaf3";
-    paint.fillRect(0, y, 1024, 256);
-    paint.fillStyle = "#ffd200";
-    paint.fillRect(0, y, 240, 256);
-    paint.fillStyle = "#171917";
-    paint.save();
-    paint.translate(120, y + 128);
-    paint.rotate(Math.PI / 2);
-    paint.beginPath();
-    paint.moveTo(68, -16);
-    paint.lineTo(0, -16);
-    paint.lineTo(0, -60);
-    paint.lineTo(-69, 0);
-    paint.lineTo(0, 60);
-    paint.lineTo(0, 16);
-    paint.lineTo(68, 16);
-    paint.fill();
-    paint.restore();
-    paint.font = `700 118px "${SIGN_FONT_FAMILY}", sans-serif`;
-    paint.fillText(ja, 282, y + 129);
-    paint.font = `600 68px "${SIGN_FONT_FAMILY}", sans-serif`;
-    paint.fillText(en, 286, y + 215);
+  const label = (text: string, x: number, y: number, size: number, maxWidth: number) => {
+    paint.font = `700 ${size}px "${SIGN_FONT_FAMILY}", sans-serif`;
+    paint.fillText(text, x, y, maxWidth);
+  };
+  faces.forEach((blocks, row) => {
+    const y = row * height;
+    paint.fillStyle = "#fffcf2";
+    paint.fillRect(0, y, width, height);
+    headings.forEach(([ja, en, arrow], i) => {
+      const x = i * 384;
+      paint.fillStyle = i % 2 === 0 ? "#edeade" : "#fffcf2";
+      paint.fillRect(x, y, 384, 91);
+      paint.fillStyle = "#202525";
+      const left = x + (arrow === "←" ? 91 : 22);
+      label(ja, left, y + 43, 41, 248);
+      label(en, left, y + 77, 27, 246);
+      if (arrow) {
+        const badge = x + (arrow === "←" ? 16 : 304);
+        paint.fillStyle = "#ffd200";
+        paint.fillRect(badge, y + 13, 62, 62);
+        paint.fillStyle = "#202525";
+        label(arrow, badge + 12, y + 57, 41, 42);
+      }
+    });
+    paint.fillStyle = "#454c49";
+    paint.fillRect(0, y + 92, width, 3);
+    const unit = (width - 24) / blocks.reduce((total, b) => total + 1.15 + b.exits.length + 3 * b.gates.length, 0);
+    let x = 12;
+    for (const block of blocks) {
+      paint.fillStyle = "#26312c";
+      label(arrows[block.arrow ?? "up"] ?? "↑", x + 8, y + 137, 34, unit);
+      x += 1.15 * unit;
+      for (const exit of block.exits) {
+        paint.fillStyle = "#ffd200";
+        paint.fillRect(x + 4, y + 105, unit - 8, 43);
+        paint.fillStyle = "#202525";
+        label(exit.label, x + 13, y + 137, 30, unit - 21);
+        x += unit;
+      }
+      for (const gate of block.gates) {
+        paint.fillStyle = "#e2ece3";
+        paint.fillRect(x + 4, y + 102, 3 * unit - 8, 51);
+        paint.fillStyle = "#26312c";
+        label(gate.ja ?? "", x + 11, y + 125, 23, 3 * unit - 23);
+        const en = gate.id.startsWith("tobu-") ? `Tobu Tojo Line · ${gate.en ?? ""}` : `JR · ${gate.en ?? ""}`;
+        label(en, x + 11, y + 147, 19, 3 * unit - 23);
+        x += 3 * unit;
+      }
+    }
   });
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   const material = new THREE.MeshStandardMaterial({
-    color: 0x000000, roughness: 1, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: .97,
+    name: "central-band-face", color: 0x000000, roughness: 1, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: .97,
   });
-  const face = (destination: keyof typeof signCopy, back = false) => {
+  const face = (row: number, back = false) => {
     const geometry = new THREE.PlaneGeometry(1.816, .376);
     const uv = geometry.getAttribute("uv");
-    const row = destinations.indexOf(destination);
     for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, (1 + uv.getX(i) * 1022) / 1024, (513 - row * 256 + uv.getY(i) * 254) / 768);
+      uv.setXY(i, (1 + uv.getX(i) * (width - 2)) / width,
+        1 - ((row + 1) * height - 1 - uv.getY(i) * (height - 2)) / canvas.height);
     }
     if (back) geometry.rotateY(Math.PI);
     geometry.translate(0, 2.21, back ? -.043 : .043);

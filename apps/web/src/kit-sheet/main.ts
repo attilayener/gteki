@@ -90,10 +90,12 @@ async function showSheet() {
   const column = await loadPiece("column", -2.16);
   const ceiling = new THREE.Box3().setFromObject(column).max.y;
   const [cove, lightbox, shop, tactile, cat, faces] = await Promise.all([
-    loadPiece("cove", -.72), loadPiece("lightbox", 1.36), loadPiece("shopfront", -1.21, .08),
+    loadPiece("cove", -.72), loadPiece("lightbox", 1.05), loadPiece("shopfront", -.73, .08),
     loadPiece("tactile", .72, .67, -.58),
     loadGlbAvatar(CAT_AVATAR_GLB_URL, { quality: tier, cat: true, heightM: CAT_AVATAR_HEIGHT_M }),
-    lightboxFaces(THREE),
+    lightboxFaces(THREE, [[{ exits: ["37", "36", "27", "22", "34"].map(label => ({ label })),
+      gates: [{ id: "jr-central-gate-1", ja: "JR 中央1改札", en: "Central 1 Gate" },
+        { id: "jr-central-gate-2", ja: "JR 中央2改札", en: "Central 2 Gate" }] }]]),
   ]);
 
   const concourse = stage(ceiling);
@@ -105,7 +107,8 @@ async function showSheet() {
     box(concourse, [right - left, .11, front - rear],
       [(left + right) / 2, ceiling + .055, (rear + front) / 2], 0xc5bdab);
   }
-  lightbox.add(faces.face("west"), faces.face("central", true));
+  lightbox.scale.x = 1.7;
+  lightbox.add(faces.face(0), faces.face(0, true));
   const columnContact = contactShadow(1.35, 1.25);
   columnContact.position.set(-2.16, .007, .01);
   const ceilingWash = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.66), washMaterial(THREE, 0xffe9c3, .23));
@@ -115,9 +118,9 @@ async function showSheet() {
   concourse.add(column, cove, lightbox);
 
   const retail = stage(ceiling);
-  const spill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.05), washMaterial(THREE, 0xffb65f, .52));
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.05), washMaterial(THREE, 0xffd29a, .68));
   spill.rotateX(-Math.PI / 2);
-  spill.position.set(-1.21, .009, .55);
+  spill.position.set(-.73, .014, .55);
   cat.root.position.set(1.52, 0, .49);
   cat.root.rotation.y = 2.18;
   cat.update(0, 0);

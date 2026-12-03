@@ -23,15 +23,16 @@ for name, color, roughness in (
     ("ivory", (.80, .77, .69), .32), ("stone", (.22, .21, .20), .50),
     ("trim", (.39, .36, .31), .31), ("dark", (.16, .15, .14), .46),
     ("bronze", (.48, .33, .22), .32), ("yellow", (1.0, .76, .075), .48),
-    ("joint", (.56, .39, .08), .62), ("shelf", (.69, .52, .36), .46),
+    ("joint", (.56, .39, .08), .62), ("shelf", (.48, .38, .27), .55),
+    ("jade", (.34, .66, .49), .55), ("sienna", (.82, .40, .23), .55),
 ):
     materials.register("gteki_central_" + name, color=color, rough=roughness)
 for name, color, strength in (
     ("opal", (.98, .94, .83), .86), ("brand", (1.0, .88, .68), .85),
-    ("shop_wash", (.82, .63, .41), .38),
+    ("shop_wash", (.98, .84, .64), 1.05),
 ):
     materials.register("gteki_central_" + name, color=color, emit=color, emit_strength=strength)
-materials.register("gteki_central_glass", color=(.83, .89, .90), rough=.68, alpha=.12)
+materials.register("gteki_central_glass", color=(.83, .89, .90), rough=.66, alpha=.07)
 
 
 def mat(name):
@@ -100,19 +101,33 @@ def lightbox(asset):
 
 def shopfront(asset):
     p = asset.part(bevel=.003)
-    p.box((-1.20, -.04, 2.25), (1.20, .51, 2.80), mat("bronze"))
+    p.box((-1.20, -.04, 2.25), (1.20, .35, 2.80), mat("bronze"))
     p.box((-1.05, -.049, 2.31), (1.05, -.039, 2.73), mat("dark"))
-    p.box((-1.20, -.04, 0), (1.20, .51, .057), mat("stone"))
+    p.box((-1.20, -.04, 0), (1.20, .52, .045), mat("stone"))
     for a, b in ((-1.20, -1.067), (1.067, 1.20)):
-        p.box((a, -.04, .057), (b, .51, 2.25), mat("bronze"))
-    p.box((-1.067, .46, .057), (1.067, .51, 2.25), mat("shop_wash"))
-    p.box((-.98, .26, 2.214), (.98, .37, 2.25), mat("opal"))
-    for x in (-.61, 0, .61):
-        p.box((x-.15, .29, .058), (x+.15, .458, .31+abs(x)*.30), mat("shelf"))
+        p.box((a, -.04, .045), (b, .33, 2.25), mat("bronze"))
+    p.box((-2.28, .07, -.022), (2.28, 1.46, .015), mat("ivory"))
+    p.box((-2.28, .28, 2.21), (2.28, 1.46, 2.27), mat("ivory"))
+    p.box((-2.28, 1.42, .015), (2.28, 1.46, 2.21), mat("shop_wash"))
+    for x in (-2.28, 2.24):
+        p.box((x, .26, .015), (x + .04, 1.42, 2.21), mat("shelf"))
+    p.box((-2.18, .78, 2.172), (2.18, .92, 2.20), mat("opal"))
+
+    display = asset.part()
+    for centre in (-1.62, 0, 1.62):
+        left, right = centre - .42, centre + .42
+        display.box((left, .74, .016), (right, 1.34, .45), mat("shelf"))
+        for y, level in ((.74, .45), (1.05, .98), (1.05, 1.49)):
+            display.box((left, y, level), (right, 1.40, level + .037), mat("ivory"))
+            for i, (material, h, w) in enumerate((("jade", .19, .13), ("brand", .26, .10),
+                    ("sienna", .15, .17), ("ivory", .29, .12))):
+                x = left + .065 + .185 * i
+                display.box((x, y + .055 + .021 * (i % 2), level + .037),
+                            (x + w, y + .19, level + .037 + h), mat(material))
     for x in (-1.029, 0, 1.029):
-        p.box((x-.019, .152, .057), (x+.019, .208, 2.25), mat("dark"))
+        p.box((x-.014, .152, .045), (x+.014, .185, 2.25), mat("bronze"))
     glass = asset.part()
-    glass.quad((-1.029, .18, .057), (1.029, .18, .057), (1.029, .18, 2.25), (-1.029, .18, 2.25), mat("glass"))
+    glass.quad((-2.2, .176, .045), (2.2, .176, .045), (2.2, .176, 2.25), (-2.2, .176, 2.25), mat("glass"))
     lettering(glass, "A U R A", 0, -.052, 2.46, .205, "brand")
 
 
@@ -132,7 +147,7 @@ if __name__ == "__main__":
         ("column", column, {"survey": SURVEY["id"], "cladding_margin_m": .02}),
         ("cove", cove, {"luminaire_m": [1.2, .13], "ceiling_m": CEILING, "ceiling_slot_m": [1.44, .54]}),
         ("lightbox", lightbox, {"width_m": 1.92, "box_m": [.48, .104], "ceiling_m": CEILING}),
-        ("shopfront", shopfront, {"bay_m": [2.4, 2.8], "glass_setback_m": .22}),
+        ("shopfront", shopfront, {"bay_m": [2.4, 2.8], "glass_setback_m": .176, "display_depth_m": 1.46}),
         ("tactile", tactile, {"tile_m": .30, "tiles": 4}),
     )
     for tier, profile in (("high", "full"), ("low", "mobile")):
