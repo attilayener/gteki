@@ -1682,10 +1682,7 @@
    "license": null,
    "rights": "REFERENCE_ONLY",
    "usage": "facts-only",
-   "decision": {
-    "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404",
-    "date": "2026-10-21"
-   },
+   "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" },
    "attribution": "Sunshine City official access: place names and exit 35 access facts only; no artwork reproduced",
    "modified": false,
    "retrievedAt": "2026-11-21T17:42:50.006284+00:00",
@@ -1700,10 +1697,7 @@
    "license": null,
    "rights": "REFERENCE_ONLY",
    "usage": "facts-only",
-   "decision": {
-    "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404",
-    "date": "2026-10-21"
-   },
+   "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" },
    "attribution": "Official English place name; facts only, no imagery reproduced",
    "modified": false,
    "retrievedAt": "2026-11-21T17:42:50.006284+00:00",
@@ -1718,10 +1712,7 @@
    "license": null,
    "rights": "REFERENCE_ONLY",
    "usage": "facts-only",
-   "decision": {
-    "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404",
-    "date": "2026-10-21"
-   },
+   "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" },
    "attribution": "Official English place name; facts only, no imagery reproduced",
    "modified": false,
    "retrievedAt": "2026-11-21T17:42:50.006284+00:00",
@@ -3103,231 +3094,240 @@
   }
  ],
  "dataFiles": [
-   {
-     "id": "depato-rollout",
-     "path": "data/depato-rollout.json",
-     "sourceIds": [
-       "parco-ikebukuro-floorguide-2026-11",
-       "plateau-13116-bldg-53394576",
-       "plateau-13116-bldg-53394577",
-       "tobu-dept-ikebukuro-2026-10-B2F"
-     ],
-     "modified": true,
-     "derivation": "2026-11-23 JST: PLATEAU context LOD1 bottom-face boundaries, phase-1 building identities and shared-wing partitions; authored preview circulation and doorway placement. Floor labels and tenant names select the official depato-floors data. Unknown store floor intervals use 4.5 m from the station B1 approach height. Not a surveyed interior plan."
-   },
-   {
-     "id": "depato-floors",
-     "path": "data/depato-floors.json",
-     "sourceIds": [
-       "sogo-seibu-ikebukuro-floorguide-2026-10"
-     ],
-     "modified": true,
-     "derivation": "Names, floor labels and categories only from the official floor guide, read 2026-11-22 JST. Owner-requested B1/1F pilot seed; no copied art or map."
-   },
-   {
-     "id": "depato-footprint",
-     "path": "data/depato-footprint.json",
-     "sourceIds": [
-       "plateau-13116-bldg-53394576",
-       "plateau-13116-bldg-53394577"
-     ],
-     "modified": true,
-     "derivation": "Southern wing of the connected station/store building: context low GLB ctx_bldg_t01_00 ground ring at TP 32.2 m, clipped at x=0 and renderer z=70/180 as authored partitions. PLATEAU vertices retained; not a surveyed interior plan."
-   },
-   {
-     "id": "stairwell-cut-high",
-     "path": "scene/stairwell-cut.high.b64.txt",
-     "sourceIds": [
-       "esola-ikebukuro-floorguide-2026-10",
-       "gteki-ikb-catalog-0-1-0",
-       "gteki-kit-0-1-0",
-       "ikefukuro-location-references-2026-10",
-       "lumine-ikebukuro-access-2026-10",
-       "osm-ikebukuro-station-refs-2026-10",
-       "parco-ikebukuro-floorguide-2026-11",
-       "plateau-13116-bldg-53394576",
-       "plateau-13116-bldg-53394577",
-       "plateau-13116-tran-53394576",
-       "plateau-13116-tran-53394577",
-       "plateau-ubld-13116",
-       "sogo-seibu-ikebukuro-floorguide-2026-10",
-       "tobu-dept-ikebukuro-2026-10-B2F",
-       "tokyometro-ikebukuro-yardmap-2026-03",
-       "toshima-terminal-sign-guideline-draft-v1.3",
-       "toshima-underground-guide-2022"
-     ],
-     "modified": true,
-     "derivation": "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#658) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources."
-   },
-   {
-     "id": "stairwell-cut-low",
-     "path": "scene/stairwell-cut.low.b64.txt",
-     "sourceIds": [
-       "esola-ikebukuro-floorguide-2026-10",
-       "gteki-ikb-catalog-0-1-0",
-       "gteki-kit-0-1-0",
-       "ikefukuro-location-references-2026-10",
-       "lumine-ikebukuro-access-2026-10",
-       "osm-ikebukuro-station-refs-2026-10",
-       "parco-ikebukuro-floorguide-2026-11",
-       "plateau-13116-bldg-53394576",
-       "plateau-13116-bldg-53394577",
-       "plateau-13116-tran-53394576",
-       "plateau-13116-tran-53394577",
-       "plateau-ubld-13116",
-       "sogo-seibu-ikebukuro-floorguide-2026-10",
-       "tobu-dept-ikebukuro-2026-10-B2F",
-       "tokyometro-ikebukuro-yardmap-2026-03",
-       "toshima-terminal-sign-guideline-draft-v1.3",
-       "toshima-underground-guide-2022"
-     ],
-     "modified": true,
-     "derivation": "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#658) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources."
-   },
-   {
-     "id": "navmesh-paths",
-     "path": "navmesh-paths.json",
-     "sourceIds": [
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "packages/godot/src/navmesh-fallback.ts --write-paths: navmesh walk paths baked from the public scene and greybox (#647 navmesh switch)."
-   },
-   {
-     "id": "signage",
-     "path": "scene/signage.json",
-     "sourceIds": [
-       "esola-ikebukuro-floorguide-2026-10",
-       "plateau-ubld-13116",
-       "tokyometro-ikebukuro-yardmap-2026-03",
-       "toshima-terminal-sign-guideline-draft-v1.3",
-       "toshima-underground-guide-2022"
-     ],
-     "modified": true,
-     "derivation": "pipeline/build_signage.py: sign positions, facing and arrows from verified edge geometry and routing (gteki/graph.json); placement against PLATEAU ceiling and wall surfaces (build/ubld_enu.json), with continuous 6-10 m full-face sight-line envelopes from the 1.62 m walker eye and default follow camera against the shipped lit GLB walls/ceiling/barriers/light_fixtures and scene/columns.json kit sleeves (nearest clear candidate, otherwise retained and reported blocked); exit and gate names/labels from gteki/pois.json (names only, no source sign layout reproduced). sourceIds = every verified edge's geometry/access evidence and its end nodes' sourceRefs, plus the evidence of each exit and gate a sign shows (a wide set); the sign at the foot of Exit 4 names エソラ, the name from the floor guide, the tie from Metro's accessibility print 南通路西改札～4番出入口（エソラ）"
-   },
-   {
-     "id": "crowd-lanes",
-     "path": "scene/crowd_lanes.json",
-     "sourceIds": [
-       "plateau-ubld-13116",
-       "tokyometro-ikebukuro-yardmap-2026-03",
-       "toshima-underground-guide-2022"
-     ],
-     "modified": true,
-     "derivation": "pipeline/build_station.py crowd_lanes(): per verified edge (gteki/graph.json geometry), the lateral width a pedestrian may stand off the polyline, sampled on the PLATEAU walkable grid (build/ubld_enu.json, >= 0.35 m from walls) inside the routable coverage areas (data/graph.src.json). sourceIds = PLATEAU, the routable areas' sources and every verified edge's geometry/access evidence and end nodes' sourceRefs (a wide set)"
-   },
-   {
-     "id": "underfloor-backing",
-     "path": "scene/underfloor_backing.json",
-     "sourceIds": [
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "Hand-transcribed from the PLATEAU exterior GroundSurface_1 triangles identified in issue #1098; visual backing only"
-   },
-   {
-     "id": "walk-bridges",
-     "path": "scene/walk_bridges.json",
-     "sourceIds": [
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "pipeline/build_walkfix.py: thin invisible quads bridging hairline cracks (< 0.30 m, same height within 0.06 m) between adjacent PLATEAU floor and stair-tread polygons (build/ubld_enu.json); they change neither the graph nor the rendered geometry"
-   },
-   {
-     "id": "access-fences",
-     "path": "scene/access_fences.json",
-     "sourceIds": [
-       "plateau-ubld-13116",
-       "tokyometro-ikebukuro-yardmap-2026-03",
-       "toshima-underground-guide-2022"
-     ],
-     "modified": true,
-     "derivation": "pipeline/build_access.py: fence pieces and 'access unverified' label stretches along the outline of the routable coverage areas (data/graph.src.json) where PLATEAU floor (build/ubld_enu.json) lies beside it; verified edge geometry (gteki/graph.json) is only checked for clearance and does not shape the output. sourceIds = PLATEAU and the routable areas' sources"
-   },
-   {
-     "id": "finishes",
-     "path": "scene/finishes.json",
-     "sourceIds": [],
-     "modified": true,
-     "authored": true,
-     "derivation": "GTEki-authored finish-pack config (role → texture folder + repeat in metres); empty today; no external source"
-   },
-   {
-     "id": "kit-manifest",
-     "path": "scene/kit/kit.json",
-     "sourceIds": [],
-     "modified": true,
-     "authored": true,
-     "derivation": "GTEki-authored kit placement config (which library pieces the scene places, their use, pitch and the representative gate-array label); the pieces themselves are assets[] files (gteki/kit/**); no external source"
-   },
-   {
-     "id": "columns",
-     "path": "scene/columns.json",
-     "sourceIds": [
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "pipeline/extract_columns.py: PLATEAU column footprints and heights found by shape in the barriers triangles (build/ubld_enu.json, welded vertical prisms 1.5 m or taller, up to 3 m across), each with its kit sleeve piece id or null and a reason. sourceIds = PLATEAU"
-   },
-   {
-     "id": "shop-openings",
-     "path": "scene/shop_openings.json",
-     "sourceIds": [
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "pipeline/extract_shop_openings.py: PLATEAU room door and window panels (build/ubld_enu.json) welded per opening type and wall plane, with width, base, height, the surveyed wall normal and the nearest walk-graph edge. sourceIds = PLATEAU"
-   },
-   {
-     "id": "shop-placements",
-     "path": "scene/shop_placements.json",
-     "sourceIds": [
-       "lumine-ikebukuro-access-2026-10",
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "GTEki-authored (merchant scene lead, #209): which surveyed openings get a shopfront and its plain-text sign. kind=placeholder: original illustrative shops (示意店面), no POI, connector or route. kind=real: ルミネ池袋 at the JR South Gate, position printed-relative (「JR池袋駅南改札、正面右手よりすぐ」), not surveyed (director ruling R1, field check FC-MER-01). Visual only, drawn by scene/kit_shops.ts, no colliders"
-   },
-   {
-     "id": "identity",
-     "path": "scene/identity.json",
-     "sourceIds": [
-       "ikefukuro-location-references-2026-10",
-       "osm-ikebukuro-station-refs-2026-10",
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "pipeline/build_identity.py: GTEki-authored board placements fitted to shipped PLATEAU ceilings/walls with fittings excluded from Sightlines; station/transfer facts from OSM and approximate meeting-point facts from reference-only sources. NOT_FOR_ROUTING."
-   },
-   {
-     "id": "kit-placements",
-     "path": "scene/kit_placements.json",
-     "sourceIds": [
-       "plateau-ubld-13116"
-     ],
-     "modified": true,
-     "derivation": "pipeline/build_kit_catalog.py: for every surveyed stair flight and escalator lane in scene/dressing_anchors.json (PLATEAU ubld installations and their landings), the Lane E catalog ids of its parts plus the ENU origin, travel direction, yaw and the quality tiers that draw each part; visual only, never route evidence. main_route is a selection read from the golden routes' walked edges in gteki/graph.json. Batch A loads the 5 escalators on the desktop tier; the loader skips any id whose GLB the station does not ship."
-   },
-   {
-     "id": "kit-catalog-atlas",
-     "path": "scene/kit_catalog_atlas.json",
-     "sourceIds": [
-       "gteki-ikb-catalog-0-1-0"
-     ],
-     "modified": true,
-     "derivation": "tools/blender/ao_atlas.py: packs the per-id Cycles AO bakes of the Lane E catalog (0.1.0, ike_catalog_cb3b29b) into one PNG per tier and records each atlas's pixel size, byte length and maximum isolated mip here; scene/kit_catalog_loader.ts samples it through TEXCOORD_1 for the catalog pieces whose GLBs carry no per-id AO image. Visual only, never route evidence."
-   },
-{
-  "id": "landmark-context-ranges",
-  "path": "scene/landmark-ranges.json",
-  "sourceIds": [
+  {
+   "id": "depato-rollout",
+   "path": "data/depato-rollout.json",
+   "sourceIds": [
+    "parco-ikebukuro-floorguide-2026-11",
+    "plateau-13116-bldg-53394576",
+    "plateau-13116-bldg-53394577",
+    "tobu-dept-ikebukuro-2026-10-B2F"
+   ],
+   "modified": true,
+   "derivation": "2026-11-23 JST: PLATEAU context LOD1 bottom-face boundaries, phase-1 building identities and shared-wing partitions; authored preview circulation and doorway placement. Floor labels and tenant names select the official depato-floors data. Unknown store floor intervals use 4.5 m from the station B1 approach height. Not a surveyed interior plan."
+  },
+  {
+   "id": "depato-floors",
+   "path": "data/depato-floors.json",
+   "sourceIds": [
+    "sogo-seibu-ikebukuro-floorguide-2026-10"
+   ],
+   "modified": true,
+   "derivation": "Names, floor labels and categories only from the official floor guide, read 2026-11-22 JST. Owner-requested B1/1F pilot seed; no copied art or map."
+  },
+  {
+   "id": "depato-footprint",
+   "path": "data/depato-footprint.json",
+   "sourceIds": [
+    "plateau-13116-bldg-53394576",
+    "plateau-13116-bldg-53394577"
+   ],
+   "modified": true,
+   "derivation": "Southern wing of the connected station/store building: context low GLB ctx_bldg_t01_00 ground ring at TP 32.2 m, clipped at x=0 and renderer z=70/180 as authored partitions. PLATEAU vertices retained; not a surveyed interior plan."
+  },
+  {
+   "id": "stairwell-cut-high",
+   "path": "scene/stairwell-cut.high.b64.txt",
+   "sourceIds": [
+    "esola-ikebukuro-floorguide-2026-10",
+    "gteki-ikb-catalog-0-1-0",
+    "gteki-kit-0-1-0",
+    "ikefukuro-location-references-2026-10",
+    "lumine-ikebukuro-access-2026-10",
+    "osm-ikebukuro-station-refs-2026-10",
+    "parco-ikebukuro-floorguide-2026-11",
+    "plateau-13116-bldg-53394576",
+    "plateau-13116-bldg-53394577",
+    "plateau-13116-tran-53394576",
+    "plateau-13116-tran-53394577",
+    "plateau-ubld-13116",
+    "sogo-seibu-ikebukuro-floorguide-2026-10",
+    "tobu-dept-ikebukuro-2026-10-B2F",
+    "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-terminal-sign-guideline-draft-v1.3",
+    "toshima-underground-guide-2022"
+   ],
+   "modified": true,
+   "derivation": "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#658) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources."
+  },
+  {
+   "id": "stairwell-cut-low",
+   "path": "scene/stairwell-cut.low.b64.txt",
+   "sourceIds": [
+    "esola-ikebukuro-floorguide-2026-10",
+    "gteki-ikb-catalog-0-1-0",
+    "gteki-kit-0-1-0",
+    "ikefukuro-location-references-2026-10",
+    "lumine-ikebukuro-access-2026-10",
+    "osm-ikebukuro-station-refs-2026-10",
+    "parco-ikebukuro-floorguide-2026-11",
+    "plateau-13116-bldg-53394576",
+    "plateau-13116-bldg-53394577",
+    "plateau-13116-tran-53394576",
+    "plateau-13116-tran-53394577",
+    "plateau-ubld-13116",
+    "sogo-seibu-ikebukuro-floorguide-2026-10",
+    "tobu-dept-ikebukuro-2026-10-B2F",
+    "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-terminal-sign-guideline-draft-v1.3",
+    "toshima-underground-guide-2022"
+   ],
+   "modified": true,
+   "derivation": "packages/godot/src/stairwell-bake.ts: the stairwell cut recipe (#658) for both tiers, baked headless from this station's bundle, scene and greybox by the explorer's own cut inputs, stored as base64 text (one line) and bundled with ?raw; replayed at load, live when stale. Derived from the scene and graph sources."
+  },
+  {
+   "id": "navmesh-paths",
+   "path": "navmesh-paths.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "packages/godot/src/navmesh-fallback.ts --write-paths: navmesh walk paths baked from the public scene and greybox (#647 navmesh switch)."
+  },
+  {
+   "id": "signage",
+   "path": "scene/signage.json",
+   "sourceIds": [
+    "esola-ikebukuro-floorguide-2026-10",
+    "plateau-ubld-13116",
+    "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-terminal-sign-guideline-draft-v1.3",
+    "toshima-underground-guide-2022"
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_signage.py: sign positions, facing and arrows from verified edge geometry and routing (gteki/graph.json); placement against PLATEAU ceiling and wall surfaces (build/ubld_enu.json), with continuous 6-10 m full-face sight-line envelopes from the 1.62 m walker eye and default follow camera against the shipped lit GLB walls/ceiling/barriers/light_fixtures and scene/columns.json kit sleeves (nearest clear candidate, otherwise retained and reported blocked); exit and gate names/labels from gteki/pois.json (names only, no source sign layout reproduced). sourceIds = every verified edge's geometry/access evidence and its end nodes' sourceRefs, plus the evidence of each exit and gate a sign shows (a wide set); the sign at the foot of Exit 4 names エソラ, the name from the floor guide, the tie from Metro's accessibility print 南通路西改札～4番出入口（エソラ）"
+  },
+  {
+   "id": "crowd-lanes",
+   "path": "scene/crowd_lanes.json",
+   "sourceIds": [
+    "plateau-ubld-13116",
+    "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-underground-guide-2022"
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_station.py crowd_lanes(): per verified edge (gteki/graph.json geometry), the lateral width a pedestrian may stand off the polyline, sampled on the PLATEAU walkable grid (build/ubld_enu.json, >= 0.35 m from walls) inside the routable coverage areas (data/graph.src.json). sourceIds = PLATEAU, the routable areas' sources and every verified edge's geometry/access evidence and end nodes' sourceRefs (a wide set)"
+  },
+  {
+   "id": "underfloor-backing",
+   "path": "scene/underfloor_backing.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "Hand-transcribed from the PLATEAU exterior GroundSurface_1 triangles identified in issue #1098; visual backing only"
+  },
+  {
+   "id": "walk-bridges",
+   "path": "scene/walk_bridges.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_walkfix.py: thin invisible quads bridging hairline cracks (< 0.30 m, same height within 0.06 m) between adjacent PLATEAU floor and stair-tread polygons (build/ubld_enu.json); they change neither the graph nor the rendered geometry"
+  },
+  {
+   "id": "access-fences",
+   "path": "scene/access_fences.json",
+   "sourceIds": [
+    "plateau-ubld-13116",
+    "tokyometro-ikebukuro-yardmap-2026-03",
+    "toshima-underground-guide-2022"
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_access.py: fence pieces and 'access unverified' label stretches along the outline of the routable coverage areas (data/graph.src.json) where PLATEAU floor (build/ubld_enu.json) lies beside it; verified edge geometry (gteki/graph.json) is only checked for clearance and does not shape the output. sourceIds = PLATEAU and the routable areas' sources"
+  },
+  {
+   "id": "finishes",
+   "path": "scene/finishes.json",
+   "sourceIds": [],
+   "modified": true,
+   "authored": true,
+   "derivation": "GTEki-authored finish-pack config (role → texture folder + repeat in metres); empty today; no external source"
+  },
+  {
+   "id": "kit-manifest",
+   "path": "scene/kit/kit.json",
+   "sourceIds": [],
+   "modified": true,
+   "authored": true,
+   "derivation": "GTEki-authored kit placement config (which library pieces the scene places, their use, pitch and the representative gate-array label); the pieces themselves are assets[] files (gteki/kit/**); no external source"
+  },
+  {
+   "id": "columns",
+   "path": "scene/columns.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "pipeline/extract_columns.py: PLATEAU column footprints and heights found by shape in the barriers triangles (build/ubld_enu.json, welded vertical prisms 1.5 m or taller, up to 3 m across), each with its kit sleeve piece id or null and a reason. sourceIds = PLATEAU"
+  },
+  {
+   "id": "shop-openings",
+   "path": "scene/shop_openings.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "pipeline/extract_shop_openings.py: PLATEAU room door and window panels (build/ubld_enu.json) welded per opening type and wall plane, with width, base, height, the surveyed wall normal and the nearest walk-graph edge. sourceIds = PLATEAU"
+  },
+  {
+   "id": "shop-placements",
+   "path": "scene/shop_placements.json",
+   "sourceIds": [
+    "lumine-ikebukuro-access-2026-10",
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "GTEki-authored (merchant scene lead, #209): which surveyed openings get a shopfront and its plain-text sign. kind=placeholder: original illustrative shops (示意店面), no POI, connector or route. kind=real: ルミネ池袋 at the JR South Gate, position printed-relative (「JR池袋駅南改札、正面右手よりすぐ」), not surveyed (director ruling R1, field check FC-MER-01). Visual only, drawn by scene/kit_shops.ts, no colliders"
+  },
+  {
+   "id": "central-kit-placements",
+   "path": "scene/central-kit-placements.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "GTEki-authored Central B1 preview placements fitted to the PLATEAU column, opening and ceiling survey and the existing B1 graph. Visual only. 出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成"
+  },
+  {
+   "id": "identity",
+   "path": "scene/identity.json",
+   "sourceIds": [
+    "ikefukuro-location-references-2026-10",
+    "osm-ikebukuro-station-refs-2026-10",
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_identity.py: GTEki-authored board placements fitted to shipped PLATEAU ceilings/walls with fittings excluded from Sightlines; station/transfer facts from OSM and approximate meeting-point facts from reference-only sources. NOT_FOR_ROUTING."
+  },
+  {
+   "id": "kit-placements",
+   "path": "scene/kit_placements.json",
+   "sourceIds": [
+    "plateau-ubld-13116"
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_kit_catalog.py: for every surveyed stair flight and escalator lane in scene/dressing_anchors.json (PLATEAU ubld installations and their landings), the Lane E catalog ids of its parts plus the ENU origin, travel direction, yaw and the quality tiers that draw each part; visual only, never route evidence. main_route is a selection read from the golden routes' walked edges in gteki/graph.json. Batch A loads the 5 escalators on the desktop tier; the loader skips any id whose GLB the station does not ship."
+  },
+  {
+   "id": "kit-catalog-atlas",
+   "path": "scene/kit_catalog_atlas.json",
+   "sourceIds": [
+    "gteki-ikb-catalog-0-1-0"
+   ],
+   "modified": true,
+   "derivation": "tools/blender/ao_atlas.py: packs the per-id Cycles AO bakes of the Lane E catalog (0.1.0, ike_catalog_cb3b29b) into one PNG per tier and records each atlas's pixel size, byte length and maximum isolated mip here; scene/kit_catalog_loader.ts samples it through TEXCOORD_1 for the catalog pieces whose GLBs carry no per-id AO image. Visual only, never route evidence."
+  },
+  {
+   "id": "landmark-context-ranges",
+   "path": "scene/landmark-ranges.json",
+   "sourceIds": [
     "plateau-13116-bldg-53394576"
-  ],
-  "modified": true,
-  "derivation": "pipeline/build_landmarks.mjs: source triangle ranges removed from the existing low/high context only for ?next=1. Source-backed LOD2 replacements retain footprint and TP height."
-}
+   ],
+   "modified": true,
+   "derivation": "pipeline/build_landmarks.mjs: source triangle ranges removed from the existing low/high context only for ?next=1. Source-backed LOD2 replacements retain footprint and TP height."
+  }
  ],
  "buildingHours": [
   {
