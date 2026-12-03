@@ -418,6 +418,10 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     walkable: [...scene.walkable, street, ...fountain.walkable, ...interiors.flatMap(interior => interior.walkable)],
     colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...interiors.flatMap(interior => interior.colliders)],
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    update(dt, elapsed, camera) {
+      scene.update?.(dt, elapsed, camera);
+      fountain.update(dt, elapsed);
+    },
     dispose() {
       disposePortalCuts(resources);
       fountain.dispose();

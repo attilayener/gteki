@@ -73,10 +73,38 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   root.position.set(x, base, z);
   root.rotation.y = Math.atan2(aheadX - x, aheadZ - z);
   root.scale.set(-scale, 1, scale);
+  root.userData.plazaBounds = new THREE.Box3(
+    new THREE.Vector3(left, -0.4, front - 1.5), new THREE.Vector3(right, 15.16, back),
+  );
 
-  const materials: T.MeshBasicMaterial[] = [], textures: T.Texture[] = [];
+  const materials: T.Material[] = [], textures: T.Texture[] = [];
   const mat = (color: number, opacity = 1) => {
     const material = new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false, side: THREE.DoubleSide, opacity, transparent: opacity < 1, depthWrite: opacity === 1 });
+    materials.push(material);
+    return material;
+  };
+  const time = { value: 0 };
+  const animated = (fragment: string, transparent = false) => {
+    const material = new THREE.ShaderMaterial({
+      uniforms: { time },
+      vertexShader: /* glsl */ `
+        varying vec2 texel;
+        varying vec3 viewNormal;
+        void main() {
+          texel = uv;
+          viewNormal = normalMatrix * normal;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float time;
+        varying vec2 texel;
+        varying vec3 viewNormal;
+        void main() {
+          ${fragment}
+          #include <colorspace_fragment>
+        }`,
+      toneMapped: false, side: transparent ? THREE.FrontSide : THREE.DoubleSide, transparent, depthWrite: !transparent,
+    });
     materials.push(material);
     return material;
   };
@@ -104,9 +132,9 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const downlight = painted(64, 64, paint => {
     // Repeat the depato's 4.4 m baked downlight pools under the gallery slabs.
     const pool = paint.createRadialGradient(32, 32, 0, 32, 32, 31);
-    pool.addColorStop(0, "#fff9e9");
-    pool.addColorStop(0.45, "#f8ecd8");
-    pool.addColorStop(1, "#ddd2bf");
+    pool.addColorStop(0, "#fff2d6");
+    pool.addColorStop(0.38, "#e7d6ba");
+    pool.addColorStop(1, "#b6aa96");
     paint.fillStyle = pool;
     paint.fillRect(0, 0, 64, 64);
   }, [1 / 4.4, 1 / 4.4]);
@@ -160,7 +188,40 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   floor.name = "fountain-plaza-B1-floor";
   walkable.push(floor);
   colliders.push(plate(rim, 0, [fascia, trim], basin(0.18), 0.94));
-  plate(basin(0.16), 0.82, mat(0x657c82)).name = "fountain-plaza-water";
+  const water = animated(/* glsl */ `
+    float waves = sin(texel.x * 4.0 + texel.y * 6.0 - time * 1.6);
+    waves += 0.7 * sin(texel.y * 13.0 - texel.x * 2.8 + time * 2.0);
+    float ripple = smoothstep(0.18, 1.5, waves);
+    gl_FragColor = vec4(mix(vec3(0.055, 0.22, 0.25), vec3(0.20, 0.44, 0.47), ripple), 1.0);
+  `);
+  const waterline = 0.82;
+  plate(basin(0.16), waterline, water).name = "fountain-plaza-water";
+  const stream = animated(/* glsl */ `
+    vec3 normal = normalize(viewNormal);
+    float lit = pow(abs(normal.z), 1.7);
+    float threads = 0.65 + 0.35 * sin(texel.x * 47.0 + sin(texel.y * 75.0 - time * 8.0) * 1.6);
+    float flow = 0.76 + 0.24 * sin(texel.y * 115.0 + texel.x * 28.0 - time * 19.0);
+    float fade = 1.0 - smoothstep(0.73, 1.0, texel.y);
+    vec3 water = mix(vec3(0.42, 0.70, 0.75), vec3(0.91, 0.98, 1.0), lit);
+    gl_FragColor = vec4(water, fade * threads * flow * (0.42 + 0.53 * lit));
+  `, true);
+  const jets = [
+    [-4.5, 7.7, 6.40, 0.17], [0, 7.85, 7.25, 0.21], [4.5, 7.7, 6.40, 0.17],
+    [-5.25, 6.8, 1.62, 0.10], [-3.5, 6.65, 2.36, 0.13], [-1.75, 6.58, 1.8, 0.11],
+    [1.75, 6.58, 1.8, 0.11], [3.5, 6.65, 2.36, 0.13], [5.25, 6.8, 1.62, 0.10],
+  ].map(([a, d, height, r]) => {
+    const jet = mesh(new THREE.CylinderGeometry(r! * 0.24, r!, 1, 12, 1, true), stream);
+    return { jet, a: a!, d: d!, height: height! };
+  });
+  const update = (_dt: number, elapsed: number) => {
+    time.value = elapsed;
+    jets.forEach(({ jet, a, d, height }, i) => {
+      const h = height * (0.94 + 0.06 * Math.sin(elapsed * 0.81 + i * 0.62));
+      jet.scale.y = h;
+      jet.position.set(a, waterline + h / 2, d);
+    });
+  };
+  update(0, 0);
   rim.forEach((p, i) => {
     const next = rim[(i + 1) % rim.length]!;
     bar(p, next, 1.015, 0.15, 0.035, glass);
@@ -195,12 +256,9 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const stageEdge = painted(128, 128, paint => {
     paint.fillStyle = "#c8bdac";
     paint.fillRect(0, 0, 128, 128);
-    // The tile border turns down the upper riser where the follow camera can see it.
-    paint.fillStyle = "#f2ede1";
-    paint.fillRect(0, 72, 128, 18);
-    paint.fillStyle = "#5dabc8";
-    diamond(paint, 64, 81, 62, 8);
-  }, [1 / 0.42, 1]);
+    paint.fillStyle = "#b6c9cb";
+    paint.fillRect(0, 82, 128, 8);
+  }, [1, 1]);
   const stage = plate([...curve(0), [7, 4.8], [-7, 4.8]], 0, [stageTop, stageEdge], undefined, 0.7);
   stage.name = "fountain-plaza-stage";
   walkable.push(stage);
@@ -221,22 +279,37 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
   const audienceTile = painted(192, 192, paint => {
-    const tiles = ["#d3c4a9", "#eee4d0", "#b7ad9d", "#686d6b"];
-    for (let row = 0; row < 6; row++) {
-      for (let col = 0; col < 6; col++) {
-        const ring = Math.abs(col - 2.5) + Math.abs(row - 2.5);
-        paint.fillStyle = tiles[ring === 3 ? 3 : ring === 1 ? 2 : (row + col) % 2]!;
-        paint.fillRect(col * 32, row * 32, 32, 32);
-        paint.strokeStyle = "#c9bcaa";
-        paint.strokeRect(col * 32, row * 32, 32, 32);
+    const tiles = ["#d9cbb5", "#ebe0ca", "#d1c2a9", "#bbb4a5"];
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const inlay = (row % 4 === 0 || row % 4 === 1) && col % 4 === 0;
+        paint.fillStyle = tiles[inlay ? 3 : (row * 29 + col * 13 + row * col) % 3]!;
+        paint.fillRect(col * 24, row * 24, 24, 24);
+        paint.strokeStyle = "#c6bba8";
+        paint.strokeRect(col * 24, row * 24, 24, 24);
       }
     }
-  }, [1 / 2.4, 1 / 2.4]);
+  }, [1 / 1.84, 1 / 1.84]);
+  audienceTile.map!.anisotropy = 16;
   plate([...audienceEdge, [6.5, audienceBack], [-6.5, audienceBack]], 0.008, audienceTile);
 
-  const foliage = [0x25472e, 0x396539, 0x60884a];
-  const flowers = [0xd94a4c, 0xffc552, 0xffeee5, 0xdf708a, 0xffa84d, 0xf9dfae];
-  const leafClusters = 18;
+  const foliage = [0x203f32, 0x345d38, 0x4b743e, 0x729653];
+  const flowers = [0xe75149, 0xffc552, 0xffeee5, 0xdf708a, 0xffa84d, 0xf9dfae, 0xd54248, 0xf8e8ce, 0xffb644];
+  const leafClusters = 36;
+  const planterStone = painted(256, 64, paint => {
+    const cladding = ["#a79882", "#bcad96", "#d4c3a9", "#b6a38a"];
+    for (let panel = 0; panel < 12; panel++) {
+      const x = panel * 256 / 12;
+      paint.fillStyle = cladding[(panel * 7 + Math.floor(panel / 3)) % cladding.length]!;
+      paint.fillRect(x, 0, 256 / 12, 64);
+      paint.fillStyle = "#9a8c78";
+      paint.fillRect(x, 0, 1, 64);
+    }
+    paint.fillStyle = "#dbcbb2";
+    paint.fillRect(0, 0, 256, 8);
+    paint.fillStyle = "#988a74";
+    paint.fillRect(0, 55, 256, 9);
+  });
   const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 5), mat(0xffffff), (leafClusters + flowers.length * 6) * 2);
   root.add(planting);
   const plant = new THREE.Object3D();
@@ -250,21 +323,21 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     planting.setMatrixAt(plantIndex++, plant.matrix);
   };
   for (const side of [-1, 1]) {
-    const bowl = mesh(new THREE.CylinderGeometry(0.85, 0.75, 0.46, 24), fascia);
+    const bowl = mesh(new THREE.CylinderGeometry(0.85, 0.75, 0.46, 24), planterStone);
     bowl.position.set(side * 7.35, 0.23, -1.75);
     bowl.scale.z = 1.65;
     colliders.push(bowl);
     for (let i = 0; i < leafClusters; i++) {
       const r = Math.sqrt(i / leafClusters), angle = i * 2.4;
-      cluster(side * 7.35 + r * 0.71 * Math.cos(angle), 0.55 + (1 - r) * 0.2,
-        -1.75 + r * 1.24 * Math.sin(angle), 0.31, 0.18, 0.37, foliage[i % foliage.length]!);
+      cluster(side * 7.35 + r * 0.76 * Math.cos(angle), 0.55 + (1 - r) * 0.52 + 0.11 * Math.sin(i * 4.1),
+        -1.75 + r * 1.34 * Math.sin(angle), 0.33, 0.27, 0.42, foliage[i % foliage.length]!);
     }
     for (const [i, color] of flowers.entries()) {
-      const a = side * 7.35 + (i % 2 ? 0.32 : -0.32), d = -2.65 + i * 0.36;
-      const y = 0.76 + 0.16 * Math.sin(i * Math.PI / 5);
+      const a = side * 7.35 + [-0.36, 0.36, 0][i % 3]!, d = -2.86 + i * 0.27;
+      const y = 0.84 + 0.38 * Math.sin(i * Math.PI / (flowers.length - 1));
       for (let petal = 0; petal < 5; petal++) {
         const angle = petal * 2 * Math.PI / 5;
-        cluster(a + 0.07 * Math.cos(angle), y, d + 0.07 * Math.sin(angle), 0.067, 0.038, 0.067, color);
+        cluster(a + 0.083 * Math.cos(angle), y, d + 0.083 * Math.sin(angle), 0.079, 0.052, 0.079, color);
       }
       cluster(a, y + 0.035, d, 0.044, 0.03, 0.044, 0xf2bf59);
     }
@@ -277,7 +350,36 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const screen = 10.55;
   const screenBottom = 1.98, screenHeight = 4.32, screenWidth = 16.2;
   const screenY = screenBottom + screenHeight / 2;
-  box(0, screenY, screen, screenWidth, screenHeight, 0.15, mat(0x202b35)).name = "fountain-plaza-led";
+  box(0, screenY, screen, screenWidth, screenHeight, 0.15, mat(0x202b35));
+  const led = animated(/* glsl */ `
+    vec2 p = (texel - 0.5) * vec2(3.75, 1.0);
+    vec3 cyan = vec3(0.035, 0.69, 0.89);
+    vec3 orchid = vec3(0.54, 0.10, 0.70);
+    vec3 coral = vec3(1.0, 0.23, 0.15);
+    vec3 pearl = vec3(0.98, 0.93, 0.80);
+    float wave = 0.23 * sin(p.x * 2.7 + time * 0.23) + 0.09 * sin(p.x * 5.2 - time * 0.15);
+    float ribbon = abs(p.y - wave);
+    vec3 colour = mix(cyan, orchid, 0.5 + 0.5 * sin(p.x * 1.65 - p.y * 3.2 - time * 0.16));
+    colour = mix(colour, coral, smoothstep(0.1, 0.55, p.y + wave));
+    colour = mix(colour, pearl, 0.88 * exp(-ribbon * 5.9));
+    // The soft halos are part of the emitted picture and stop at the edge of the display.
+    colour += pearl * 0.21 * exp(-abs(ribbon - 0.036) * 46.0);
+    for (int i = 0; i < 10; i++) {
+      float n = float(i);
+      vec2 center = vec2(-1.7 + n * 0.375, 0.31 * sin(n * 2.39 + time * 0.21));
+      float radius = 0.045 + 0.09 * fract(n * 0.67);
+      float r = length(p - center) / radius;
+      float halo = exp(-abs(r - 1.0) * 1.85);
+      float edge = exp(-abs(r - 1.0) * 14.0);
+      vec3 hue = mix(cyan, coral, fract(n * 0.39));
+      colour = mix(colour, hue, 0.52 * halo);
+      colour += edge * mix(hue, pearl, 0.55) * 0.52;
+    }
+    gl_FragColor = vec4(min(colour, vec3(1.4)), 1.0);
+  `);
+  const picture = mesh(new THREE.PlaneGeometry(screenWidth - 0.11, screenHeight - 0.11), led);
+  picture.position.set(0, screenY, screen - 0.077);
+  picture.name = "fountain-plaza-led";
   colliders.push(box(0, screenY, screen + 0.32, 16.4, 4.34, 0.54, trim));
   box(0, screenBottom + screenHeight + 0.22, screen + 0.15, 16.65, 0.44, 0.86, fascia);
   colliders.push(box(0, screenBottom - 0.39, screen + 0.15, 16.5, 0.78, 0.86, mat(0x363f42)));
@@ -289,19 +391,28 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   // https://www.lfj.jp/lfj_2018/event/article_10_t_03.html
   // https://co.sunshinecity.co.jp/file/pdf/fountain/fountain_202505.pdf#page=17
   const roof = 15, shellDepth = back - front, shellWidth = right - left;
-  const roofGlass = mat(0xe2f1fb, 0.44);
+  const roofGlass = painted(128, 128, paint => {
+    const daylight = paint.createLinearGradient(0, 0, 128, 128);
+    daylight.addColorStop(0, "#ecf5f8");
+    daylight.addColorStop(0.53, "#ffffff");
+    daylight.addColorStop(1, "#c9e1ed");
+    paint.fillStyle = daylight;
+    paint.fillRect(0, 0, 128, 128);
+  }, [1 / 1.6, 1 / 2]);
+  const mullion = mat(0x7d8b8b), truss = mat(0xc7cecb);
   const skylight: PlanPoint[] = [[-9.6, -13], [9.6, -13], [9.6, 11], [-9.6, 11]];
   colliders.push(plate(footprint, roof, fascia, skylight, 0.16));
-  colliders.push(plate(skylight, roof + 0.15, mat(0xfffefe)));
-  plate(skylight, roof, roofGlass);
-  for (const a of [-9.6, -6.4, -3.2, 0, 3.2, 6.4, 9.6]) {
-    box(a, roof - 0.04, -1, 0.10, 0.10, 24, fascia);
+  colliders.push(plate(skylight, roof + 0.15, roofGlass));
+  for (let i = -6; i <= 6; i++) {
+    box(i * 1.6, roof - 0.04, -1, 0.085, 0.12, 24, mullion);
+  }
+  for (let i = 0; i <= 12; i++) {
+    box(0, roof - 0.04, -13 + i * 2, 19.2, 0.12, 0.085, mullion);
   }
   for (const d of [-13, -9, -5, -1, 3, 7, 11]) {
-    box(0, roof - 0.04, d, 19.2, 0.12, 0.13, fascia);
-    box(0, roof - 0.72, d, 19.2, 0.12, 0.13, fascia);
+    box(0, roof - 0.72, d, 19.2, 0.14, 0.15, truss);
     for (let i = 0; i < 6; i++) {
-      const brace = box(-8 + i * 3.2, roof - 0.38, d, Math.hypot(3.2, 0.68), 0.07, 0.09, soffit);
+      const brace = box(-8 + i * 3.2, roof - 0.38, d, Math.hypot(3.2, 0.68), 0.085, 0.10, truss);
       brace.rotation.z = Math.atan2(i % 2 ? -0.68 : 0.68, 3.2);
     }
   }
@@ -309,26 +420,46 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   // ESTIMATED: generic shop bays flank Ōdōri, with a dry passage on the stage-facing left.
   // https://co.sunshinecity.co.jp/fountain/
   // https://dareae.info/access-sunshine-city/
-  const shopInterior = painted(64, 64, paint => {
-    const wash = paint.createRadialGradient(32, 14, 2, 32, 14, 54);
-    wash.addColorStop(0, "#fff8e1");
-    wash.addColorStop(0.55, "#e9cda4");
-    wash.addColorStop(1, "#b89570");
-    paint.fillStyle = wash;
-    paint.fillRect(0, 0, 64, 64);
-  });
-  const shopGlass = mat(0xb6cdd0, 0.14), display = mat(0xb99871);
-  const shopSigns = [
-    ["KISO PAPER", "#385e59"], ["MELLOW FIG", "#8a574c"],
-    ["NAGI LOOM", "#475c76"], ["COPPER SEED", "#78654d"],
-  ].map(([name, color]) => painted(256, 48, paint => {
-    paint.fillStyle = color!;
-    paint.fillRect(0, 0, 256, 48);
-    paint.fillStyle = "#fff8eb";
-    paint.textAlign = "center";
-    paint.textBaseline = "middle";
-    paint.font = "600 24px sans-serif";
-    paint.fillText(name!, 128, 24);
+  const shopGlass = mat(0xb6cdd0, 0.10), display = mat(0xa87f54), shopFrame = mat(0x555952);
+  const shops = [
+    { name: "KISO PAPER", color: "#366a56", goods: ["#eee0b1", "#cc8a4a", "#567b6e"] },
+    { name: "MELLOW FIG", color: "#9a534d", goods: ["#f8dfb2", "#ab5a4d", "#dcaa64"] },
+    { name: "NAGI LOOM", color: "#405f84", goods: ["#f1d0b7", "#547591", "#a87764"] },
+    { name: "COPPER SEED", color: "#866342", goods: ["#e8bea1", "#b5783a", "#697a50"] },
+  ].map(({ name, color, goods }) => ({
+    sign: painted(512, 48, paint => {
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 512, 48);
+      paint.fillStyle = "#fff8eb";
+      paint.fillRect(0, 44, 512, 4);
+      paint.textAlign = "center";
+      paint.textBaseline = "middle";
+      paint.font = "600 27px sans-serif";
+      paint.fillText(name, 256, 23);
+    }),
+    back: painted(256, 128, paint => {
+      const wash = paint.createRadialGradient(128, 5, 12, 128, 5, 175);
+      wash.addColorStop(0, "#ffeccd");
+      wash.addColorStop(0.6, "#dbb589");
+      wash.addColorStop(1, "#956e53");
+      paint.fillStyle = wash;
+      paint.fillRect(0, 0, 256, 128);
+      for (const x of [22, 108, 194]) {
+        paint.fillStyle = color;
+        paint.fillRect(x, 20, 41, 89);
+        for (const y of [39, 63, 87]) {
+          paint.fillStyle = "#f9d7a2";
+          paint.fillRect(x + 3, y - 14, 35, 17);
+          for (let i = 0; i < 3; i++) {
+            const h = 5 + (x + y + i * 7) % 9;
+            paint.fillStyle = goods[(x + y + i) % goods.length]!;
+            paint.fillRect(x + 6 + i * 11, y - h, 7, h);
+          }
+          paint.fillStyle = "#784e36";
+          paint.fillRect(x + 3, y, 35, 3);
+        }
+      }
+    }),
   }));
   const storefront = (a: number, d: number, y: number, width: number, height: number, depth: number,
     along: PlanPoint, inward: PlanPoint, open = false) => {
@@ -337,14 +468,16 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       d + along[1] * side + inward[1] * setback,
     ];
     const start = at(-width / 2), end = at(width / 2);
+    const shop = shops[Math.abs(Math.round(a + d + y)) % shops.length]!;
     bar(start, end, y + height - 0.22, 0.44, 0.24, fascia);
     bar(at(-width / 2, depth / 2), at(width / 2, depth / 2), y + height - 0.43, 0.1, depth, soffit);
-    bar(at(-width / 2, depth), at(width / 2, depth), y + height / 2, height, 0.12, shopInterior);
+    bar(at(-width / 2, depth), at(width / 2, depth), y + height / 2, height, 0.12, shop.back);
     bar(at(-width * 0.42, 0.45), at(width * 0.42, 0.45), y + height - 0.50, 0.04, 0.12, warmLight);
     for (const side of [-1, 1]) {
       bar(at(side * width / 2), at(side * width / 2, depth), y + height / 2, height, 0.19, fascia);
+      bar(at(side * (width / 2 - 0.11)), at(side * (width / 2 - 0.11), 0.17), y + height / 2, height, 0.12, shopFrame);
     }
-    const shopSign = mesh(new THREE.PlaneGeometry(2.1, 0.32), shopSigns[Math.abs(Math.round(a + d + y)) % shopSigns.length]!);
+    const shopSign = mesh(new THREE.PlaneGeometry(width - 0.34, 0.38), shop.sign);
     const [sx, sz] = at(0, -0.122);
     shopSign.position.set(sx, y + height - 0.22, sz);
     shopSign.rotation.y = -Math.atan2(along[1], along[0]);
@@ -362,6 +495,10 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const lintel = -16, openingHeight = 2.42, arcadeHeight = 3.45;
   const arcadeDepth = lintel - front;
   colliders.push(box(0, arcadeHeight + 0.09, (front + lintel) / 2, shellWidth, 0.18, arcadeDepth, wall));
+  const lamps: [number, number, number][] = [];
+  for (const d of [-23, -20, -17]) {
+    lamps.push([-2, arcadeHeight - 0.018, d], [2, arcadeHeight - 0.018, d]);
+  }
   for (const side of [-1, 1]) {
     colliders.push(box(side * (right + 3) / 2, arcadeHeight / 2, lintel, right - 3, arcadeHeight, 0.18, wall));
     for (const d of [-22, -18]) {
@@ -398,11 +535,17 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const corner = (start: PlanPoint, control1: PlanPoint, control2: PlanPoint, end: PlanPoint): PlanPoint[] =>
     new THREE.CubicBezierCurve(new THREE.Vector2(...start), new THREE.Vector2(...control1),
       new THREE.Vector2(...control2), new THREE.Vector2(...end)).getPoints(6).map(p => [p.x, p.y]);
+  const balcony = (side: number, center: number): PlanPoint[] => Array.from({ length: 9 }, (_, i) => {
+    const t = i * Math.PI / 8;
+    return [side * (wellHalf - 1.36 * Math.sin(t) ** 2), center - side * 1.88 * Math.cos(t)];
+  });
   const well: PlanPoint[] = [
     ...corner([6.4, wellFront], [7.1, wellFront], [wellHalf, -11.5], [wellHalf, -10.8]),
+    ...balcony(1, -8.5), ...balcony(1, 7.65),
     [wellHalf, wellBack], [bayRight, wellBack], [bayRight, bayBack],
     [bayLeft, bayBack], [bayLeft, wellBack],
     ...corner([-6.4, wellBack], [-7.1, wellBack], [-wellHalf, 9.1], [-wellHalf, 8.4]),
+    ...balcony(-1, 5.7), ...balcony(-1, -8.5),
     ...corner([-wellHalf, -10.8], [-wellHalf, -11.5], [-7.1, wellFront], [-6.4, wellFront]),
   ];
   colliders.push(rail([bayLeft, bayFront], [bayRight, bayFront], 0));
@@ -411,22 +554,35 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   colliders.push(rail([bayRight, bayBack], [bayLeft, bayBack], 0));
 
   const solids: T.BufferGeometry[] = [], glazing: T.BufferGeometry[] = [];
+  const galleryEdge = painted(8, 128, paint => {
+    paint.fillStyle = "#fcf8ee";
+    paint.fillRect(0, 0, 8, 128);
+    paint.fillStyle = "#d5cbbb";
+    paint.fillRect(0, 8, 8, 6);
+    paint.fillStyle = "#a8a393";
+    paint.fillRect(0, 16, 8, 3);
+    paint.fillStyle = "#b1ad9e";
+    paint.fillRect(0, 57, 8, 5);
+  }, [1, 1]);
   // SOURCED: 5.00, 4.15 and 4.10 m successive rises; glass rails over pale slab fascias.
   // https://co.sunshinecity.co.jp/file/pdf/fountain/fountain_202505.pdf#page=17
   // https://www.lfj.jp/lfj_2018/event/article_10_t_03.html
   let lower = 0;
   for (const [i, y] of [5, 9.15, 13.25].entries()) {
     const level = `${i + 1}F`;
-    const gallery = plate(footprint, y - 0.52, [downlight, fascia], well, 0.52);
+    const gallery = plate(footprint, y - 0.52, [downlight, galleryEdge], well, 0.52);
     gallery.name = `fountain-plaza-gallery-${level}`;
     cameraBlockers.push(gallery);
     well.forEach((p, j) => cameraBlockers.push(rail(p, well[(j + 1) % well.length]!, y)));
     const shopHeight = i === 2 ? 1.62 : 3.2;
     for (const side of [-1, 1]) {
+      for (const d of [-11, -6.6, -2.2, 2.2, 6.6, 11]) lamps.push([side * 11, y - 0.537, d]);
+      for (const d of [-8.5, 6.85]) lamps.push([side * 8.85, y - 0.537, d]);
       for (const [j, d] of [-11, -6, -1, 4, 9].entries()) {
         storefront(side * (wellHalf + 2.15), d, y, 4.9, shopHeight, 1.2, [0, 1], [side, 0], (i + j) % 3 === 0);
       }
     }
+    for (const a of [-6.6, -2.2, 2.2, 6.6]) lamps.push([a, y - 0.537, -15.4]);
     for (const [j, a] of [-7, -2.35, 2.35, 7].entries()) {
       storefront(a, -16.6, y, 4.6, shopHeight, 1.4, [1, 0], [0, -1], (i + j) % 3 === 0);
       if (j < 3) storefront(a, 14.2, y, 4.6, shopHeight, 1.4, [1, 0], [0, 1], (i + j) % 3 === 1);
@@ -453,13 +609,18 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   mesh(mergeGeometries(solids), escalator).name = "fountain-plaza-rear-escalators";
   mesh(mergeGeometries(glazing), glass);
   for (const g of [...solids, ...glazing]) g.dispose();
+  const downlights = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.095, 0.095, 0.033, 12), warmLight, lamps.length);
+  const placement = new THREE.Matrix4();
+  lamps.forEach(([a, y, d], i) => downlights.setMatrixAt(i, placement.makeTranslation(a, y, d)));
+  root.add(downlights);
 
   return {
-    root, walkable, colliders, cameraBlockers,
+    root, walkable, colliders, cameraBlockers, update,
     dispose() {
       root.removeFromParent();
       root.traverse(o => { if ((o as T.Mesh).isMesh) (o as T.Mesh).geometry.dispose(); });
       planting.dispose();
+      downlights.dispose();
       for (const material of materials) material.dispose();
       for (const texture of textures) texture.dispose();
     },
