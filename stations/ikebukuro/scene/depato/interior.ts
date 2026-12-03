@@ -217,6 +217,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
     const counterMat=basic("#e6ddcd"), glassMat=glass(), bronze=standard(LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     glassMat.forceSinglePass=phone;
+    const entranceGlass=basic("#879e9e");
+    entranceGlass.transparent=true;entranceGlass.opacity=0.28;entranceGlass.depthWrite=false;entranceGlass.forceSinglePass=true;
     counterMat.color.multiplyScalar((fullStore||fullIsetan||sunshine||luminePreview)?0.65:0.9);
     const atlasPx=1024, signFont=(px:number)=>`600 ${px}px "GTEki Sign JP"`;
     const measure=typeof document==="undefined"?null:document.createElement("canvas").getContext("2d")!;
@@ -541,6 +543,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const tones=["#d8c8a3","#b99b74","#8e745e","#9caa88"];
         contents.forEach((_,i)=>foodMesh.setColorAt(i,new THREE.Color(tones[i%4])));
       }
+      const leaves:T.BufferGeometry[]=[];
+      const leaf=(x:number,z:number,yaw:number)=>leaves.push(new THREE.PlaneGeometry(1.3,2.6).toNonIndexed().rotateY(yaw).translate(x,l.y+1.3,z));
       for(const e of plan.input.entrances.filter(e=>e.level===l.floor.level)){
         if(e.inward){
           const [nx,nz]=e.inward,yaw=Math.atan2(nx,nz),tx=nz,tz=-nx;
@@ -548,7 +552,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           frames.push(cube(e.point[0],l.y+2.76,e.point[1],4,0.12,0.3,yaw));
           for(const side of [-1,1]){
             frames.push(cube(e.point[0]+tx*side*1.85,l.y+1.35,e.point[1]+tz*side*1.85,0.08,2.7,0.3,yaw));
-            glassPieces.push(cube(e.point[0]+nx*0.65+tx*side*1.8,l.y+1.3,e.point[1]+nz*0.65+tz*side*1.8,0.025,2.6,1.3,yaw));
+            leaf(e.point[0]+nx*0.65+tx*side*1.8,e.point[1]+nz*0.65+tz*side*1.8,yaw+Math.PI/2);
           }
           continue;
         }
@@ -559,8 +563,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         // Bronze double doorway; clear centre remains walkable in either direction.
         for(const side of [-1,1])frames.push(cube(e.point[0]+(front?side*1.85:0),l.y+1.35,e.point[1]+(front?0:side*1.85),front?0.08:0.3,2.7,front?0.3:0.08));
         // Glazed leaves stand open against the jambs, never across the walk line.
-        for(const side of [-1,1])glassPieces.push(cube(e.point[0]+(front?side*1.8:-0.65),l.y+1.3,e.point[1]+(front?0.65:side*1.8),front?0.025:1.3,2.6,front?1.3:0.025));
+        for(const side of [-1,1])leaf(e.point[0]+(front?side*1.8:-0.65),e.point[1]+(front?0.65:side*1.8),front?Math.PI/2:0);
       }
+      if(leaves.length){const g=retain(mergeGeometries(leaves));leaves.forEach(leaf=>leaf.dispose());group.add(new THREE.Mesh(g,entranceGlass));}
       for(const lift of plan.input.lifts??[]){
         if(l.floor.level!==lift.from && l.floor.level!==lift.to)continue;
         const destination=l.floor.level===lift.from?lift.to:lift.from;
