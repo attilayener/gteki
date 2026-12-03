@@ -428,6 +428,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   transition: opacity .2s;
 }
 .minimap[data-yield="sign"] { opacity: .18; pointer-events: none; }
+.minimap[data-yield="swat"] { visibility: hidden; }
 .minimap[hidden], .minimap [hidden], .app[data-mode="overview"] .minimap { display: none; }
 .minimap-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 6px; border-radius: 95px 95px 12px 12px; background: var(--glass-strong); border: 1px solid rgba(94, 240, 255, .35); box-shadow: var(--shadow); }
 /* Floor picker (#220): a pill over the map's lower rim, so it adds no height to the HUD. */

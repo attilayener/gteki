@@ -3741,6 +3741,10 @@ export class Explorer {
   private updateMinimapYield(t: number): void {
     const map = this.minimapEl;
     if (!map || this.mode === "overview" || map.hidden || map.getClientRects().length === 0) return;
+    if (this.catVerbPhone.matches && this.catPose?.kind === "swat" && this.catPose.seconds >= 0.78) {
+      map.dataset.yield = "swat";
+      return;
+    }
     const mapRect = map.getBoundingClientRect();
     const canvasRect = this.renderer.domElement.getBoundingClientRect();
     for (let i = 0; i < this.minimapSigns.length; i++) {

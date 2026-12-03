@@ -177,7 +177,8 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
 });
 
 test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page }, info) => {
-  if (info.project.name.startsWith("phone")) await page.setViewportSize({ width: 320, height: 760 });
+  const phone = info.project.name.startsWith("phone");
+  if (phone) await page.setViewportSize({ width: 320, height: 760 });
   await ready(page, "/?next=1", info);
   await page.waitForFunction(() => (window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"));
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
@@ -296,12 +297,14 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
   await page.evaluate(() => (window as any).__gteki.simulate(0.75));
   expect(await page.evaluate(reactionOutsideFrame, 9), "Head and shoulders stay in frame from the start of the turn at 1.76 s").toEqual([]);
   const stopped = await page.evaluate(readFruit);
+  if (phone) await expect(page.locator(".minimap"), "The phone minimap yields during the reaction").toBeHidden();
   expect(await page.evaluate(reactionOutsideFrame, 60), "Head and shoulders stay in frame through the turn at 2.90 s").toEqual([]);
   // Read the completed turn before the three-second Swat pose hands motion back to the guide.
   await page.evaluate(() => (window as any).__gteki.simulate(5 / 60));
   const reaction = await page.evaluate(readFruit);
   await page.evaluate(() => (window as any).__gteki.simulate(31 / 60));
   const after = await page.evaluate(readFruit);
+  await expect(page.locator(".minimap"), "The minimap is available after the reaction").toBeVisible();
   expect(Math.hypot(stopped.x - rolling.x, stopped.z - rolling.z)).toBeGreaterThan(0.04);
   expect(Math.hypot(after.x - stopped.x, after.z - stopped.z)).toBeLessThan(0.01);
   expect(after.height).toBeCloseTo(0.047, 2);
