@@ -29,7 +29,7 @@ for name, color, roughness in (
     materials.register("gteki_central_" + name, color=color, rough=roughness)
 for name, color, strength in (
     ("opal", (.98, .94, .83), .86), ("brand", (1.0, .88, .68), .85),
-    ("shop_wash", (.98, .84, .64), 1.05),
+    ("shop_wash", (.98, .87, .70), 1.25),
 ):
     materials.register("gteki_central_" + name, color=color, emit=color, emit_strength=strength)
 materials.register("gteki_central_glass", color=(.83, .89, .90), rough=.66, alpha=.07)
@@ -106,7 +106,7 @@ def shopfront(asset):
     p.box((-1.20, -.04, 0), (1.20, .52, .045), mat("stone"))
     for a, b in ((-1.20, -1.067), (1.067, 1.20)):
         p.box((a, -.04, .045), (b, .33, 2.25), mat("bronze"))
-    p.box((-2.28, .07, -.022), (2.28, 1.46, .015), mat("ivory"))
+    p.box((-2.28, .07, 0), (2.28, 1.46, .015), mat("ivory"))
     p.box((-2.28, .28, 2.21), (2.28, 1.46, 2.27), mat("ivory"))
     p.box((-2.28, 1.42, .015), (2.28, 1.46, 2.21), mat("shop_wash"))
     for x in (-2.28, 2.24):
