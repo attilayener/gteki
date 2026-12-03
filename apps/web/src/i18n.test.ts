@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { coverageText, strings } from "./i18n.ts";
+import type { LocalizedText } from "@gteki/schema";
+import shinjukuPois from "../../../stations/shinjuku/gteki/pois.json";
+import { coverageText, pick, strings } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
 
 vi.mock("./explorer/explorer.ts", () => ({ Explorer: class {} }));
@@ -14,6 +16,12 @@ function paths(o: unknown, prefix = ""): string[] {
 }
 
 describe("i18n", () => {
+  it("renders the Shinjuku platform arrival label in English", () => {
+    const platform = shinjukuPois.pois.find((poi) => poi.id === "poi:platform:oedo")!;
+    const name = pick(platform.names as LocalizedText[], "en");
+    expect(strings("en").arrivedAt(name)).toBe("Arrived · Shinjuku Station (Toei Oedo Line) platform");
+  });
+
   it.each(["en", "ja"] as const)("updates HUD buttons loaded in %s after a runtime language switch", (lang) => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     history.replaceState(null, "", `?lang=${lang}`);

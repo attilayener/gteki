@@ -940,6 +940,7 @@ pois.push({
   // searching 新宿 / Shinjuku lands on the Toei Oedo Line station. Other operators' names are added separately as search-only POIs from S03 (#411), appended at the end of the array.
   names: [
     { lang: "ja", text: "新宿駅（都営大江戸線）ホーム" },
+    { lang: "en", text: "Shinjuku Station (Toei Oedo Line) platform" },
   ],
   descriptions: [{ lang: "en", text: "Toei Oedo Line platform (Shinjuku Station, E27)" }],
   aliases: [
