@@ -58,6 +58,7 @@ for (const key of STATIONS) {
       const pace = Number((await speed.textContent())?.match(/(\d+(?:\.\d+)?)\s*m\/s/)?.[1]);
       expect(pace, "effective guide pace (m/s)").toBeGreaterThan(0);
       expect(pace, "effective guide pace (m/s)").toBeLessThanOrEqual(FAST_MPS);
+      if (isPhone) await page.locator(".hud button.guide-more").click();
 
       const frames: { t: number; instruction: string | null; avatar: unknown; stats: unknown; overlaps: unknown }[] = [];
       const seen = new Set<string>();
