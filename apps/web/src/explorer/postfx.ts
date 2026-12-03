@@ -41,11 +41,12 @@ export const POSTFX_SHINJUKU_V2: PostFxSettings = {
   reflections: false,
 };
 
-export const POSTFX_SHINJUKU_NEXT: PostFxSettings = {
+export const POSTFX_NEXT: PostFxSettings = {
   ...POSTFX_HIGH,
-  bloom: { strength: 0.16, radius: 0.38, threshold: 0.32, emittersOnly: true },
-  ao: { ...POSTFX_HIGH.ao, blend: 0.88, radius: 0.52 },
-  grade: { contrast: 1.06, saturation: 1.12, vignette: 0.06, lift: 0.026 },
+  // An opted-in diffuser can contribute to sheen while its lit face stays under the bloom threshold.
+  bloom: { strength: 0.16, radius: 0.38, threshold: 1.05, emittersOnly: true },
+  ao: { ...POSTFX_HIGH.ao, blend: 0.45, radius: 0.36 },
+  grade: { contrast: 1.06, saturation: 1.12, vignette: 0.06, lift: 0.036 },
   reflectionSettings: { gloss: 0.42, f0: 0.07, maxDistance: 15, fadeFar: 33, blur: 3.2, steps: 36, emittersOnly: true },
 };
 

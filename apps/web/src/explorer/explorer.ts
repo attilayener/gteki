@@ -34,7 +34,7 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { POSTFX_SHINJUKU_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
+import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
@@ -1520,9 +1520,7 @@ export class Explorer {
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
     if (this.quality !== "high") return;
-    const preset = this.stationScene && this.station?.key === "shinjuku"
-      ? this.previewNext ? POSTFX_SHINJUKU_NEXT : this.look ? POSTFX_SHINJUKU_V2 : undefined
-      : undefined;
+    const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
     this.composerPreset = preset;

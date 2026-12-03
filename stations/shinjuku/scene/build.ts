@@ -2685,7 +2685,7 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       const material = track(new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: "#ffffff", emissiveIntensity: 0.2, roughness: 0.5 }));
-      if (postFxPreview && layout.levels.find((level) => level.floorId === floorId)!.z < -.5) {
+      if (postFxPreview) {
         markPostFxEmitter(material, "clamp(2.5 * luminance(totalEmissiveRadiance), 0.0, 0.5)");
       }
       pages.push({ texture, material, rects });

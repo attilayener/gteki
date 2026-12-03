@@ -384,7 +384,7 @@ headingFromYaw	function	apps/web/src/explorer/pose.ts
 FadeAwareGTAOPass	class	apps/web/src/explorer/postfx.ts
 GradeShader	const	apps/web/src/explorer/postfx.ts
 POSTFX_HIGH	const	apps/web/src/explorer/postfx.ts
-POSTFX_SHINJUKU_NEXT	const	apps/web/src/explorer/postfx.ts
+POSTFX_NEXT	const	apps/web/src/explorer/postfx.ts
 POSTFX_SHINJUKU_V2	const	apps/web/src/explorer/postfx.ts
 PostFx	class	apps/web/src/explorer/postfx.ts
 PostFxSettings	interface	apps/web/src/explorer/postfx.ts
