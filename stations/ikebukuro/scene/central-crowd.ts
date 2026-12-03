@@ -30,8 +30,9 @@ function centralLanes(THREE: typeof Three, edges: CrowdArgs[1], toRenderer: Crow
         const t = j / steps;
         const k = Math.min(extent.left.length - 1, Math.floor((distance + t * length) / extent.stepM));
         // Use the narrower adjacent limits near a change in width to begin yielding before it.
-        const width = (side: number[]) => Math.max(0, Math.min(side[k]!, side[Math.max(0, k - 1)]!, side[Math.min(side.length - 1, k + 1)]!) - .16);
-        const left = width(extent.left), right = width(extent.right);
+        const width = (side: number[], inset: number) => Math.max(0, Math.min(side[k]!, side[Math.max(0, k - 1)]!, side[Math.min(side.length - 1, k + 1)]!) - inset);
+        // Keep the open shoulder usable where the opposite side faces the c_g2 sign.
+        const left = width(extent.left, .16), right = width(extent.right, id === "c_mid__c_g2" ? .08 : .16);
         points.push({ center: new THREE.Vector3().lerpVectors(start, end, t), left: reverse ? right : left, right: reverse ? left : right });
       }
       distance += length;

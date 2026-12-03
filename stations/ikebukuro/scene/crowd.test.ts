@@ -146,6 +146,55 @@ it("keeps Central B1 commuters separated and out of the camera-to-cat corridor f
   expect(walker!.position.x).toBeLessThan(cat.x - .76);
   expect(encounter.blocksCatMove(cat, walker!.position)).toBe(true);
   encounter.dispose();
+
+  const [spine] = centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes);
+  const nearestX = (x: number) => spine!.points.reduce((best, point, index, points) =>
+    Math.abs(point.center.x - x) < Math.abs(points[best]!.center.x - x) ? index : best, 0);
+  const stationary = buildCommuterCrowd(THREE, [{
+    ...spine!, count: { low: 1, high: 1 }, starts: [nearestX(-17.7)],
+  }], models, "low", new THREE.Texture(), new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  const passer = stationary.people[0]!;
+  passer.preferred = 0;
+  passer.position.copy(spine!.points[nearestX(-17.7)]!.center);
+  passer.off = 0;
+  cat.copy(spine!.points[nearestX(-21.5)]!.center);
+  eye.copy(cat).add(new THREE.Vector3(-2.55, .92, -1.22));
+  const banner = toRenderer(-17.583, 70.371, 30.072);
+  let yieldedAt = -1, clearedAt = -1, still = 0, longestStop = 0;
+  let minimumClearance = Infinity;
+  for (let frame = 0; frame < 480; frame++) {
+    const previousX = passer.position.x, previousZ = passer.position.z;
+    stationary.update(1 / 60, frame / 60, { ...view, sign: banner });
+    if (yieldedAt < 0 && passer.yieldOffset !== null) yieldedAt = frame;
+    if (yieldedAt < 0) continue;
+    still = Math.hypot(passer.position.x - previousX, passer.position.z - previousZ) < .001 ? still + 1 : 0;
+    longestStop = Math.max(longestStop, still);
+    minimumClearance = Math.min(minimumClearance, passer.position.distanceTo(cat));
+    if (passer.position.x <= cat.x - 1.3) {
+      clearedAt = frame;
+      break;
+    }
+  }
+  stationary.dispose();
+  console.info(`Stationary head-on: yield frame ${yieldedAt}, pass frame ${clearedAt}, longest stop ${longestStop} frames, clearance ${minimumClearance.toFixed(3)} m, final offset ${passer.off.toFixed(3)} m`);
+  expect(yieldedAt).toBeGreaterThanOrEqual(0);
+  expect(clearedAt).toBeGreaterThan(yieldedAt);
+  expect(clearedAt - yieldedAt).toBeLessThanOrEqual(4 * 60);
+  expect(longestStop).toBeLessThanOrEqual(60);
+  expect(minimumClearance).toBeGreaterThanOrEqual(.76);
+});
+
+it.each(["low", "high"] as const)("assigns distinct outfit and hair combinations to the Central B1 %s roster", async tier => {
+  const loader = new GLTFLoader();
+  const models = await Promise.all(variants.map(async variant => {
+    const file = await readFile(new URL(`../../../${variant[tier].file}`, import.meta.url));
+    return (await loader.parseAsync(Uint8Array.from(file).buffer, "")).scene;
+  }));
+  const crowd = buildCommuterCrowd(THREE, centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes), models, tier,
+    new THREE.Texture(), new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  const looks = crowd.people.map(({ variant, coat }) => `${variant}:${coat}`);
+  expect(new Set(looks).size).toBe(looks.length);
+  crowd.dispose();
 });
 
 describe("ikebukuro crowd", () => {

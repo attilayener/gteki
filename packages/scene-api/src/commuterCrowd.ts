@@ -20,6 +20,7 @@ interface CrowdView {
 const spacing = .65;
 const catClearance = .76;
 const stance = .60;
+const repeatCoats = [0x365f57, 0xa56f38, 0x5c467e, 0x858f9a];
 const joints = ["body", "head", "upper_arm_l", "forearm_l", "thigh_l", "shin_l", "foot_l",
   "upper_arm_r", "forearm_r", "thigh_r", "shin_r", "foot_r"];
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
@@ -89,6 +90,12 @@ function buildCommuterCrowd(
       stride: 1.08 + .20 * ((i * 7) % 13) / 12, pace: .94 + .26 * ((i * 5) % 11) / 10,
       waiting: !!lane.waiting, retreating: false, stalled: 0, phase: (i * .381966) % 1,
       feet: [makeFoot(), makeFoot()], gait: 0, initialized: false };
+  })).map((person, i) => ({
+    ...person,
+    // Each model supplies a different haircut. Give every repeat a distinct coat
+    // so moving pedestrians keep a unique pairing even when their routes meet.
+    variant: i % variants.length,
+    coat: i < variants.length ? null : repeatCoats[Math.floor(i / variants.length) - 1]!,
   }));
 
   const data = new Float32Array(people.length * joints.length * 16);
@@ -110,9 +117,8 @@ function buildCommuterCrowd(
   material.onBeforeCompile = animate;
 
   // Static, indexed meshes share one material and pose texture. No per-limb draws on either tier.
-  const variantAt = (i: number) => i % variants.length;
-  people.forEach((_, i) => {
-    const model = variants[variantAt(i)]!;
+  people.forEach(({ variant, coat }, i) => {
+    const model = variants[variant]!;
     joints.forEach((name, joint) => model.getObjectByName(`VIS_${name}`)!.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
       const geometry = new THREE.BufferGeometry();
@@ -121,9 +127,7 @@ function buildCommuterCrowd(
       geometry.setAttribute("normal", object.geometry.getAttribute("normal"));
       geometry.setIndex(object.geometry.index);
       const color = (object.material as Three.MeshStandardMaterial).color.clone();
-      if ((object.material as Three.Material).name === "gteki_commuter_outer") {
-        color.multiplyScalar(.92 + .16 * ((i * 11) % 17) / 16);
-      }
+      if (coat !== null && (object.material as Three.Material).name === "gteki_commuter_outer") color.setHex(coat);
       const rgb = new Float32Array(position.count * 3);
       for (let vertex = 0; vertex < position.count; vertex++) color.toArray(rgb, vertex * 3);
       geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
@@ -233,7 +237,10 @@ function buildCommuterCrowd(
           for (const offset of [sign * .84, -sign * .84]) {
             sample(path, ahead, offset, probe);
             sample(path, a.s, offset, aim);
-            const score = Math.min(catPathMargin(probe), catPathMargin(aim), neighbourMargin(probe, i) + .4);
+            // Use the same corridors as the step checks. A side open around the
+            // cat can still run into the reserved camera-to-sign sightline.
+            const score = Math.min(catPathMargin(probe), catPathMargin(aim),
+              cameraMargin(probe), cameraMargin(aim), nextCameraMargin(probe), neighbourMargin(probe, i) + .4);
             if (score > best) { best = score; a.yieldOffset = offset; }
           }
         }
@@ -247,7 +254,7 @@ function buildCommuterCrowd(
         }
         const retreat = !a.waiting && !a.retreating && before < .55 && nextCameraMargin(position) < before - .1;
         const yielding = a.yieldOffset !== null;
-        const steps = yielding ? [sign * walk * .75, 0, -sign * walk]
+        const steps = yielding ? [sign * walk, sign * walk * .45, 0, -sign * walk]
           : retreat ? [-sign * walk, sign * walk, sign * walk * .45, 0] : [sign * walk, sign * walk * .45, 0];
         for (const step of steps) {
           const s = clamp(a.s + step, 0, a.end);
@@ -291,7 +298,7 @@ function buildCommuterCrowd(
       inverseHeading.copy(heading).invert();
       forward.set(0, 0, -1).applyQuaternion(heading);
       right.set(1, 0, 0).applyQuaternion(heading);
-      const restJoints = pivots[variantAt(i)]!;
+      const restJoints = pivots[a.variant]!;
       const idleBob = -.014 + .003 * idle;
       let bob = idleBob + a.gait * (-.044 + .017 * Math.cos(a.phase * 4 * Math.PI) - idleBob);
       a.feet.forEach((foot, leg) => {
