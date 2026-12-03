@@ -582,9 +582,10 @@ export function buildSigns(
       widthM: width * scale, heightM: Math.max(front.h, back?.h ?? 0) * scale });
     // Plane faces +Z in local space; rotate so it faces the ENU 'facing' vector.
     const f = toRenderer(s.facing.x, s.facing.y, 0).sub(toRenderer(0, 0, 0));
+    const yaw = Math.atan2(f.x, f.z);
     const signM = new THREE.Matrix4().compose(
       toRenderer(s.position.x, s.position.y, s.position.z),
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(f.x, f.z)),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
       new THREE.Vector3(scale, scale, scale),
     );
     // A loaded kit supplies the trim. Its face plane is recessed at +-0.028 m (outer depth 0.08 m):
@@ -612,18 +613,24 @@ export function buildSigns(
     if (ceilings && s.identity?.mount !== "wall") {
       const top = (s.identity ? housingH : H + 0.06) * scale / 2;
       for (const side of [-1, 1]) {
-        const anchor = new THREE.Vector3(side * (width / 2 - 0.12), 0, 0).applyMatrix4(signM);
-        ceilingRay.ray.origin.copy(anchor);
-        const ceiling = ceilingRay.intersectObjects(ceilings, false)[0];
+        const anchor = new THREE.Vector3();
+        let ceiling: THREE_NS.Intersection | undefined;
+        // Some signs straddle a ceiling edge. Keep the support on its side of the housing.
+        for (const offset of [width / 2 - 0.12, width / 6]) {
+          anchor.set(side * offset, 0, 0).applyMatrix4(signM);
+          ceilingRay.ray.origin.copy(anchor);
+          ceiling = ceilingRay.intersectObjects(ceilings, false)[0];
+          if (ceiling) break;
+        }
         if (!ceiling) {
           missingCeiling.push({ id: s.id, side });
           continue;
         }
         const drop = ceiling.distance - top;
         if (drop <= 0) continue; // The housing already meets the ceiling.
-        const thickness = drop < 0.06 ? 0.05 : 0.03;
-        mounts.push({ geo: new THREE.BoxGeometry(thickness, drop, thickness),
-          matrix: new THREE.Matrix4().makeTranslation(anchor.x, anchor.y + top + drop / 2, anchor.z) });
+        const bracket = drop < 0.06;
+        mounts.push({ geo: new THREE.BoxGeometry(bracket ? 0.06 : 0.03, drop, bracket ? 0.076 * scale : 0.03),
+          matrix: new THREE.Matrix4().makeRotationY(yaw).setPosition(anchor.x, anchor.y + top + drop / 2, anchor.z) });
       }
     }
     const frontFace: Face = { ...front, id: s.id, side: "front", scale, local: new THREE.Matrix4().makeTranslation(0, 0, faceZ), sign: signM };
@@ -638,7 +645,7 @@ export function buildSigns(
   const housing = new THREE.MeshBasicMaterial({ color: 0x4f565f });
   group.add(new THREE.Mesh(merge(THREE, boxes, false), housing));
   if (mounts.length) {
-    const suspension = new THREE.Mesh(merge(THREE, mounts, false), new THREE.MeshBasicMaterial({ color: 0x65696b }));
+    const suspension = new THREE.Mesh(merge(THREE, mounts, false), new THREE.MeshBasicMaterial({ color: 0x45484a }));
     suspension.name = "ikebukuro-sign-mounts";
     suspension.userData = { gteki_shadow: "none", missingCeiling };
     group.add(suspension);
