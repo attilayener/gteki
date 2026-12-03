@@ -43,9 +43,21 @@ function centralLanes(THREE: typeof Three, edges: CrowdArgs[1], toRenderer: Crow
   const cMid = route[0]!.length + route[1]!.length - 2;
   // Seed the busy central sightline while keeping the journeys through the full hall.
   const centralM = [-4, -8, -12, -16, -20, -24, -28, -33, 4, 10];
+  // The open side of the column row carries a second stream through Central B1.
+  // The preview walk probe verified the floor and collider clearance at the centre and both shoulders.
+  const passing = [[-59, 86], [-51, 83], [-44, 81.5], [-36, 77.8], [-28, 74.1], [-22, 72.2], [-17, 72.4]]
+    .map(([x, y]) => toRenderer(x!, y!, 27.91));
+  const passingPoints = passing.slice(1).flatMap((end, i) => {
+    const start = passing[i]!;
+    const steps = Math.ceil(start.distanceTo(end) * 5);
+    return Array.from({ length: steps + Number(i === passing.length - 2) }, (_, j) => ({
+      center: start.clone().lerp(end, j / steps), left: .5, right: .5,
+    }));
+  });
   return [
     { points: route.flatMap((points, i) => points.slice(i === 0 ? 0 : 1)),
       count: { low: 15, high: 20 }, starts: centralM.map(m => cMid + m * 5) },
+    { points: passingPoints, count: { low: 6, high: 6 }, starts: [122, 95, 81, 55, 41, 15] },
     ...bays.map((id, i) => {
       const points = lane(id, i === 1);
       return { points: points.slice(Math.floor(points.length * .3), Math.floor(points.length * .6)), count: { low: 1, high: 1 }, waiting: true };
