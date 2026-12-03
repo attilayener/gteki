@@ -173,18 +173,31 @@ def spine_weight(p, _):
     return joint_blend(p[2], SPINE)
 
 
+def leg_weight(z, side):
+    thigh = f"thigh_{side}"
+    if z > .88:
+        return joint_blend(z, [(.88, thigh), (.98, "pelvis")])
+    return joint_blend(z, [(.49, f"calf_{side}"), (.581, thigh)])
+
+
 def tailor_coat(body, rig, source):
-    # Separate thigh weights below the hip. The narrow centre-back blend keeps
-    # the back panel continuous, and the open front moves with each stride.
+    # Match the trousers' upper-leg deformation. The back panel switches
+    # thighs between the legs, and the waist blends into the coat's spine weights.
     def coat_weight(p, _):
         x, _, z = p
-        skirt = clamp((.91 - z) / .29)
-        side = clamp(.5 + x / .052)
-        return {**{name: w * (1 - skirt) for name, w in spine_weight(p, 0).items()},
-                "thigh_l": skirt * side, "thigh_r": skirt * (1 - side)}
+        left = clamp(.5 + x / .024)
+        weights = {joint: share * weight
+                   for side, share in (("l", left), ("r", 1 - left))
+                   for joint, weight in leg_weight(z, side).items()
+                   if joint != "pelvis"}
+        torso = 1 - sum(weights.values())
+        weights.update({joint: torso * weight for joint, weight in spine_weight(p, 0).items()})
+        return weights
 
-    profiles = [(.565, .193, .146, .070), (.581, .194, .148, .070), (.64, .193, .145, .064),
-                (.74, .188, .135, .052), (.84, .181, .128, .044), (.95, .171, .123, .040),
+    # Ease over the upper thighs and sample the same skinning transitions.
+    profiles = [(.565, .196, .170, .070), (.581, .196, .163, .070), (.64, .198, .151, .064),
+                (.74, .197, .151, .052), (.84, .200, .154, .044), (.88, .207, .162, .042),
+                (.95, .211, .166, .040), (.98, .205, .162, .039),
                 (1.03, .162, .118, .039), (1.13, .166, .119, .046), (1.25, .181, .127, .064),
                 (1.37, .202, .129, .082), (1.425, .209, .105, .082),
                 (1.46, .158, .089, .066), (1.508, .068, .057, .042)]
@@ -261,8 +274,8 @@ def base_clothes(body):
                  ((.122, .028, .046, .045), (.19, .021, .052, .050), (.36, .005, .058, .060),
                   (.492, .001, .062, .064), (.532, .000, .065, .067), (.58, -.002, .069, .072),
                   (.72, .008, .075, .083), (.88, .020, .080, .090), (.956, .027, .084, .086))]
-        body.loft([ring(*r, n=10, exponent=.84) for r in pants], lambda p, _: joint_blend(p[2],
-                  [(.49, f"calf_{side}"), (.581, f"thigh_{side}"), (.88, f"thigh_{side}"), (.98, "pelvis")]), "pants")
+        body.loft([ring(*r, n=10, exponent=.84) for r in pants],
+                  lambda p, _: leg_weight(p[2], side), "pants")
         body.loft([ring(x, .026, z, .034, .035, n=10) for z in (.055, .101, .146)], f"foot_{side}", "skin")
         shoe = [(0.006, -.057, .052, .116), (.014, -.060, .057, .125), (.029, -.060, .058, .123),
                 (.049, -.060, .056, .122), (.062, -.032, .053, .096), (.084, .007, .044, .064),
