@@ -5,6 +5,7 @@ import { buildCrowd, LOW_QUALITY_MAX_COUNT, type Lane } from "./crowd.ts";
 import { buildCommuterCrowd } from "../../../packages/scene-api/src/commuterCrowd.ts";
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { fetchGlb } from "../../../apps/web/src/explorer/fetchGlb.ts";
+import type { SignLayout } from "./signs.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { variants } from "../../../tools/blender/character/commuter-variants.provenance.json";
 
@@ -49,6 +50,7 @@ function centralLanes(THREE: typeof Three, edges: CrowdArgs[1], toRenderer: Crow
 
 async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRenderer: CrowdArgs[2],
   maxCount: number, envMap: Three.Texture, lanes: Record<string, Lane>, band: CrowdArgs[6], gates: CrowdArgs[7],
+  signs: readonly SignLayout[],
 ) {
   const tier = maxCount <= LOW_QUALITY_MAX_COUNT ? "low" : "high";
   const loader = new GLTFLoader();
@@ -74,6 +76,10 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
   const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4();
   const bounds = new THREE.Sphere(new THREE.Vector3(), 1.5);
   const cat = new THREE.Vector3(), sign = new THREE.Vector3();
+  const banners = signs.filter(({ id }) => id.startsWith("sign-c_"))
+    .map(({ position: p }) => toRenderer(p.x, p.y, p.z));
+  const direction = new THREE.Vector3(), delta = new THREE.Vector3();
+  let walkSign: Three.Vector3 | null = null, guideSign: Three.Vector3 | null = null;
   const view = { eye, cat: null as Three.Vector3 | null, sign: null as Three.Vector3 | null,
     visible: (point: Three.Vector3) => point.distanceTo(eye) < 5 ||
       frustum.intersectsSphere(bounds.set(bounds.center.copy(point).addScaledVector(up, .85), 1.5)) };
@@ -81,6 +87,16 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
   const setView = (camera: Three.Camera) => {
     eye.setFromMatrixPosition(camera.matrixWorld);
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    camera.getWorldDirection(direction);
+    walkSign = null;
+    let nearest = 18;
+    for (const banner of banners) {
+      delta.subVectors(banner, eye);
+      const distance = delta.length();
+      if (distance >= nearest || delta.dot(direction) < distance * .77 || !frustum.containsPoint(banner)) continue;
+      nearest = distance;
+      walkSign = banner;
+    }
   };
   // Read the display camera even when the crowd geometry itself is outside the frustum.
   const body = legacy.group.children.find(child => child.userData.gteki_role === "ambient_crowd") as Three.Mesh;
@@ -92,12 +108,13 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
     setCameraFocus(...args: Parameters<typeof legacy.setCameraFocus>) {
       legacy.setCameraFocus(...args);
       view.cat = args[5] ? cat.copy(args[5]) : null;
-      view.sign = args[3] ? sign.copy(args[3]) : null;
+      guideSign = args[3] ? sign.copy(args[3]) : null;
       if (args[4]) setView(args[4].camera);
     },
     update(dt: number, elapsed: number) {
       legacy.update(dt, elapsed);
       if (!group.visible) return;
+      view.sign = guideSign ?? walkSign;
       modern.update(dt, elapsed, view);
       modern.group.visible = true;
     },

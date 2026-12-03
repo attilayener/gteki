@@ -158,7 +158,7 @@ function buildCommuterCrowd(
   function update(dt: number, elapsed: number, view: CrowdView) {
     const cameraMargin = (p: Three.Vector3) => Math.min(
       clearance(p, view.eye, view.cat ?? view.eye, .76),
-      view.sign ? clearance(p, view.eye, view.sign, .38) : Infinity);
+      view.sign ? clearance(p, view.eye, view.sign, .52) : Infinity);
     motion.subVectors(view.eye, previousEye);
     if (!initialized || motion.lengthSq() > .3 ** 2 || dt <= 0) motion.set(0, 0, 0);
     else motion.multiplyScalar(.36 / dt).clampLength(0, .8);
@@ -216,7 +216,7 @@ function buildCommuterCrowd(
           if (s === a.s) continue;
           const off = sample(path, s, clamp(preferred, a.off - .68 * dt, a.off + .68 * dt), next);
           const after = cameraMargin(next);
-          if (after < 0 && after <= before || neighbourMargin(next, i) < 0) continue;
+          if ((after < 0 && after <= before) || neighbourMargin(next, i) < 0) continue;
           if (retreat && step < 0) a.retreating = true;
           distance = position.distanceTo(next);
           const yaw = Math.atan2(position.x - next.x, position.z - next.z);
