@@ -485,7 +485,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
             if (Object.keys(output.modules).some((id) =>
               /\/stations\/[^/]+\/gteki\/station\.json$/.test(id) ||
               /\/stations\/shinjuku\/gteki\/(graph|pois|tenants)\.json$/.test(id) ||
-              /\/shinjuku\/gteki\/(?!assets\/look\/).*\?url/.test(id) ||
+              /\/shinjuku\/gteki\/(?!assets\/(?:look|hero-zones)\/).*\?url/.test(id) ||
               id.endsWith("/stations/shinjuku/navmesh-paths.json") ||
               id.endsWith("/stations/shinjuku/gteki/scene.ts") ||
               /\/stations\/shinjuku\/scene\/stairwell-recipe-(v2-)?(high|low)\.ts$/.test(id) ||

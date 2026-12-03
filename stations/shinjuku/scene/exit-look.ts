@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { markPostFxEmitter } from "@gteki/scene-api";
 import type { SceneContext, StationLook } from "@gteki/scene-api";
 import { OEDO_MAGENTA } from "./palette.ts";
 import { undergroundLook } from "./underground-look.ts";
@@ -321,6 +322,7 @@ export async function loadArrivalDoors(ctx: SceneContext) {
       uv.setXY(i, (260 + 248 * uv.getX(i)) / 1024, (508 - 248 * uv.getY(i)) / 768);
     }
     const material = new THREE.MeshBasicMaterial({ map: graphics, toneMapped: false });
+    if (ctx.previewNext && ctx.quality === "high") markPostFxEmitter(material, "0.35");
     departures = new THREE.Mesh(face, material);
     departures.name = "B7-departures-board";
     departures.position.set(-15.96, -41.01, -107.35);
@@ -360,6 +362,7 @@ export async function loadShaftLook(ctx: SceneContext) {
         m.envMapIntensity = newel ? .12 : .22;
         indoorBake(m, shaft.lightMap, newel ? .70 : 1.36);
       }
+      if (ctx.previewNext && ctx.quality === "high" && m.name.endsWith("_led")) markPostFxEmitter(m);
     }
   });
   return { root: shaft.root, dispose() { for (const resource of resources) resource.dispose(); } };
