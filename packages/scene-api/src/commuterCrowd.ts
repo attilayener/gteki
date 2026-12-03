@@ -87,7 +87,8 @@ function buildCommuterCrowd(
     return { path, end, s, off, preferred, position, flow, yieldOffset: null as number | null,
       yaw: Math.atan2(position.x - ahead.x, position.z - ahead.z),
       stride: 1.08 + .20 * ((i * 7) % 13) / 12, pace: .94 + .26 * ((i * 5) % 11) / 10,
-      waiting: !!lane.waiting, retreating: false, phase: (i * .381966) % 1, feet: [makeFoot(), makeFoot()], gait: 0, initialized: false };
+      waiting: !!lane.waiting, retreating: false, stalled: 0, phase: (i * .381966) % 1,
+      feet: [makeFoot(), makeFoot()], gait: 0, initialized: false };
   }));
 
   const data = new Float32Array(people.length * joints.length * 16);
@@ -222,9 +223,11 @@ function buildCommuterCrowd(
         const sign = a.waiting ? -1 : a.retreating ? -a.flow : a.flow;
         const ahead = a.s + sign * 1.15;
         const catBefore = catMargin(position);
+        const catAhead = catPathMargin(position);
+        const startS = a.s;
         sample(path, ahead, a.preferred, probe);
         if (catBefore > 1.5) a.yieldOffset = null;
-        if (a.yieldOffset === null && catBefore < 1.45 && catPathMargin(probe) < .48) {
+        if (a.yieldOffset === null && catBefore < 1.45 && Math.min(catPathMargin(probe), catAhead) < .48) {
           // Commit to the available side until the cat has passed.
           let best = -Infinity;
           for (const offset of [sign * .84, -sign * .84]) {
@@ -255,9 +258,9 @@ function buildCommuterCrowd(
           const catAfter = catMargin(next);
           if ((catAfter < 0 && catAfter <= catBefore) || neighbourMargin(next, i) < 0) continue;
           const projected = catPathMargin(next);
-          if (yielding && projected < 0 && projected <= catPathMargin(position)) continue;
+          if (yielding && projected < 0 && projected <= catAhead) continue;
           if (after < 0 && after <= before && !(yielding && catAfter > catBefore && catBefore < .5)) continue;
-          if (retreat && step * sign < 0) a.retreating = true;
+          if ((retreat || yielding) && step * sign < 0 && !a.waiting) a.retreating = !a.retreating;
           distance = position.distanceTo(next);
           // Keep facing along the route during the side step.
           sample(path, s - sign * .2, off, probe);
@@ -268,6 +271,16 @@ function buildCommuterCrowd(
           a.s = s;
           position.copy(next);
           break;
+        }
+        a.stalled = Math.abs(a.s - startS) < dt * .15 ? a.stalled + dt : 0;
+        if (!a.waiting && a.stalled > .35 && people.some((other, j) => j < i && !other.waiting &&
+          other.path === path && other.flow === -a.flow && (other.s - a.s) * sign > 0 &&
+          position.distanceToSquared(other.position) < 1.35 ** 2)) {
+          // At a single-file pinch, one stream turns back so the other can clear it.
+          a.flow = -a.flow;
+          a.preferred = -a.preferred;
+          a.retreating = false;
+          a.stalled = 0;
         }
       }
       const stride = a.stride, idle = Math.sin(elapsed * 2 + i * 2.39);
@@ -352,7 +365,15 @@ function buildCommuterCrowd(
     palette.needsUpdate = shadows.instanceMatrix.needsUpdate = true;
   }
 
-  return { group, people, update, dispose() {
+  return { group, people, update,
+    blocksCatMove(from: Three.Vector3, to: { x: number; y: number; z: number }) {
+      return people.some(({ position: p }) => {
+        if (Math.abs(p.y - to.y) > .55) return false;
+        const next = (p.x - to.x) ** 2 + (p.z - to.z) ** 2;
+        return next < catClearance ** 2 && next < (p.x - from.x) ** 2 + (p.z - from.z) ** 2;
+      });
+    },
+    dispose() {
     geometry.dispose();
     palette.dispose();
     material.dispose();

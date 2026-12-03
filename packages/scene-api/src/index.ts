@@ -118,6 +118,8 @@ export interface StationScene {
     (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
+  /** Prevent the cat from entering an occupied space while a commuter yields. */
+  blocksCatMove?(from: THREE.Vector3, to: { x: number; y: number; z: number }): boolean;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {

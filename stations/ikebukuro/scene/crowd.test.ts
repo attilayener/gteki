@@ -33,18 +33,21 @@ it("keeps Central B1 commuters separated and out of the camera-to-cat corridor f
   }));
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
   const crowd = buildCommuterCrowd(THREE, centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes), models, "low", new THREE.Texture(), shadow);
-  const eye = toRenderer(-22.9, 70.3, 28.36), cat = toRenderer(-24.1, 70.2, 28.13);
+  const eye = toRenderer(-23.76, 69.47, 28.36), cat = toRenderer(-25, 70, 27.91);
   const view = { eye, cat, sign: null, visible: (point: THREE.Vector3) => point.distanceTo(eye) < 42 };
   const segment = cat.clone().sub(eye).setY(0), delta = new THREE.Vector3(), start = cat.clone();
-  const catDirection = new THREE.Vector3(-.92, 0, .39);
+  const catDirection = new THREE.Vector3(-.92, 0, -.39);
+  const nextCat = cat.clone();
   let separation = Infinity, camera = Infinity, catDistance = Infinity, slide = 0, idleSamples = 0;
   const centers = crowd.people.map(person => person.position.clone());
   const previous = crowd.people.map(person => person.feet.map(() => new THREE.Vector3()));
   const wasPlanted = crowd.people.map(person => person.feet.map(() => false));
   const stopped = crowd.people.map(() => 0);
   for (let frame = 0; frame < 3600; frame++) {
-    const travel = 4 * (1 - Math.cos(frame / 60 * .22));
-    cat.copy(start).addScaledVector(catDirection, travel);
+    const travel = Math.min(2.84, frame * .88 / 60);
+    nextCat.copy(start).addScaledVector(catDirection, travel);
+    nextCat.sub(cat).clampLength(0, .88 / 60).add(cat);
+    if (!crowd.blocksCatMove(cat, nextCat)) cat.copy(nextCat);
     eye.copy(cat).sub(segment).setY(28.36);
     crowd.update(1 / 60, frame / 60, view);
     crowd.people.forEach((person, i) => {
@@ -102,6 +105,7 @@ it("keeps Central B1 commuters separated and out of the camera-to-cat corridor f
   expect(sidestep).toBeGreaterThanOrEqual(.6);
   expect(nearest).toBeGreaterThanOrEqual(.76);
   expect(walker!.position.x).toBeLessThan(cat.x - .76);
+  expect(encounter.blocksCatMove(cat, walker!.position)).toBe(true);
   encounter.dispose();
 });
 

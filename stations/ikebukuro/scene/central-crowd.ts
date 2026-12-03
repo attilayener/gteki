@@ -110,6 +110,7 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
   modern.group.visible = false;
   return {
     ...legacy, group,
+    blocksCatMove: (...args: Parameters<typeof modern.blocksCatMove>) => group.visible && modern.blocksCatMove(...args),
     setCameraFocus(...args: Parameters<typeof legacy.setCameraFocus>) {
       legacy.setCameraFocus(...args);
       guideSign = args[3] ? sign.copy(args[3]) : null;

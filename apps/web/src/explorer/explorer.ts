@@ -4179,6 +4179,8 @@ export class Explorer {
     }
     const ground = this.groundAt(target.x, this.pos.y + DEFAULT_GROUND.stepUp + 0.05, target.z, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
     if (!acceptGround(this.pos.y, ground)) return;
+    target.y = ground!;
+    if (this.catAvatar && this.stationScene?.blocksCatMove?.(this.pos, target)) return;
     this.pos.set(target.x, THREE.MathUtils.damp(this.pos.y, ground!, 18, dt), target.z);
   }
 
@@ -4209,7 +4211,10 @@ export class Explorer {
     const total = g.cum[g.cum.length - 1]!;
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
-    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    const distance = g.paused || verbPlaying ? 0 : pacedDistance(g.s, dt, this.tier, g.spans);
+    const blocked = this.catAvatar && this.stationScene?.blocksCatMove?.(this.pos,
+      samplePolyline(g.pts, g.cum, Math.min(total, g.stops[0]?.s ?? total, g.s + distance)));
+    const stopped = g.paused || verbPlaying || blocked ? null : advanceGuide(g, distance, total);
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
