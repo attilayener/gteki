@@ -35,26 +35,18 @@ root = bpy.data.objects.new(ASSET, None)
 scene.collection.objects.link(root)
 image = bpy.data.images.new("B1 UV1 Cycles bake", SIZE, SIZE, alpha=False, float_buffer=True)
 receivers = []
-ceiling_band = [data["floor"] + 2, data["ceiling"] + .45]
+ceiling_height = data["ceiling"]
 for surface in data["surfaces"]:
     name = surface["name"]
     ceiling = name == "mat.ceiling"
     vertices, indices = surface["vertices"], surface["indices"]
     faces = [indices[i:i+3] for i in range(0, len(indices), 3)]
-    # World-planar charts interpolate across the explorer's subsequent stairwell cuts.
-    # The steep returns stay on the procedural ceiling in the explorer.
-    if ceiling:
-        faces = [f for f in faces if all(ceiling_band[0] <= vertices[i][2] <= ceiling_band[1] for i in f)
-                 and (Vector(vertices[f[1]]) - Vector(vertices[f[0]])).cross(
-                     Vector(vertices[f[2]]) - Vector(vertices[f[0]])).normalized().z < -.7]
-        if not faces:
-            continue
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     obj = bpy.data.objects.new("VIS_" + name.removeprefix("mat."), mesh)
     scene.collection.objects.link(obj)
-    mat = bpy.data.materials.new(name)
+    mat = bpy.data.materials.new("gteki_b1_" + name.removeprefix("mat."))
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (.56, .53, .48, 1) if ceiling or name == "mat.wall" else (.32, .30, .27, 1)
@@ -73,7 +65,7 @@ points = [obj.data.vertices[loop.vertex_index].co for obj in receivers for loop 
 lo = [min(p[i] for p in points) for i in range(2)]
 span = [max(p[i] for p in points) - lo[i] for i in range(2)]
 for obj in receivers:
-    ceiling = obj.data.materials[0].name.startswith("mat.ceiling")
+    ceiling = obj.data.materials[0].name.startswith("gteki_b1_ceiling")
     tile = .5 if ceiling else 0
     inset = 12 / SIZE
     base = obj.data.uv_layers.new(name="Surface")
@@ -136,7 +128,7 @@ positions = [doc["accessors"][p["attributes"]["POSITION"]] for p in primitives]
 bounds = {key: [fn(a[key][i] for a in positions) for i in range(3)] for key, fn in (("min", min), ("max", max))}
 triangles = sum(doc["accessors"][p["indices"]]["count"] // 3 for p in primitives)
 doc["nodes"][doc["scenes"][0]["nodes"][0]]["extras"] = {
-    "projection": {"origin": lo, "span": span, "inset": inset, "ceilingBand": ceiling_band},
+    "projection": {"origin": lo, "span": span, "inset": inset, "ceilingHeight": ceiling_height},
     "gteki": {
         "contract": CONTRACT, "id": ASSET, "family": "concourse", "variant": "b1", "version": "0.1.0",
         "generator": "tools/blender/build_shinjuku_b1_look.py", "params": {"allow_below_floor": True},

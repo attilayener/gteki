@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import type { SceneContext } from "@gteki/scene-api";
 import type { HeroZone } from "@gteki/scene-api/hero-zones";
 
-type Projection = { origin: [number, number]; span: [number, number]; inset: number; ceilingBand: [number, number] };
+type Projection = { origin: [number, number]; span: [number, number]; inset: number; ceilingHeight: number };
 
 export function b1HeroZone(ctx: SceneContext, level: THREE.Group): HeroZone {
   const T = ctx.THREE;
@@ -19,7 +19,7 @@ export function b1HeroZone(ctx: SceneContext, level: THREE.Group): HeroZone {
         ctx.loadGlb("assets/hero-zones/b1/gteki_shinjuku_b1.glb"),
         ctx.loadTexture("assets/hero-zones/b1/b1-lightmap.jpg", { flipY: false }),
       ]);
-      const { origin, span, inset, ceilingBand } = scene.children[0]!.userData.projection as Projection;
+      const { origin, span, inset, ceilingHeight } = scene.children[0]!.userData.projection as Projection;
       const materials = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
       return {
         mount() {
@@ -38,7 +38,7 @@ export function b1HeroZone(ctx: SceneContext, level: THREE.Group): HeroZone {
                 shader.uniforms.b1Atlas = { value: lightMap };
                 shader.uniforms.b1Bounds = { value: new T.Vector4(...origin, ...span) };
                 shader.uniforms.b1Inset = { value: inset };
-                shader.uniforms.b1Ceiling = { value: new T.Vector2(...ceilingBand) };
+                shader.uniforms.b1Ceiling = { value: ceilingHeight };
                 shader.vertexShader = `varying vec3 vB1Point;\n${shader.vertexShader}`.replace("#include <worldpos_vertex>", `
                   #include <worldpos_vertex>
                   vec4 b1Point = vec4(transformed, 1.);
@@ -51,12 +51,12 @@ export function b1HeroZone(ctx: SceneContext, level: THREE.Group): HeroZone {
                   uniform sampler2D b1Atlas;
                   uniform vec4 b1Bounds;
                   uniform float b1Inset;
-                  uniform vec2 b1Ceiling;
+                  uniform float b1Ceiling;
                   ${shader.fragmentShader}`.replace("#include <opaque_fragment>", `
                   vec2 b1Local = (vec2(vB1Point.x, -vB1Point.z) - b1Bounds.xy) / b1Bounds.zw;
                   if (all(greaterThanEqual(b1Local, vec2(0.))) && all(lessThanEqual(b1Local, vec2(1.)))
-                      ${ceiling ? `&& vB1Point.y >= b1Ceiling.x && vB1Point.y <= b1Ceiling.y
-                      && inverseTransformDirection(nonPerturbedNormal, viewMatrix).y < -.7` : ""}) {
+                      ${ceiling ? `&& abs(vB1Point.y - b1Ceiling) < .001
+                      && inverseTransformDirection(nonPerturbedNormal, viewMatrix).y < -.999` : ""}) {
                     vec2 b1Uv = vec2(${ceiling ? ".5" : "0."} + b1Inset + b1Local.x * (.5 - 2. * b1Inset),
                       1. - b1Inset - b1Local.y * (1. - 2. * b1Inset));
                     vec3 b1Cycles = texture2D(b1Atlas, b1Uv).rgb;
