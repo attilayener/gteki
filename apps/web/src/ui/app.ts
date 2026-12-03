@@ -120,6 +120,7 @@ export class App {
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
+  private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
   private railRide: RailRideDemo | null = null;
@@ -498,7 +499,10 @@ export class App {
     label.htmlFor = input.id;
     results.id = `gteki-${which}-listbox`;
     applyAria(input, inputAria(COMBO_CLOSED, results.id));
-    input.addEventListener("input", () => this.renderResults(which));
+    input.addEventListener("input", () => {
+      this.editingSearch[which] = true;
+      this.renderResults(which);
+    });
     input.addEventListener("focus", () => {
       if (which === "to") this.loadOtherDirectories();
       this.renderResults(which);
@@ -741,6 +745,7 @@ export class App {
     this.closeResults("to");
     this.ui.fromInput.value = this.originLabel();
     this.ui.toInput.value = this.destinationLabel();
+    this.editingSearch.from = this.editingSearch.to = false;
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
@@ -953,7 +958,16 @@ export class App {
     const barrierFree = this.s.filter === "barrier_free";
     const category = this.s.filter === "barrier_free" ? null : this.s.filter;
     const categories = category ? [category] : undefined;
-    const nearby = barrierFree ? barrierFreeResults(this.s.loaded.bundle, this.s.search, this.s.router, this.s.origin, q, this.s.lang, this.profile()) : null;
+    // The field can show a localized or decorated label that is not indexed.
+    const picked = this.editingSearch[which] ? null
+      : which === "to" ? this.s.destination : this.s.origin?.kind === "poi" ? this.s.origin.poi : null;
+    const tenant = which === "to" ? this.s.destinationTenant : null;
+    const pickedHit: SearchHit | null = picked ? {
+      poi: picked, score: 0, matched: "", routable: picked.connectorNodeIds.length > 0,
+      tenant: tenant ? { id: tenant.id, ...tenantLabel(tenant, this.s.lang) } : undefined,
+    } : null;
+    const nearby = barrierFree ? barrierFreeResults(this.s.loaded.bundle, this.s.search, this.s.router, this.s.origin, picked ? "" : q, this.s.lang, this.profile())
+      .filter((hit) => !picked || hit.poi === picked) : null;
     const groups = q || barrierFree ? null : emptySuggestions(this.s.loaded.bundle.pois, which, {
       filter: category, recentIds: readRecent(safeStorage(), this.s.entry!.key),
       limit: this.s.openNow ? this.s.loaded.bundle.pois.length : undefined,
@@ -966,7 +980,8 @@ export class App {
         : which === "from" ? this.t.suggestPopularFrom : this.t.suggestPopularTo);
       suggestionIndex += group.pois.length;
     }
-    let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (q
+    let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (pickedHit
+      ? (category && category !== pickedHit.poi.category ? [] : [pickedHit]) : q
       // Open now filters after ranking, so it ranks every candidate: a closed shop must not use up the list (#724 review).
       ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
       : (groups ?? []).flatMap((group) => group.pois.map((poi) => ({ poi, score: 0, matched: "", routable: true }))));
@@ -993,7 +1008,7 @@ export class App {
         previous = title;
       });
     }
-    if (which === "to" && q && !barrierFree) {
+    if (which === "to" && q && !pickedHit && !barrierFree) {
       for (const entry of this.s.entries) {
         if (entry.synthetic || entry.key === this.s.entry?.key) continue;
         const directory = this.directories.get(entry.key);
@@ -1012,7 +1027,8 @@ export class App {
     if (hits.length === 0) {
       // Nothing in the filtered category: say how many the other categories have, and offer to drop the filter.
       const elsewhere = q && this.s.filter
-        ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang }).filter(notClosed).slice(0, 8).length
+        ? pickedHit ? Number(notClosed(pickedHit))
+          : this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang }).filter(notClosed).slice(0, 8).length
         : 0;
       const none = el("div", "result empty", this.t.noResults);
       if (elsewhere > 0) {

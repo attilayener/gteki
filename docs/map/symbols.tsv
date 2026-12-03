@@ -928,6 +928,8 @@ createRouter	function	packages/navigation/src/router.ts
 createRouterForTest	function	packages/navigation/src/router.ts
 assembleSnapPath	function	packages/navigation/src/snap-path.ts
 snapJoinKey	function	packages/navigation/src/snap-path.ts
+HeroZone	interface	packages/scene-api/src/hero-zones.ts
+streamHeroZones	function	packages/scene-api/src/hero-zones.ts
 AcousticZone	type	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
@@ -1095,6 +1097,8 @@ yawToward	const	stations/ikebukuro/pipeline/walker_replay.ts
 AmbienceInput	interface	stations/ikebukuro/scene/ambience.ts
 createAmbience	function	stations/ikebukuro/scene/ambience.ts
 noiseBuffer	function	stations/ikebukuro/scene/ambience.ts
+applyCentralLook	function	stations/ikebukuro/scene/central-look.ts
+buildCentralLook	function	stations/ikebukuro/scene/central-look.ts
 buildTactile	function	stations/ikebukuro/scene/central-tactile.ts
 BLOCKER_REACH_M	const	stations/ikebukuro/scene/context.ts
 CONTEXT_GATE	const	stations/ikebukuro/scene/context.ts
@@ -1289,8 +1293,16 @@ buildRailScene	function	stations/ikebukuro/scene/rail.ts
 railBundle	function	stations/ikebukuro/scene/rail.ts
 buildJr	function	stations/ikebukuro/scene/rail/jr.ts
 assembleCollision	function	stations/ikebukuro/scene/scene.ts
+assembleCollision	function	stations/ikebukuro/scene/scene.ts
+assembleCollision	function	stations/ikebukuro/scene/scene.ts
+buildScene	function	stations/ikebukuro/scene/scene.ts
+buildScene	function	stations/ikebukuro/scene/scene.ts
 buildScene	function	stations/ikebukuro/scene/scene.ts
 generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
+generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
+generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
+tileCollision	function	stations/ikebukuro/scene/scene.ts
+tileCollision	function	stations/ikebukuro/scene/scene.ts
 tileCollision	function	stations/ikebukuro/scene/scene.ts
 COMPACT_NAME_SCALE	const	stations/ikebukuro/scene/signs.ts
 EXIT_EN_EM	const	stations/ikebukuro/scene/signs.ts
@@ -1437,6 +1449,7 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shoot	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
+b1HeroZone	function	stations/shinjuku/scene/b1-lightmap.ts
 PrepareOptions	interface	stations/shinjuku/scene/build-cache.ts
 PreparedLayout	interface	stations/shinjuku/scene/build-cache.ts
 clearLayoutCache	function	stations/shinjuku/scene/build-cache.ts

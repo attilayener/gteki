@@ -297,6 +297,7 @@ function attachSurfaceData(THREE: ThreeNS, byRole: Map<string, THREE_NS.Mesh[]>)
     const idx = m.geometry.index;
     m.geometry.setAttribute("aNose", new THREE.BufferAttribute(noseDistances(worldPositions(THREE, m), idx ? idx.array : null), 1));
   }
+  return floors;
 }
 
 /** Small studio-like environment for reflections, built with ctx.THREE (no example imports). */
@@ -626,7 +627,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     enuToRenderer: ctx.enuToRenderer,
     fenceCollider: fences.collider,
   });
-  attachSurfaceData(THREE, meshesByRole);
+  const floors = attachSurfaceData(THREE, meshesByRole);
   root.add(gltf.scene, ...extra);
   const backingPositions = underfloorBacking.triangles.flatMap(({ enu }) => enu.flatMap(([x, y, z]) =>
     ctx.enuToRenderer({ x: x!, y: y!, z: z! })));
@@ -785,6 +786,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
+  let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
+  if (ctx.previewNext && baked) {
+    const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
+    centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
+    mats.setCentralWallFinish();
+    applyCentralLook(mats.byRole, centralLook);
+  }
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
@@ -969,6 +977,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       }
       crowd.dispose();
       mats.dispose();
+      centralLook?.lamps.dispose();
+      centralLook?.joints.dispose();
       finishes.dispose();
       kit.dispose();
       columnKit.dispose();
