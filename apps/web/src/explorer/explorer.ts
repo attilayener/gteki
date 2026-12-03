@@ -4407,10 +4407,14 @@ export class Explorer {
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
-    // The wide portrait release needs extra clearance above the last tread.
-    const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
-      * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
-    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landing;
+    const release = 1 - ride;
+    const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) : 0;
+    const landing = landingStart * (1 - THREE.MathUtils.smoothstep(release, 0.035, 0.38));
+    // After a descent, the trailing lens is still over the moving treads as the cat crosses the landing.
+    const liftFade = this.escalatorAxis.y < 0
+      ? THREE.MathUtils.smoothstep(release, 0.75, 1)
+      : THREE.MathUtils.smoothstep(release, 0.035, 0.38);
+    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landingStart * (1 - liftFade);
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
     const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0)), arrivalPose.height, arrival);
     const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
