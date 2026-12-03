@@ -44,7 +44,7 @@ test("search panel folds while walking @phone", async ({ page }, info) => {
 test("greybox badge clears the guide HUD @phone", async ({ page }, info) => {
   await openStation(page, "ikebukuro");
   await chooseBySearch(page, "from", "中央2", /JR 中央2改札/);
-  await chooseBySearch(page, "to", "35", /^35番出口$/);
+  await chooseBySearch(page, "to", "35", /^Exit 35$/);
   await page.locator(".sheet .card.route button.primary").click();
   await expect.poll(() => hooks.mode(page)).toBe("guide");
 

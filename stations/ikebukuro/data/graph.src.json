@@ -27784,6 +27784,15 @@
      "derivation": "GTEki-authored (merchant scene lead, #209): which surveyed openings get a shopfront and its plain-text sign. kind=placeholder: original illustrative shops (示意店面), no POI, connector or route. kind=real: ルミネ池袋 at the JR South Gate, position printed-relative (「JR池袋駅南改札、正面右手よりすぐ」), not surveyed (director ruling R1, field check FC-MER-01). Visual only, drawn by scene/kit_shops.ts, no colliders"
    },
    {
+     "id": "central-kit-placements",
+     "path": "scene/central-kit-placements.json",
+     "sourceIds": [
+       "plateau-ubld-13116"
+     ],
+     "modified": true,
+     "derivation": "GTEki-authored Central B1 preview placements fitted to the PLATEAU column, opening and ceiling survey and the existing B1 graph. Visual only. 出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成"
+   },
+   {
      "id": "identity",
      "path": "scene/identity.json",
      "sourceIds": [

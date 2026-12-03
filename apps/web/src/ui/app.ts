@@ -120,6 +120,7 @@ export class App {
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
+  private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
   private railRide: RailRideDemo | null = null;
@@ -132,6 +133,8 @@ export class App {
     toNote: el("p", "field-note"),
     fromResults: el("div", "results"),
     toResults: el("div", "results"),
+    fields: el("div", "fields"),
+    filterRow: el("div", "filter-row"),
     categoryFilter: el("select", "category-filter"),
     openNowFilter: el("input", "open-now-filter"),
     openNowLabel: el("span"),
@@ -143,7 +146,7 @@ export class App {
     sheet: el("section", "sheet"),
     hud: el("div", "hud"),
     topbar: el("header", "topbar"),
-    minimap: new Minimap(() => this.explorer.getPose()),
+    minimap: new Minimap(() => this.explorer.getPose(), () => this.explorer.previewNext),
     coverage: el("dialog", "coverage"),
     toast: el("div", "toast"),
     langBtn: el("button", "ghost lang"),
@@ -243,6 +246,7 @@ export class App {
     this.renderStationSelect();
     if (typeof matchMedia === "function") {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
+      matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
     const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
@@ -259,6 +263,7 @@ export class App {
   private layout(): void {
     this.root.innerHTML = "";
     this.root.className = "app";
+    this.root.dataset.mode = "overview";
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");
@@ -313,7 +318,7 @@ export class App {
     swap.title = this.t.swap;
     swap.setAttribute("aria-label", this.t.swap);
     swap.addEventListener("click", () => this.swap());
-    const fields = el("div", "fields");
+    const fields = this.ui.fields;
     fields.append(fromRow, toRow, swap);
     // #213: narrow both search lists to one POI category. Only the loaded station's own categories are offered.
     this.ui.categoryFilter.addEventListener("change", () => {
@@ -327,7 +332,7 @@ export class App {
         this.renderResults("to");
       }
     });
-    const filterRow = el("div", "filter-row");
+    const filterRow = this.ui.filterRow;
     this.ui.openNowFilter.type = "checkbox";
     this.ui.openNowFilter.checked = this.s.openNow;
     this.ui.openNowFilter.addEventListener("change", () => {
@@ -494,7 +499,10 @@ export class App {
     label.htmlFor = input.id;
     results.id = `gteki-${which}-listbox`;
     applyAria(input, inputAria(COMBO_CLOSED, results.id));
-    input.addEventListener("input", () => this.renderResults(which));
+    input.addEventListener("input", () => {
+      this.editingSearch[which] = true;
+      this.renderResults(which);
+    });
     input.addEventListener("focus", () => {
       if (which === "to") this.loadOtherDirectories();
       this.renderResults(which);
@@ -555,6 +563,7 @@ export class App {
     this.explorer.cancelPendingLoad(entry.key);
     if (!this.coldOpen) this.explorer.coldOpenStreetEnding = false;
     this.s.entry = entry;
+    this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
@@ -736,6 +745,7 @@ export class App {
     this.closeResults("to");
     this.ui.fromInput.value = this.originLabel();
     this.ui.toInput.value = this.destinationLabel();
+    this.editingSearch.from = this.editingSearch.to = false;
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
@@ -818,7 +828,19 @@ export class App {
 
   // ---- Search ----------------------------------------------------------------------
 
+  private positionSearchFilters(): void {
+    const { fields, filterRow } = this.ui;
+    if (this.s.entry?.key === "ikebukuro" && typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches) {
+      fields.before(filterRow);
+    } else {
+      fields.after(filterRow);
+    }
+  }
+
   private poiName(p: Poi): string {
+    if (this.s.entry?.key === "ikebukuro" && this.s.lang === "en" && p.category === "exit" && this.s.loaded) {
+      return poiLabel(this.s.loaded.bundle, p, this.s.lang, this.t);
+    }
     return pick(p.names, this.s.lang) || p.id;
   }
 
@@ -936,7 +958,16 @@ export class App {
     const barrierFree = this.s.filter === "barrier_free";
     const category = this.s.filter === "barrier_free" ? null : this.s.filter;
     const categories = category ? [category] : undefined;
-    const nearby = barrierFree ? barrierFreeResults(this.s.loaded.bundle, this.s.search, this.s.router, this.s.origin, q, this.s.lang, this.profile()) : null;
+    // The field can show a localized or decorated label that is not indexed.
+    const picked = this.editingSearch[which] ? null
+      : which === "to" ? this.s.destination : this.s.origin?.kind === "poi" ? this.s.origin.poi : null;
+    const tenant = which === "to" ? this.s.destinationTenant : null;
+    const pickedHit: SearchHit | null = picked ? {
+      poi: picked, score: 0, matched: "", routable: picked.connectorNodeIds.length > 0,
+      tenant: tenant ? { id: tenant.id, ...tenantLabel(tenant, this.s.lang) } : undefined,
+    } : null;
+    const nearby = barrierFree ? barrierFreeResults(this.s.loaded.bundle, this.s.search, this.s.router, this.s.origin, picked ? "" : q, this.s.lang, this.profile())
+      .filter((hit) => !picked || hit.poi === picked) : null;
     const groups = q || barrierFree ? null : emptySuggestions(this.s.loaded.bundle.pois, which, {
       filter: category, recentIds: readRecent(safeStorage(), this.s.entry!.key),
       limit: this.s.openNow ? this.s.loaded.bundle.pois.length : undefined,
@@ -949,7 +980,8 @@ export class App {
         : which === "from" ? this.t.suggestPopularFrom : this.t.suggestPopularTo);
       suggestionIndex += group.pois.length;
     }
-    let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (q
+    let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (pickedHit
+      ? (category && category !== pickedHit.poi.category ? [] : [pickedHit]) : q
       // Open now filters after ranking, so it ranks every candidate: a closed shop must not use up the list (#724 review).
       ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
       : (groups ?? []).flatMap((group) => group.pois.map((poi) => ({ poi, score: 0, matched: "", routable: true }))));
@@ -976,7 +1008,7 @@ export class App {
         previous = title;
       });
     }
-    if (which === "to" && q && !barrierFree) {
+    if (which === "to" && q && !pickedHit && !barrierFree) {
       for (const entry of this.s.entries) {
         if (entry.synthetic || entry.key === this.s.entry?.key) continue;
         const directory = this.directories.get(entry.key);
@@ -995,7 +1027,8 @@ export class App {
     if (hits.length === 0) {
       // Nothing in the filtered category: say how many the other categories have, and offer to drop the filter.
       const elsewhere = q && this.s.filter
-        ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang }).filter(notClosed).slice(0, 8).length
+        ? pickedHit ? Number(notClosed(pickedHit))
+          : this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang }).filter(notClosed).slice(0, 8).length
         : 0;
       const none = el("div", "result empty", this.t.noResults);
       if (elsewhere > 0) {
@@ -1040,7 +1073,7 @@ export class App {
       const description = h.poi.descriptions?.find((d) => d.lang === this.s.lang)?.text;
       const tags = h.tenant
         ? tenantResultTags(h, this.s.lang, this.t)
-        : [floor, h.matched && h.matched !== this.poiName(h.poi) && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
+        : [floor, h.matched && h.matched !== name.textContent && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
       const distance = nearby?.[i];
       if (distance) {
         if (!floor) {
@@ -1694,10 +1727,6 @@ export class App {
         this.explorer.setGuideTier(next);
         writeGuideTier(next);
         showSpeed();
-        if (pausedByMenu) {
-          pausedByMenu = false;
-          setPaused(false);
-        }
       });
       const stop = el("button", "ghost", t.exitGuide);
       stop.addEventListener("click", () => this.explorer.stopGuide());
@@ -2152,6 +2181,13 @@ export class App {
         const rights = entryRightsLabels(g.sources, this.t).filter((label) => label !== this.t.rightsOwnerOverride);
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
+      }
+      if (this.explorer.previewNext && this.s.entry?.key === "shinjuku") {
+        void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
+          for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {
+            src.append(el("li", undefined, line.slice(line.indexOf(': "') + 2)));
+          }
+        });
       }
       d.append(src);
       // Third-party 3D model credits (#854): the upstream credit line verbatim with source, author and licence links.

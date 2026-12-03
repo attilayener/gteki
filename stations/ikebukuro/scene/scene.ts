@@ -3,6 +3,7 @@
 // Uses ctx.THREE so it shares the explorer's three instance.
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { markPostFxEmitter } from "@gteki/scene-api";
 import { ENV_INTENSITY, createMaterials } from "./materials.ts";
 import { type FinishManifest, loadFinishPacks } from "./finishes.ts";
 import { buildFloorIndex, noseDistances, wallFloorAttribute } from "./geomattrs.ts";
@@ -296,6 +297,7 @@ function attachSurfaceData(THREE: ThreeNS, byRole: Map<string, THREE_NS.Mesh[]>)
     const idx = m.geometry.index;
     m.geometry.setAttribute("aNose", new THREE.BufferAttribute(noseDistances(worldPositions(THREE, m), idx ? idx.array : null), 1));
   }
+  return floors;
 }
 
 /** Small studio-like environment for reflections, built with ctx.THREE (no example imports). */
@@ -581,7 +583,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   // Kit finish packs (scene/finishes.json, empty today): a role without one keeps its procedural texture.
   const finishes = await loadFinishPacks(THREE, ctx, finishManifest as FinishManifest, low);
-  const mats = createMaterials(THREE, low, finishes.packs);
+  const mats = createMaterials(THREE, low, finishes.packs, ctx.previewNext);
+  if (ctx.previewNext && !low) markPostFxEmitter(mats.byRole.light_fixtures);
   const root = new THREE.Group();
   root.name = "ikebukuro";
   // These flights have surveyed stair meshes. Keep the generated support, but omit the overlapping
@@ -607,7 +610,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
   const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low, graph as unknown as KitGraph);
-  const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest, (columnsFile as unknown as ColumnsFile).columns, low);
+  const centralKit = ctx.previewNext ? (await import("./central-kit.ts")).default : null;
+  const columns = (columnsFile as unknown as ColumnsFile).columns;
+  const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
+    centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
   // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings; they never enter the walker's world.
   const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest,
     [...(shopPlacements as unknown as { shops: Shop[] }).shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
@@ -621,7 +627,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     enuToRenderer: ctx.enuToRenderer,
     fenceCollider: fences.collider,
   });
-  attachSurfaceData(THREE, meshesByRole);
+  const floors = attachSurfaceData(THREE, meshesByRole);
   root.add(gltf.scene, ...extra);
   const backingPositions = underfloorBacking.triangles.flatMap(({ enu }) => enu.flatMap(([x, y, z]) =>
     ctx.enuToRenderer({ x: x!, y: y!, z: z! })));
@@ -775,10 +781,18 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
 
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
-  const signs = buildSigns(THREE, (signage as { signs: SignSpec[] }).signs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
+  const signSpecs = (signage as { signs: SignSpec[] }).signs;
+  const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
     signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
+  let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
+  if (ctx.previewNext && baked) {
+    const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
+    centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
+    mats.setCentralWallFinish();
+    applyCentralLook(mats.byRole, centralLook);
+  }
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
@@ -824,6 +838,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Batch collision by role/source/side; the explorer prepares each batch's triangle BVH at load.
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
+  const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles);
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
@@ -962,6 +977,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       }
       crowd.dispose();
       mats.dispose();
+      centralLook?.lamps.dispose();
+      centralLook?.joints.dispose();
       finishes.dispose();
       kit.dispose();
       columnKit.dispose();
@@ -971,6 +988,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       signs.dispose();
       envTarget.dispose();
       lightmap?.dispose();
+      disposeCentralKit?.();
       disposePortalCuts(x39Cut);
       gltf.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
       for (const e of extra) e.geometry.dispose();

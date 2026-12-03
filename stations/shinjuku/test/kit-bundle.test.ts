@@ -192,6 +192,26 @@ describe("the shipped mobile kit bundle dresses the escalators", () => {
     }
   });
 
+  it("preserves the B1–B4 escalator glass swatch through the runtime stairwell cut", () => {
+    const layer = on.root.getObjectByName("kit-swap")!;
+    const ride = report.placed.find((p) => p.anchorKey === "e:6113a2285c9143b9854ec8473455c64c")!;
+    report.lod!.update({ x: ride.position[0], y: -ride.position[2], z: ride.position[1] });
+    const glass = layer.children.find((g) => g.visible && g.name.startsWith("kit-near:"))!
+      .getObjectByName(`kit:${ride.floorId}:gteki_palette_blend`) as THREE.Mesh;
+    const original = glass.geometry.getAttribute("uv");
+    const cut = cutStairwells(on.root, stairwellWells(bundle, () => true), { tier: "low", walkable: new Set(on.walkable) });
+    try {
+      const uv = glass.geometry.getAttribute("uv");
+      expect(uv).not.toBe(original);
+      // gteki_glass_clear in the shipped atlas: cell (11, 1), using the 4px swatch
+      // centers from tools/blender/gteki_assets/materials.py in glTF UV coordinates.
+      const glassSwatch = [46 / 64, 6 / 64];
+      for (let i = 0; i < uv.count; i++) {
+        expect([uv.getX(i), uv.getY(i)]).toEqual(glassSwatch);
+      }
+    } finally { cut.dispose(); }
+  });
+
   it("never turns the additional fallback representation into runtime slab bands or guard colliders", () => {
     const layer = new THREE.Group();
     for (const child of on.root.getObjectByName("kit-swap")!.children) {

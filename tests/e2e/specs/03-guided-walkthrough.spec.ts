@@ -20,8 +20,8 @@ const FLOW_ONLY = !!process.env.GTEKI_GUIDE_FLOW_ONLY;
  */
 const walks: Record<StationKey, { from: [string, RegExp]; to: [string, RegExp]; label: string; gpuOnly?: string }[]> = {
   ikebukuro: [
-    { from: ["中央2", /JR 中央2改札/], to: ["35", /^35番出口$/], label: "jrc2-exit35" },
-    { from: ["西口（地下）", /^西口（地下）$/], to: ["4番出口", /^4番出口$/], label: "westb1-exit4" },
+    { from: ["中央2", /JR 中央2改札/], to: ["35", /^Exit 35$/], label: "jrc2-exit35" },
+    { from: ["西口（地下）", /^西口（地下）$/], to: ["4番出口", /^Exit 4 \(stair foot\)$/], label: "westb1-exit4" },
   ],
   shinjuku: [
     { from: ["north side", /street level, north side/], to: ["platform", /Oedo Line platform/], label: "exit1-platform" },
@@ -58,6 +58,7 @@ for (const key of STATIONS) {
       const pace = Number((await speed.textContent())?.match(/(\d+(?:\.\d+)?)\s*m\/s/)?.[1]);
       expect(pace, "effective guide pace (m/s)").toBeGreaterThan(0);
       expect(pace, "effective guide pace (m/s)").toBeLessThanOrEqual(FAST_MPS);
+      if (isPhone) await page.locator(".hud button.guide-more").click();
 
       const frames: { t: number; instruction: string | null; avatar: unknown; stats: unknown; overlaps: unknown }[] = [];
       const seen = new Set<string>();
