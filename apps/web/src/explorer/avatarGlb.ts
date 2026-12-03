@@ -168,6 +168,15 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     let pawTarget: THREE.Vector3 | undefined;
     let pawWeight = 0;
     let turnLead = 0;
+    if (opts.cat) {
+      // glTF keys its single brisket weight as an array. Bind it to its own
+      // slot so clip crossfades leave the separately driven jaw alone.
+      for (const clip of gltf.animations) {
+        for (const track of clip.tracks) {
+          if (track.name.endsWith(".morphTargetInfluences")) track.name += "[0]";
+        }
+      }
+    }
     const animate = opts.cat
       ? catClips(mixer, gltf.animations, catCalibration(gltf.scene),
         () => catPose === "sit" ? "sit" : catPose && catPose !== "idle" ? "idle" : hold,
@@ -323,7 +332,9 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
     const muzzle = 1 - THREE.MathUtils.smoothstep(positions.getZ(i), -0.286, -0.235);
     jaw[i * 3 + 1] = -0.057 * belowLip * muzzle;
   }
-  skin.geometry.morphAttributes.position = [new THREE.BufferAttribute(jaw, 3)];
+  const morphs = skin.geometry.morphAttributes.position ?? [];
+  const jawIndex = morphs.length;
+  skin.geometry.morphAttributes.position = [...morphs, new THREE.BufferAttribute(jaw, 3)];
   skin.geometry.morphTargetsRelative = true;
   skin.updateMorphTargets();
   const aperture = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0x27151a }));
@@ -335,7 +346,7 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
   aperture.renderOrder = 31;
   head.add(aperture);
   return { aperture, open(weight: number) {
-    skin.morphTargetInfluences![0] = weight;
+    skin.morphTargetInfluences![jawIndex] = weight;
     aperture.visible = weight > 0;
     aperture.position.lerpVectors(closed, open, weight);
     aperture.scale.set(0.029, 0.031 * weight, 0.014);

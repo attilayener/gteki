@@ -59,7 +59,7 @@ TURN_YAW = math.radians(45.0)   # yaw per turn cycle (calib.turn is derived from
 REACH_LIMIT = 0.98              # a paw may sit at most this share of its chain's rest length
 FORWARD_LIMIT = 0.90            # a forepaw's forward offset from its shoulder, same share
 HIND_STANCE_SHIFT = 0.030       # this rig's hind paw rests behind the hip; centre the stride on it
-SIT_PITCH = math.radians(32.0)  # sitting spine pitch before the rump search lowers it
+SIT_PITCH = math.radians(36.0)  # sitting spine pitch before the rump search lowers it
 SIT_PITCH_STEP = math.radians(1.0)
 SIT_PITCH_FLOOR = math.radians(12.0)
 PELVIS_LIMIT = 0.010            # the sitting haunches sit within this of the floor
@@ -1350,6 +1350,8 @@ def apply_pose(arm, pose):
         arm.pose.bones["root"].rotation_quaternion = Quaternion((0.0, 0.0, 1.0), yaw)
     set_fk(arm, pose["fk"])
     bpy.context.view_layer.update()
+    if "trunk_roll" in pose:
+        apply_trunk_roll(arm, *pose["trunk_roll"])
     if "head_aim" in pose:
         stabilize_head(arm, pose["head_aim"], pose.get("head_weight", 1.0))
     paw_yaw = pose.get("paw_yaw", {})
@@ -1404,6 +1406,24 @@ def stabilize_head(arm, aim, weight=1.0):
     bpy.context.view_layer.update()
 
 
+def apply_trunk_roll(arm, hip, shoulder):
+    import bpy
+    from mathutils import Matrix
+    for name, angle in (("spine_01", hip), ("spine_03", shoulder - hip)):
+        bone = arm.pose.bones[name]
+        matrix = (Matrix.Rotation(angle, 3, "Y") @ bone.matrix.to_3x3()).to_4x4()
+        matrix.translation = bone.head
+        bone.matrix = matrix
+        bpy.context.view_layer.update()
+
+
+def stride_surge(phase, stride, steps, push):
+    # Integrate +/-8% velocity around the late-stance push. The offset repeats
+    # at the loop boundary and IK keeps all paw targets in the constant-speed frame.
+    frequency = math.tau * steps
+    return .08 * stride * math.sin(frequency * (phase - push)) / frequency
+
+
 def stance_targets():
     return {leg["key"]: (REST_TARGET[leg["key"]][0], REST_TARGET[leg["key"]][1],
                          REST_TARGET[leg["key"]][2] + OFF_EPS[leg["key"]]) for leg in LEGS}
@@ -1451,14 +1471,14 @@ def locomotion_pose(clip, t):
     root_z = -gait["hip"] - HIP_LEVER * theta
     if clip == "walk":
         phase = math.tau * p
-        bob = -0.008 + 0.0055 * math.cos(2 * phase)
+        bob = -.008 - .005 * math.cos(2 * math.tau * (p - .30))
         dip = math.cos(2 * phase - .45)
         yaw = math.radians(3) * math.sin(phase)
         roll = math.cos(phase - .06)
         fk = {
-            "spine_01": (theta, math.radians(-2) * roll, yaw),
+            "spine_01": (theta, 0.0, yaw),
             "spine_02": (math.radians(.7) * dip, 0.0, -.65 * yaw),
-            "spine_03": (0.0, math.radians(7) * roll, -.55 * yaw),
+            "spine_03": (0.0, 0.0, -.55 * yaw),
             "neck": (math.radians(.45) * dip, 0.0, 0.0),
         }
         for i, (bone, (pitch, _, _)) in enumerate(locomotion_tail(phase).items()):
@@ -1508,7 +1528,9 @@ def locomotion_pose(clip, t):
         paw[leg["key"]] = paw_angle_for(leg, phase, gait)
     pose = dict(root=(0.0, 0.0, root_z + bob), fk=fk, targets=targets, paw=paw)
     if clip == "walk":
-        pose["root"] = (.0025 * roll, 0.0, root_z + bob)
+        surge = stride_surge(p, gait["travel"] / gait["duty"], 4, .17)
+        pose["root"] = (.0025 * roll, surge, root_z + bob)
+        pose["trunk_roll"] = (math.radians(-3) * roll, math.radians(3) * roll)
         pose["head_aim"] = (math.radians(-1 + 1.2 * dip), 0.0, .2 * yaw)
     return pose
 
@@ -1568,14 +1590,14 @@ def sit_setup(arm, offsets, pitch=SIT_PITCH):
     import bpy
     from mathutils import Vector
     fk = {
-        "spine_01": (pitch, 0.0, 0.0),
-        "spine_02": (0.0, 0.0, 0.0),
-        "spine_03": (0.0, 0.0, 0.0),
-        "neck": (-0.42, 0.0, 0.0),
+        "spine_01": (.78 * pitch, 0.0, 0.0),
+        "spine_02": (.15 * pitch, 0.0, 0.0),
+        "spine_03": (.07 * pitch, 0.0, 0.0),
+        "neck": (-0.42 - .22 * pitch, 0.0, 0.0),
         "head": (-0.22, 0.0, 0.0),
         "ear_L": (0.0, 0.0, 0.0),
         "ear_R": (0.0, 0.0, 0.0),
-        "tail_01": (-pitch - 0.28, 0.0, 0.85),
+        "tail_01": (-.78 * pitch - 0.28, 0.0, 0.85),
         "tail_02": (0.53, 0.0, 0.55),
         "tail_03": (0.63, 0.0, 0.45),
         "tail_04": (0.66, 0.0, 0.30),
@@ -1594,15 +1616,15 @@ def sit_setup(arm, offsets, pitch=SIT_PITCH):
 
     pose_at(0.0)
     shoulder = arm.pose.bones["foreleg_upper_L"].head.copy()
-    root_z = fore_wrist_z + reach - shoulder.z
+    root_z = fore_wrist_z + reach - shoulder.z - .002
     pose_at(root_z)
     hip = arm.pose.bones["hindleg_hip_L"].head.copy()
     hock = Vector((0.0, hip.y - 0.050, 0.012))
     rest_dir = arm.data.bones["hindpaw_L"].tail_local - arm.data.bones["hindpaw_L"].head_local
     flat = math.atan2(-rest_dir.z, rest_dir.y)
     targets = {
-        "fore_L": (REST_TARGET["fore_L"][0], REST_TARGET["fore_L"][1], fore_wrist_z),
-        "fore_R": (REST_TARGET["fore_R"][0], REST_TARGET["fore_R"][1], fore_wrist_z),
+        "fore_L": (REST_TARGET["fore_L"][0], shoulder.y + .012, fore_wrist_z),
+        "fore_R": (REST_TARGET["fore_R"][0], shoulder.y + .012, fore_wrist_z),
         "hind_L": (REST_TARGET["hind_L"][0], hock.y, hock.z),
         "hind_R": (REST_TARGET["hind_R"][0], hock.y, hock.z),
     }
@@ -1624,14 +1646,17 @@ def blend_pose(a, b, t):
         pose.update(head_aim=b["head_aim"], head_weight=t)
     elif "head_aim" in a:
         pose.update(head_aim=a["head_aim"], head_weight=1 - t)
+    if "trunk_roll" in a or "trunk_roll" in b:
+        pose["trunk_roll"] = tuple(lerp(x, y, t) for x, y in zip(
+            a.get("trunk_roll", (0.0, 0.0)), b.get("trunk_roll", (0.0, 0.0))))
     return pose
 
 
 def sit_pose(t, sit):
     breath = math.sin(math.tau * 1.5 * t)
     fk = dict(sit["fk"])
-    fk["spine_02"] = (0.008 * breath, 0.0, 0.0)
-    fk["spine_03"] = (0.006 * breath, 0.0, 0.0)
+    fk["spine_02"] = (fk["spine_02"][0] + 0.008 * breath, 0.0, 0.0)
+    fk["spine_03"] = (fk["spine_03"][0] + 0.006 * breath, 0.0, 0.0)
     fk["neck"] = (sit["fk"]["neck"][0] - 0.010 * breath, 0.0,
                   math.radians(5.0) * math.sin(math.tau * t / 4.0))
     fk["head"] = (sit["fk"]["head"][0] + 0.008 * breath, 0.0,
@@ -1668,7 +1693,8 @@ def bake_clip(arm, clip, sit):
     frames = list(range(0, CLIPS[clip]["frames"] + 1, CLIPS[clip]["sample"]))
     if clip == "walk":
         # Preserve each contact boundary rather than interpolating across stance and swing.
-        frames = sorted(set(frames + [CLIPS[clip]["frames"] * ((phase - offset) % 1.0)
+        frames = sorted(set([i / 4 for i in range(CLIPS[clip]["frames"] * 4 + 1)]
+                        + [CLIPS[clip]["frames"] * ((phase - offset) % 1.0)
                         for offset in GAITS[clip]["offset"].values()
                         for phase in (0.0, GAITS[clip]["duty"])]))
     action = bpy.data.actions.new(clip)
@@ -1689,7 +1715,8 @@ def bake_clip(arm, clip, sit):
 
 
 def gait_bake_phases(name):
-    phases = {i / 32 for i in range(33)}
+    steps = 64 if name in ("trot_a", "run_a") else 32
+    phases = {i / steps for i in range(steps + 1)}
     if name in ("trot_a", "run_a"):
         # Keep a linear planted interval even when touchdown or toe-off falls between grid keys.
         phases.update(p % 1.0 for contact in AUTHORED_GAITS[name]["contacts"].values() for p in contact)
@@ -2177,11 +2204,58 @@ def write_variant_calibration(path, measured):
                                 "nominal_speed_mps": gait["nominal_speed_mps"]}
                           for name, gait in AUTHORED_GAITS.items()}
     binary = pack_surface_attributes(doc, binary)
+    add_brisket_corrective(doc, binary)
     encoded = json.dumps(doc, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 4)
     path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(encoded) + len(binary))
                      + struct.pack("<II", len(encoded), 0x4E4F534A) + encoded
                      + struct.pack("<II", len(binary), 0x004E4942) + binary)
+
+
+def add_brisket_corrective(doc, binary):
+    """Tuck the medial chest in the two poses that compress it under the collar."""
+    mesh = doc["meshes"][0]
+    primitive = mesh["primitives"][0]
+    attrs = primitive["attributes"]
+    positions, _ = glb_accessor(doc, binary, attrs["POSITION"], {"VEC3": 3})
+    uv, _ = glb_accessor(doc, binary, attrs["TEXCOORD_0"], {"VEC2": 2})
+
+    def append_accessor(rows, kind, target=None):
+        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(rows) * len(rows[0]) * 4}
+        if target is not None:
+            view["target"] = target
+        accessor = {"bufferView": len(doc["bufferViews"]), "componentType": 5126,
+                    "count": len(rows), "type": kind,
+                    "min": [min(axis) for axis in zip(*rows)], "max": [max(axis) for axis in zip(*rows)]}
+        doc["bufferViews"].append(view)
+        doc["accessors"].append(accessor)
+        for row in rows:
+            binary.extend(struct.pack("<" + "f" * len(row), *row))
+        return len(doc["accessors"]) - 1
+
+    # Move the bulge back continuously into the untouched belly, sides and collar.
+    # Use a position-based falloff so coincident skinned seam vertices still coincide.
+    deltas = [(0.0, 0.0, .042 * smoothstep((.057 - abs(x)) / .033)
+               * smoothstep((height - .115) / .032) * smoothstep((.239 - height) / .023)
+               * smoothstep((-depth - .166) / .033) * smoothstep((depth + .258) / .025)
+               if v <= round((1 - BODY_UV_START) * 65535) else 0.0)
+              for (x, height, depth), (_, v) in zip(positions, uv)]
+    primitive["targets"] = [{"POSITION": append_accessor(deltas, "VEC3", 34962)}]
+    mesh["weights"] = [0.0]
+    mesh.setdefault("extras", {})["targetNames"] = ["brisket"]
+    node = next(i for i, node in enumerate(doc["nodes"]) if node.get("mesh") == 0)
+    for animation in doc["animations"]:
+        name = animation["name"]
+        if name not in ("sit", "walk", "start", "stop"):
+            continue
+        duration = CLIPS[name]["frames"] / FPS
+        weights = {"start": [0.0, 1.0], "stop": [1.0, 0.0]}.get(name, [1.0, 1.0])
+        times = append_accessor([(0.0,), (duration,)], "SCALAR")
+        values = append_accessor([(value,) for value in weights], "SCALAR")
+        animation["channels"].append({"sampler": len(animation["samplers"]),
+                                      "target": {"node": node, "path": "weights"}})
+        animation["samplers"].append({"input": times, "output": values, "interpolation": "LINEAR"})
+    doc["buffers"][0]["byteLength"] = len(binary)
 
 
 def legacy_clip_checks(checker, path, baseline):
@@ -2200,33 +2274,55 @@ def legacy_clip_checks(checker, path, baseline):
         return result
     old_bin, new_bin = glb_binary(baseline), glb_binary(path)
     for name in CLIP_ORDER:
-        if name in ("walk", "turn_l", "turn_r"):
-            continue  # #1389 deliberately changes these shared gait channels.
+        if name in ("walk", "sit", "turn_l", "turn_r"):
+            continue  # #1389 retuned gait and turns. #1830 also retunes the sit silhouette.
         a, b = channels(old, old_bin, name), channels(new, new_bin, name)
+        if name in ("start", "stop"):
+            b.pop(("VIS_cat", "weights"))
         equal = a.keys() == b.keys()
         for key in a.keys() & b.keys():
             equal &= a[key][0] == b[key][0]
             for index,(left, right) in enumerate(zip(a[key][1:], b[key][1:])):
                 if name in ("start", "stop") and index == 1:
                     continue  # #1389 connects these values to the retuned walk endpoint.
-                tolerance = 1e-4 if name == "sit" and key[1] == "rotation" and index == 1 else 1e-5
                 equal &= len(left) == len(right) and all(
-                    abs(x-y) <= tolerance for xs, ys in zip(left, right) for x, y in zip(xs, ys))
-                if name == "sit" and key[1] == "rotation" and index == 1 and key[0] in (
-                        "hindleg_upper_L","hindleg_upper_R","hindpaw_L","hindpaw_R"):
-                    difference = max(abs(x-y) for xs,ys in zip(left,right) for x,y in zip(xs,ys))
-                    print(f"INFO legacy sit {key[0]} rotation: max quaternion component difference {difference:.9f} <= 0.000100000")
-        rule = "1e-4 for rotations; 1e-5 for all times/translations" if name == "sit" else "1e-5"
+                    abs(x-y) <= 1e-5 for xs, ys in zip(left, right) for x, y in zip(xs, ys))
         if name in ("start", "stop"):
             checker.check(equal, f"legacy {name} sampler channels/times/interpolation unchanged; walk-connected values retuned")
         else:
-            checker.check(equal, f"legacy {name} sampler times/values unchanged within {rule}")
+            checker.check(equal, f"legacy {name} sampler times/values unchanged within 1e-5")
     def calib(doc):
         return next(n["extras"]["gteki_cat"]["calib"] for n in doc["nodes"]
                     if n.get("extras", {}).get("gteki_cat"))
     checker.check({k: v for k, v in calib(old).items() if k != "walk"}
                   == {k: v for k, v in calib(new).items() if k != "walk"},
                   "legacy calib unchanged except retuned walk")
+
+
+def chest_silhouette_checks(checker, positions, body_vertices, animations, skin):
+    """Compare the skinned brisket and foreleg surfaces in the exported clips."""
+    import numpy as np
+
+    # Bind-space patches, fixed through the cycle. glTF forward is -Z, and
+    # the medial throat below the collar ends before the chin starts.
+    x, height, depth = positions.T
+    body = np.zeros(len(positions), dtype=bool)
+    body[body_vertices] = True
+    brisket = body & (abs(x) < .024) & (height >= .145) & (height < .220) & (depth < -.185)
+    arms = body & (abs(x) >= .032) & (height >= .120) & (height < .202) & (depth < -.155)
+    paws = body & (height < .027) & (depth < -.145)
+    for name in ("walk", "sit"):
+        duration = max(float(times[-1]) for _, times, _ in animations[name])
+        ahead = []
+        for time in np.linspace(0, duration, math.ceil(duration * 120) + 1):
+            sample = skin(name, time)
+            chest = sample[brisket]
+            lead = np.min(sample[paws if name == "sit" else arms, 2])
+            ahead.append((lead - np.min(chest[:, 2]), time))
+        distance, time = max(ahead)
+        limit = .010 if name == "walk" else 0.0
+        checker.check(distance <= limit, f"{name} chest offset {distance * 1000:+.2f} mm "
+                      f"at {time:.3f} s (<= {limit * 1000:+.0f} mm)")
 
 
 def exported_skin_checks(checker, path, snapped, baseline):
@@ -2242,6 +2338,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
         primitive = doc["meshes"][0]["primitives"][0]
         attrs, skin = primitive["attributes"], doc["skins"][0]
         positions = read(attrs["POSITION"])
+        deltas = [read(target["POSITION"]) for target in primitive.get("targets", [])]
         joints, weights = read(attrs["JOINTS_0"]).astype(int), read(attrs["WEIGHTS_0"])
         if doc["accessors"][attrs["WEIGHTS_0"]].get("normalized"):
             weights = weights / 65535
@@ -2258,6 +2355,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
         def evaluate(name, seconds):
             trs = [{key:node.get(key,default) for key,default in
                     (("translation",[0,0,0]),("rotation",[0,0,0,1]),("scale",[1,1,1]))} for node in doc["nodes"]]
+            shaped = positions
             for target,times,values in animations[name]:
                 right = min(len(times)-1,max(1,int(np.searchsorted(times,seconds,side="right"))))
                 left = right-1
@@ -2268,7 +2366,10 @@ def exported_skin_checks(checker, path, snapped, baseline):
                     value = [q.x,q.y,q.z,q.w]
                 else:
                     value = values[left]*(1-t)+values[right]*t
-                trs[target["node"]][target["path"]] = value
+                if target["path"] == "weights":
+                    shaped = positions + sum(delta * weight for delta, weight in zip(deltas, value))
+                else:
+                    trs[target["node"]][target["path"]] = value
             world = {}
             def transform(i):
                 if i not in world:
@@ -2279,7 +2380,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
                     world[i] = transform(parents[i]) @ local if i in parents else local
                 return world[i]
             matrices = np.array([transform(i) for i in skin["joints"]]) @ ibm
-            points = np.column_stack((positions,np.ones(len(positions))))
+            points = np.column_stack((shaped,np.ones(len(positions))))
             return np.sum(np.einsum('vsij,vj->vsi',matrices[joints],points)*weights[:,:,None],axis=1)[:,:3]
         return doc,positions,joints,weights,animations,evaluate
 
@@ -2290,6 +2391,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
     # The packed UV boundary is rounded to the nearest 16-bit value. Exclude the collar strip.
     body_limit = round((1 - BODY_UV_START) * 65535)
     original = [i for i, (_u, v) in enumerate(texcoords) if v <= body_limit]
+    chest_silhouette_checks(checker, positions, original, animations, skin)
     tree = KDTree(len(rest))
     for i,p in enumerate(rest):
         tree.insert(p,i)
@@ -2342,7 +2444,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
                           f"S1 {region} {name} worst pair {pair} t={when:.6f} s: {worst*1000:.6f} mm <= 0.1 mm")
         if name in CLIP_ORDER:
             print(f"INFO legacy {name}: max skinned-vertex displacement {displacement*1000:.3f} mm vs shipped cat.glb")
-        if name in ("idle", "sit", "trot", "run"):
+        if name in ("idle", "trot", "run"):
             checker.check(displacement <= .0015,
                           f"legacy {name} max skinned-vertex displacement {displacement*1000:.3f} mm <= 1.5 mm")
 
@@ -2652,20 +2754,25 @@ def authored_pose(name, seconds):
         angle = math.tau * phase
         run = name == "run_a"
         yaw = math.radians(5 if run else 4) * math.sin(angle)
-        roll = math.radians(4 if run else 3) * math.cos(angle)
+        roll = math.radians(3) * math.cos(angle)
         beat = math.cos(2 * angle - .65)
         # Keep the run's authored gather and extension. The trot adds flex between diagonal beats.
         pitch = (root["pitch_rad"] + sum(fk[bone][0] for bone in
                  ("spine_01", "spine_02", "spine_03", "neck", "head"))) if run else math.radians(-1 + 2 * beat)
         # The gallop's tightest gather already uses the available hind-leg fold.
         pelvis = smoothstep((abs(math.remainder(phase - .325, 1)) - .04) / .13) if run else 1.0
-        fk["spine_01"][1:] = [-.6 * roll * pelvis, yaw * pelvis]
+        fk["spine_01"][1:] = [0.0, yaw * pelvis]
         fk["spine_02"][1:] = [0.0, (.3 - pelvis) * yaw]
-        fk["spine_03"][1:] = [1.6 * roll, -.5 * yaw]
+        fk["spine_03"][1:] = [0.0, -.5 * yaw]
+        pose["trunk_roll"] = (-roll, roll)
+        root["surge_m"] = stride_surge(phase, gait["nominal_speed_mps"] * gait["cycle_s"],
+                                       2, .19 if run else .40)
         if not run:
             fk["spine_02"][0] += math.radians(2) * beat
             fk["neck"][0] *= .45
-            root["height_offset_m"] -= .004
+            root["height_offset_m"] = -.026 - .005 * math.cos(2 * math.tau * (phase - .265))
+        else:
+            root["height_offset_m"] = -.035 + (root["height_offset_m"] + .035) * (2 / 3)
         fk.update(locomotion_tail(angle, run))
         pose["head_aim"] = (pitch, 0.0, .2 * yaw)
     return pose
@@ -2742,10 +2849,13 @@ def apply_authored_pose(arm, pose):
     pitch = pose["root"]["pitch_rad"]
     pivot = arm.data.bones["spine_01"].head_local
     rotation = Matrix.Rotation(pitch, 3, "X")
-    root.location = pivot - rotation @ pivot + Vector((0, 0, pose["root"]["height_offset_m"]))
+    root.location = pivot - rotation @ pivot + Vector((0, pose["root"].get("surge_m", 0),
+                                                       pose["root"]["height_offset_m"]))
     root.rotation_quaternion = Quaternion((1, 0, 0), pitch)
     set_fk(arm, pose["fk"])
     bpy.context.view_layer.update()
+    if "trunk_roll" in pose:
+        apply_trunk_roll(arm, *pose["trunk_roll"])
     if "head_aim" in pose:
         stabilize_head(arm, pose["head_aim"])
     metrics = {}
