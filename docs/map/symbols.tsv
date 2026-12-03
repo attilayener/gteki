@@ -929,6 +929,7 @@ snapJoinKey	function	packages/navigation/src/snap-path.ts
 AcousticZone	type	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
+ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
 NavmeshPaths	interface	packages/scene-api/src/index.ts
@@ -1312,6 +1313,9 @@ createStationSound	function	stations/ikebukuro/scene/station-sound.ts
 webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
+buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+fountainPlazaShell	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 buildSunshineScene	function	stations/ikebukuro/scene/sunshine.ts
 sunshineBundle	function	stations/ikebukuro/scene/sunshine.ts
 sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts
@@ -1321,6 +1325,12 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+StationLookEmitter	interface	stations/shared/station-look-v2.ts
+StationLookSegment	interface	stations/shared/station-look-v2.ts
+buildStationLookFields	function	stations/shared/station-look-v2.ts
+floorGlossGLSL	const	stations/shared/station-look-v2.ts
+satinSheenGLSL	const	stations/shared/station-look-v2.ts
+wallCreaseGLSL	const	stations/shared/station-look-v2.ts
 StationAudio	interface	stations/shinjuku/app/src/audio.ts
 createStationAudio	function	stations/shinjuku/app/src/audio.ts
 Avatar	interface	stations/shinjuku/app/src/avatar.ts
@@ -1440,6 +1450,7 @@ buildStation	function	stations/shinjuku/scene/build.ts
 carDoorCenters	function	stations/shinjuku/scene/build.ts
 cladWallGeometry	function	stations/shinjuku/scene/build.ts
 coalesceWallPanels	function	stations/shinjuku/scene/build.ts
+deriveEscalatorShell	function	stations/shinjuku/scene/build.ts
 disposeRetiredGeometries	function	stations/shinjuku/scene/build.ts
 escalatorShellGeometry	function	stations/shinjuku/scene/build.ts
 guardBumpNormals	function	stations/shinjuku/scene/build.ts
@@ -1723,7 +1734,7 @@ signTexture	function	stations/shinjuku/scene/textures.ts
 tactileTexture	function	stations/shinjuku/scene/textures.ts
 tileTextures	function	stations/shinjuku/scene/textures.ts
 wallTexture	function	stations/shinjuku/scene/textures.ts
-UndergroundEmitter	interface	stations/shinjuku/scene/underground-look.ts
+UndergroundEmitter	type	stations/shinjuku/scene/underground-look.ts
 undergroundLook	function	stations/shinjuku/scene/underground-look.ts
 AuditResult	interface	stations/shinjuku/test/fare-boundary-audit.ts
 BodySweep	class	stations/shinjuku/test/fare-boundary-audit.ts

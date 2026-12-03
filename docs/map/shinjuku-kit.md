@@ -6,7 +6,7 @@ updated: 2026-11-03 JST
 # Shinjuku vertical kit
 
 - `tools/blender/build_exit1_look.py` builds the render-only Exit 1 canopy and stairs, long escalator bank finishes, and B7 platform doors and wall bases with UV1 Cycles lightmaps. `stations/shinjuku/scene/exit-look.ts` loads the selected exterior bake and uses neutralized shared escalator and platform bakes on both quality tiers. Updated 2026-11-29 JST.
-- `stations/shinjuku/scene/underground-look.ts` builds shared soft fixture fill and tight contact creases from the mounted troffers, signs and cladding planes. These fields drive the same porcelain finishes and satin floor sheen on desktop and phone, including under pitched roofs. Updated 2026-11-29 JST.
+- `stations/shinjuku/scene/underground-look.ts` passes Shinjuku's grid bounds, mounted troffers and signs, and ordered wall, corner and run segments to `stations/shared/station-look-v2.ts`. The shared module rasterizes fixture fill and pitched wall contacts and supplies the crease and satin sheen GLSL. Shinjuku applies them in its porcelain and tile shaders alongside its S2/S3 atlases. Updated 2026-12-02 JST.
 - `tools/blender/build_shinjuku_interior.py` exports one render-only dressing mesh per level for B1 and B7. `stations/shinjuku/scene/exit-look.ts` supplies their shared graphic atlas, and `stations/shinjuku/gteki/scene.ts` attaches both meshes to their floor groups. Updated 2026-11-30 JST.
 - `stations/shinjuku/scene/stairProfile.ts` shares visible tread dimensions and the nosing-line walk surface between the scene builder and stair proxies. Updated 2026-11-17 JST.
 - `stations/shinjuku/scene/kit/swap.ts` collects anchors, plans resident placements, builds batches and atomically removes the replaced static finishes.

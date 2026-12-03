@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pick } from "../../../apps/web/src/i18n.ts";
 import { chooseBySearch, hooks, imageStats, labelUiOverlaps, openStation, save, shotPath, stationData, STATIONS } from "../lib/gteki.ts";
 import { anchorSpread, labelBoxes, overlapPairs, settleLabels } from "../lib/overview.ts";
 // Long guided walks: a retained trace would fill the disk (see protocol.md, host limits).
@@ -79,7 +80,7 @@ test("ikebukuro: overview refits above the open route sheet @phone", async ({ pa
   test.skip(!testInfo.project.name.startsWith("phone"), "The phone route sheet spans the canvas width.");
   await openStation(page, "ikebukuro");
   await chooseBySearch(page, "from", "中央2", /JR 中央2改札/);
-  await chooseBySearch(page, "to", "35", /^35番出口$/);
+  await chooseBySearch(page, "to", "35", /^Exit 35$/);
   expect((await hooks.route(page))?.ok, "route exists").toBe(true);
   const sheet = page.locator(".sheet");
   await expect(sheet).toHaveClass(/\bopen\b/);
@@ -202,19 +203,29 @@ for (const key of STATIONS) {
       if (b.visible) c.visible++;
     }
 
-    // Reachability of a hidden exit through the UI (runs after every measurement above: it changes the selection).
+    // Exercise the patrol's English exit search even when decluttering hides no labels on Ikebukuro.
+    // Run after the measurements above because searching changes the selection.
     let reach: { label: string; shownAfterSelect: boolean | null; error?: string } | null = null;
-    const target = exitsHidden.find((b) => b.text && !b.searchOnly) ?? null;
+    const hiddenExit = exitsHidden.find((b) => b.text && !b.searchOnly);
+    const target = hiddenExit?.text ?? (key === "ikebukuro" ? "Exit 27" : null);
     if (target) {
       try {
-        const esc = target.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        await chooseBySearch(page, "to", target.text, new RegExp(`^${esc}$`));
-        await page.waitForTimeout(500);
-        await settleLabels(page, 400, 4000);
-        const after = (await labelBoxes(page)).boxes;
-        reach = { label: target.text, shownAfterSelect: after.some((b) => b.text === target.text && b.selected && b.visible) };
+        // Shinjuku map pills translate source names that the search UI still displays as stored.
+        const searchName = key === "shinjuku" && hiddenExit ? pick(exitPois.find((poi) => poi.id === hiddenExit.poiId)!.names, "en") : target;
+        const esc = searchName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const capture = key === "ikebukuro" ? shotPath(testInfo, "ikebukuro-exit-search.png") : undefined;
+        await chooseBySearch(page, "to", searchName, new RegExp(`^${esc}$`), capture);
+        reach = { label: target, shownAfterSelect: null };
+        if (hiddenExit) {
+          await page.waitForTimeout(500);
+          await settleLabels(page, 400, 4000);
+          const after = (await labelBoxes(page)).boxes;
+          reach.shownAfterSelect = after.some((b) => b.text === target && b.selected && b.visible);
+        } else {
+          await expect(page).toHaveURL((url) => url.searchParams.get("to") === "exit-27");
+        }
       } catch (e) {
-        reach = { label: target.text, shownAfterSelect: null, error: String(e).slice(0, 300) };
+        reach = { label: target, shownAfterSelect: null, error: String(e).slice(0, 300) };
       }
     }
 
@@ -270,8 +281,8 @@ for (const key of STATIONS) {
     expect.soft(exits.length, "exit labels in the DOM").toBeGreaterThan(0);
     expect.soft(exitsVisible.length, "exit labels on screen in the overview").toBeGreaterThan(0);
     if (reach) {
-      expect.soft(reach.error ?? null, "choosing a hidden exit through search").toBeNull();
-      if (reach.shownAfterSelect !== null) expect.soft(reach.shownAfterSelect, `hidden exit "${reach.label}" shows once chosen as destination`).toBe(true);
+      expect.soft(reach.error ?? null, "choosing an exit through search").toBeNull();
+      if (reach.shownAfterSelect !== null) expect.soft(reach.shownAfterSelect, `exit "${reach.label}" shows once chosen as destination`).toBe(true);
     }
     if (key === "shinjuku" && !process.env.CI) {
       await page.addInitScript(() => {

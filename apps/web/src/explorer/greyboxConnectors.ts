@@ -416,9 +416,12 @@ function junctionOpenings(sourcePolygons: MultiPolygon, outline: readonly PlanPo
   });
   const pairs = [[legsOf(a), legsOf(b)], [legsOf(rawA.map(local)), legsOf(rawB.map(local))]] as const;
   const range = (legs: ReturnType<typeof legsOf>, box: ReturnType<typeof boxOf>, corners: PlanPoint[]) => {
-    const choices: { leg: typeof legs[number]; heights: number[]; upper: number; lower: number; affine: boolean }[] = [];
+    const choices: { leg: typeof legs[number]; heights: number[]; lower: number; affine: boolean }[] = [];
     let upper = Infinity;
     for (const leg of legs) {
+      // A leg already farther than the best known upper bound cannot become nearest as that bound shrinks.
+      const lower = Math.max(leg.box.x0 - box.x1, box.x0 - leg.box.x1, 0) ** 2 + Math.max(leg.box.z0 - box.z1, box.z0 - leg.box.z1, 0) ** 2;
+      if (lower > upper + 1e-12) continue;
       const heights: number[] = [];
       let maxDistance = -Infinity, before = true, after = true, inside = true;
       for (const p of corners) {
@@ -428,8 +431,7 @@ function junctionOpenings(sourcePolygons: MultiPolygon, outline: readonly PlanPo
         heights.push(leg.p.y + (leg.q.y - leg.p.y) * clamped);
         maxDistance = Math.max(maxDistance, (p.x - leg.p.x - clamped * leg.dx) ** 2 + (p.z - leg.p.z - clamped * leg.dz) ** 2);
       }
-      const lower = Math.max(leg.box.x0 - box.x1, box.x0 - leg.box.x1, 0) ** 2 + Math.max(leg.box.z0 - box.z1, box.z0 - leg.box.z1, 0) ** 2;
-      choices.push({ leg, heights, upper: maxDistance, lower, affine: leg.p.y === leg.q.y || before || after || inside });
+      choices.push({ leg, heights, lower, affine: leg.p.y === leg.q.y || before || after || inside });
       upper = Math.min(upper, maxDistance);
     }
     // A box-distance lower bound cannot omit a leg that is nearest anywhere in the cell.

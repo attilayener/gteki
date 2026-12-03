@@ -155,8 +155,8 @@ const SMALL_MESH_TRIANGLES = 32;
 
 /**
  * `object.raycast(raycaster, intersects)`, with a static mesh's tree choosing which triangles three tests.
- * Up to the per-triangle loop this is three's Mesh.raycast verbatim (bounding sphere, local ray, bounding
- * box); then three's own loop runs once per candidate triangle, narrowed to it by the draw range (and the
+ * The tree can replace the bounding-sphere check when a sphere has not been computed yet.
+ * Three's own loop runs once per candidate triangle, narrowed to it by the draw range (and the
  * group), in three's order. So hits, their distances, points, faces and order are exactly three's: the tree
  * only skips triangles the ray cannot touch.
  */
@@ -180,17 +180,19 @@ export function raycastObject(object: THREE.Object3D, raycaster: THREE.Raycaster
   }
   const { geometry, material, matrixWorld } = mesh;
   if (material === undefined) return;
-  if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
-  sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld);
-  localRay.copy(raycaster.ray).recast(raycaster.near);
-  if (sphere.containsPoint(localRay.origin) === false) {
-    if (localRay.intersectSphere(sphere, sphereHitAt) === null) return;
-    if (localRay.origin.distanceToSquared(sphereHitAt) > (raycaster.far - raycaster.near) ** 2) return;
+  const tree = treeable(mesh) ? currentBvh(geometry) : null;
+  if (geometry.boundingSphere !== null || !tree || tree.triangleCount <= SMALL_MESH_TRIANGLES) {
+    if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+    sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld);
+    localRay.copy(raycaster.ray).recast(raycaster.near);
+    if (sphere.containsPoint(localRay.origin) === false) {
+      if (localRay.intersectSphere(sphere, sphereHitAt) === null) return;
+      if (localRay.origin.distanceToSquared(sphereHitAt) > (raycaster.far - raycaster.near) ** 2) return;
+    }
   }
   inverse.copy(matrixWorld).invert();
   localRay.copy(raycaster.ray).applyMatrix4(inverse);
   if (geometry.boundingBox !== null && localRay.intersectsBox(geometry.boundingBox) === false) return;
-  const tree = treeable(mesh) ? currentBvh(geometry) : null;
   if (!tree || tree.triangleCount <= SMALL_MESH_TRIANGLES) {
     computeIntersections.call(mesh, raycaster, intersects, localRay);
     return;

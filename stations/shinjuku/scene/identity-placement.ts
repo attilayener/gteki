@@ -20,15 +20,31 @@ export function identityClearance(board: THREE.Object3D, floor: number, level: L
       if (world.firstWallHit({ x: a.x, y: -a.z }, { x: b.x, y: -b.z }, a.y) < 1) wallsClear = false;
     }
   }
+  const samples: XYZ[] = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (let i = 0; i <= 10; i++) for (const z of [-0.06, 0, 0.06]) {
     const p = board.localToWorld(new THREE.Vector3((-0.5 + i / 10) * (width + 0.08), height / 2 + 0.02, z));
-    const enu = { x: p.x, y: -p.z };
-    for (const roof of [...level.ceilings, ...layout.soffits]) {
+    const enu = { x: p.x, y: -p.z, z: p.y };
+    samples.push(enu);
+    minX = Math.min(minX, enu.x); minY = Math.min(minY, enu.y);
+    maxX = Math.max(maxX, enu.x); maxY = Math.max(maxY, enu.y);
+  }
+  // Reject roofs outside the board footprint once, before the exact per-sample polygon checks.
+  for (const roof of [...level.ceilings, ...layout.soffits]) {
+    const ring = roof.rings[0];
+    if (!ring) continue;
+    let roofMinX = Infinity, roofMinY = Infinity, roofMaxX = -Infinity, roofMaxY = -Infinity;
+    for (const p of ring) {
+      roofMinX = Math.min(roofMinX, p.x); roofMinY = Math.min(roofMinY, p.y);
+      roofMaxX = Math.max(roofMaxX, p.x); roofMaxY = Math.max(roofMaxY, p.y);
+    }
+    if (roofMaxX < minX || roofMinX > maxX || roofMaxY < minY || roofMinY > maxY) continue;
+    for (const enu of samples) {
       if (!pointInRings(enu, roof.rings)) continue;
       const h = soffitHeight(roof, enu);
       if (h <= floor + 1.8) continue;
-      minimumRoofClearance = Math.min(minimumRoofClearance, h - p.y);
-      if (h - p.y < 0.08) roofClear = false;
+      minimumRoofClearance = Math.min(minimumRoofClearance, h - enu.z);
+      if (h - enu.z < 0.08) roofClear = false;
     }
   }
   return { wallsClear, roofClear, minimumRoofClearance };

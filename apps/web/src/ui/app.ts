@@ -4,6 +4,7 @@ import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Explorer } from "../explorer/explorer.ts";
+import { OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
 import { castAll } from "../explorer/raycast.ts";
 import { prepareRayTrees } from "../explorer/meshBvh.ts";
@@ -131,6 +132,8 @@ export class App {
     toNote: el("p", "field-note"),
     fromResults: el("div", "results"),
     toResults: el("div", "results"),
+    fields: el("div", "fields"),
+    filterRow: el("div", "filter-row"),
     categoryFilter: el("select", "category-filter"),
     openNowFilter: el("input", "open-now-filter"),
     openNowLabel: el("span"),
@@ -193,7 +196,10 @@ export class App {
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
-      onWalkStart: () => this.panelFold.fold(true),
+      onWalkStart: () => {
+        this.ui.hint.hidden = false;
+        this.panelFold.fold(true);
+      },
       onInteraction: (state) => this.interactionPrompt.render(state),
       onGreyboxLegend: (visible) => { this.ui.greyboxLegend.hidden = !visible; },
       onGuideProgress: (p) => this.onGuideProgress(p),
@@ -239,10 +245,16 @@ export class App {
     this.renderStationSelect();
     if (typeof matchMedia === "function") {
       matchMedia("(max-width: 600px)").addEventListener("change", () => this.renderStationSelect());
+      matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
     const wanted = params.get("station") ?? (this.coldOpen ? "shinjuku" : null);
     const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
-    await this.openStation(entry, params.get("from"), params.get("to"));
+    const from = params.get("from");
+    const to = params.get("to");
+    const jump = params.get("jump");
+    const arrival = wanted === "ikebukuro" && from === null && to === null &&
+      (jump === "central" || (jump === "sunshine" && this.explorer.previewNext)) ? jump : undefined;
+    await this.openStation(entry, from, to, false, arrival);
   }
 
   // ---- Layout ----------------------------------------------------------------------
@@ -250,6 +262,7 @@ export class App {
   private layout(): void {
     this.root.innerHTML = "";
     this.root.className = "app";
+    this.root.dataset.mode = "overview";
     const viewport = el("div", "viewport");
     const top = this.ui.topbar;
     const brand = el("div", "brand");
@@ -280,7 +293,7 @@ export class App {
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
     const menuItems = el("div", "top-more-items");
-    menuItems.append(this.ui.feedbackBtn);
+    menuItems.append(el("nav", "landmark-picker"), this.ui.feedbackBtn);
     topMore.append(menuItems);
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
@@ -304,7 +317,7 @@ export class App {
     swap.title = this.t.swap;
     swap.setAttribute("aria-label", this.t.swap);
     swap.addEventListener("click", () => this.swap());
-    const fields = el("div", "fields");
+    const fields = this.ui.fields;
     fields.append(fromRow, toRow, swap);
     // #213: narrow both search lists to one POI category. Only the loaded station's own categories are offered.
     this.ui.categoryFilter.addEventListener("change", () => {
@@ -318,7 +331,7 @@ export class App {
         this.renderResults("to");
       }
     });
-    const filterRow = el("div", "filter-row");
+    const filterRow = this.ui.filterRow;
     this.ui.openNowFilter.type = "checkbox";
     this.ui.openNowFilter.checked = this.s.openNow;
     this.ui.openNowFilter.addEventListener("change", () => {
@@ -439,6 +452,21 @@ export class App {
       cold.querySelector<HTMLElement>(".cold-open-search")!.textContent = t.coldOpen.search;
     }
     document.documentElement.lang = this.s.lang;
+    const picker = this.root.querySelector<HTMLElement>(".landmark-picker")!;
+    picker.setAttribute("aria-label", t.landmarkPicker.title);
+    picker.replaceChildren(el("strong", undefined, t.landmarkPicker.title));
+    const places = [
+      [t.landmarkPicker.shinjuku, "station=shinjuku"],
+      [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
+    ];
+    if (new URLSearchParams(location.search).get("next") === "1") {
+      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
+    }
+    for (const [label, query] of places) {
+      const link = el("a", undefined, label);
+      link.href = `?${query}&lang=${this.s.lang}`;
+      picker.append(link);
+    }
     this.ui.langBtn.textContent = t.language;
     this.ui.feedbackBtn.textContent = feedbackStrings(this.feedbackLanguage()).title;
     this.ui.langBtn.dataset.short = this.s.lang === "ja" ? "EN" : "日本語";
@@ -520,16 +548,18 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine"): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
+    this.ui.hint.hidden = Boolean(jump);
     // A later selection supersedes this one: never let a slow station overwrite the one now selected.
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
     if (!this.coldOpen) this.explorer.coldOpenStreetEnding = false;
     this.s.entry = entry;
+    this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     // Drop the previous station's services now, not after the await: nothing may search or route
     // against the old bundle while the new one loads.
@@ -607,6 +637,27 @@ export class App {
       if (first) this.panelFold.fold();
     } else {
       if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); }
+      if (jump) {
+        const bundle = this.s.loaded.bundle;
+        const nodeId = jump === "sunshine" ? "sunshine-city-west-plaza" : "c_g2";
+        const position = bundle.nodes.find((node) => node.id === nodeId)!.position;
+        const heading = jump === "sunshine"
+          ? spawnHeading(null, null, [
+            position,
+            bundle.nodes.find((node) => node.id === "sunshine-city-alpa")!.position,
+          ])
+          : OPENING_SHOTS[nodeId]!.desktop.heading;
+        // Leave room above the gates for the overhead Central 2 sign.
+        const walking = jump === "central"
+          ? this.explorer.walkFrom({ x: position.x, y: position.y - 1.3, z: position.z! }, heading)
+          : this.explorer.walkFromNode(bundle, nodeId, heading);
+        if (!walking) {
+          this.showLoadError(new Error(`Cannot start free walk at ${nodeId}`));
+          return;
+        }
+        if (jump === "central") this.explorer.setOpeningShot(nodeId);
+        this.panelFold.fold();
+      }
       this.refreshAll();
       this.updateUrl();
     }
@@ -772,7 +823,19 @@ export class App {
 
   // ---- Search ----------------------------------------------------------------------
 
+  private positionSearchFilters(): void {
+    const { fields, filterRow } = this.ui;
+    if (this.s.entry?.key === "ikebukuro" && typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches) {
+      fields.before(filterRow);
+    } else {
+      fields.after(filterRow);
+    }
+  }
+
   private poiName(p: Poi): string {
+    if (this.s.entry?.key === "ikebukuro" && this.s.lang === "en" && p.category === "exit" && this.s.loaded) {
+      return poiLabel(this.s.loaded.bundle, p, this.s.lang, this.t);
+    }
     return pick(p.names, this.s.lang) || p.id;
   }
 
@@ -994,7 +1057,7 @@ export class App {
       const description = h.poi.descriptions?.find((d) => d.lang === this.s.lang)?.text;
       const tags = h.tenant
         ? tenantResultTags(h, this.s.lang, this.t)
-        : [floor, h.matched && h.matched !== this.poiName(h.poi) && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
+        : [floor, h.matched && h.matched !== name.textContent && h.matched !== description ? `“${h.matched}”` : null].filter(Boolean) as string[];
       const distance = nearby?.[i];
       if (distance) {
         if (!floor) {
@@ -1203,6 +1266,7 @@ export class App {
 
   private updateUrl(): void {
     const p = new URLSearchParams(location.search);
+    if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (this.s.entry) p.set("station", this.s.entry.key);
     if (this.coldOpen) { p.delete("from"); p.delete("to"); history.replaceState(null, "", `${location.pathname}?${p.toString()}`); return; }
     if (this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
@@ -1540,18 +1604,17 @@ export class App {
     // since openStation sets it after the HUD may already have rendered. Clearing the HUD detaches it, so a
     // keyboard user who had focused it gets the focus back.
     const rideFocused = document.activeElement === this.ui.railBtn;
-    const placeRide = (): void => {
-      hud.append(this.ui.railBtn);
+    const placeRide = (host: HTMLElement): void => {
+      host.append(this.ui.railBtn);
       if (rideFocused && !this.ui.railBtn.hidden) this.ui.railBtn.focus({ preventScroll: true });
     };
-    this.releaseMascot(hud);
     this.root.classList.toggle("arrival", this.explorer.currentMode === "guide" && this.arrived);
     hud.innerHTML = "";
     hud.append(this.interactionPrompt.el);
     const mode = this.explorer.currentMode;
     this.announceInstruction();
     if (mode === "overview") {
-      placeRide();
+      placeRide(hud);
       this.trackInstruction();
       return;
     }
@@ -1589,19 +1652,49 @@ export class App {
       requestAnimationFrame(() => this.placeArrivalCard(placementRun));
       return;
     }
-    if (mode === "guide" && ins) {
-      this.ui.mascot.clear();
-      hud.append(this.guideBox(ins.text));
-    }
-    placeRide();
+    if (mode === "guide" && ins) hud.append(this.guideBox(ins.text));
+    if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
+    let modeButtons = row;
     if (mode === "guide") {
-      // Built from the explorer's state; instruction changes then go through updateGuideHud, so the controls stay put under the pointer.
+      row.classList.add("guide-actions");
+      const more = el("button", "ghost guide-more");
+      const dots = el("span", "guide-more-dots", "…");
+      const pauseIcon = el("span", "guide-more-pause", "⏸︎");
+      more.append(dots, pauseIcon);
+      more.setAttribute("aria-label", t.moreControls);
+      const phoneMenu = () => getComputedStyle(pauseIcon).display !== "none";
+      const menu = el("div", "guide-menu");
+      const group = el("div", "hud-guide");
+      let pausedByMenu = false;
       const pause = el("button", "guide-pause", this.explorer.guidePaused ? t.resume : t.pause);
-      pause.addEventListener("click", () => {
-        const paused = !this.explorer.guidePaused;
+      const setPaused = (paused: boolean) => {
         this.explorer.setGuidePaused(paused);
         pause.textContent = paused ? t.resume : t.pause;
+      };
+      const sync = () => {
+        more.setAttribute("aria-expanded", String(this.guideMoreOpen));
+        row.classList.toggle("menu-open", this.guideMoreOpen);
+      };
+      more.addEventListener("click", () => {
+        this.guideMoreOpen = !this.guideMoreOpen;
+        if (this.guideMoreOpen && phoneMenu()) {
+          pausedByMenu = !this.explorer.guidePaused;
+          setPaused(true);
+        } else if (pausedByMenu) {
+          pausedByMenu = false;
+          setPaused(false);
+        }
+        sync();
+      });
+      pause.addEventListener("click", () => {
+        setPaused(!this.explorer.guidePaused);
+        if (phoneMenu()) {
+          pausedByMenu = false;
+          this.guideMoreOpen = false;
+          sync();
+          more.focus();
+        }
       });
       const speed = el("button", "ghost guide-speed");
       const showSpeed = (): void => {
@@ -1618,6 +1711,10 @@ export class App {
         this.explorer.setGuideTier(next);
         writeGuideTier(next);
         showSpeed();
+        if (pausedByMenu) {
+          pausedByMenu = false;
+          setPaused(false);
+        }
       });
       const stop = el("button", "ghost", t.exitGuide);
       stop.addEventListener("click", () => this.explorer.stopGuide());
@@ -1629,24 +1726,14 @@ export class App {
         b.title = title;
         b.addEventListener("click", () => this.jumpGuide(dir));
       }
-      // One no-wrap group, so the phone row never splits the playback controls (the other buttons may wrap below it).
-      const group = el("div", "hud-guide");
-      group.append(prev, pause, next, speed, stop);
-      {
-        const more = el("button", "ghost guide-more", "…");
-        more.setAttribute("aria-label", t.moreControls);
-        const extras = [prev, next, speed, this.ui.railBtn];
-        const sync = () => {
-          more.setAttribute("aria-expanded", String(this.guideMoreOpen));
-          for (const node of extras) node.classList.toggle("guide-extra-hidden", !this.guideMoreOpen);
-          for (const node of [pause, stop]) node.classList.toggle("guide-phone-hidden", !this.guideMoreOpen);
-          for (const node of [fp, net, ov, snd]) node.classList.toggle("guide-extra-hidden", !this.guideMoreOpen);
-        };
-        more.addEventListener("click", () => { this.guideMoreOpen = !this.guideMoreOpen; sync(); });
-        group.append(more);
-        queueMicrotask(sync);
-      }
-      row.append(group);
+      const search = el("button", "ghost search-again guide-menu-search", t.searchAgain);
+      search.addEventListener("click", () => this.searchAgain());
+      for (const button of [prev, next, speed]) button.classList.add("guide-extra");
+      group.append(pause, stop, search, prev, next, speed);
+      modeButtons = el("div", "guide-mode-buttons guide-extra");
+      menu.append(group, modeButtons);
+      row.append(more, menu);
+      sync();
     }
     const fp = el("button", "ghost", t.firstPerson);
     fp.classList.toggle("on", this.explorer.firstPersonOn);
@@ -1665,8 +1752,9 @@ export class App {
       snd.textContent = muted ? t.soundOff : t.soundOn;
       snd.setAttribute("aria-pressed", String(!muted));
     });
-    row.append(fp, net, ov, snd);
+    modeButtons.append(fp, net, ov, snd);
     hud.append(row);
+    if (mode === "guide") placeRide(modeButtons);
     this.syncGuideStep();
     this.trackInstruction();
   }
@@ -1760,32 +1848,22 @@ export class App {
   }
 
   private spokenInstruction: Instruction | null = null;
-  private guideTurnSaid = false;
   private guideMoreOpen = false;
   private escalatorSpans: PaceSpan[] = [];
   private escalatorSpan: PaceSpan | undefined;
-  private firstGuideInstruction = 0;
 
   /** Announce the guide's active instruction once per change (not per progress tick); forgotten outside the guide. */
   private announceInstruction(): void {
     const ins = this.explorer.currentMode === "guide" ? this.s.instructions[this.s.activeInstruction] ?? null : null;
     if (ins === this.spokenInstruction) return;
-    const changed = ins !== null && this.spokenInstruction !== null;
     this.spokenInstruction = ins;
     if (!ins) return;
     this.ui.live.announce(ins.text);
-    // A nudge only: the instruction text itself is the router's job (and was just announced).
-    if (changed && this.ui.hud.contains(this.ui.mascot.root) && !this.guideTurnSaid) { this.ui.mascot.say({ kind: "turn" }); this.guideTurnSaid = true; }
   }
 
-  /** The guide box: the mascot beside the instruction text, never over it. */
+  /** The guide's current step or arrival card. */
   private guideBox(text: string): HTMLElement {
     const box = el("div", "hud-line");
-    this.ui.mascot.setResident(true);
-    if (this.explorer.currentMode !== "guide") {
-      box.append(this.ui.mascot.root, el("div", "hud-instruction", text));
-      return box;
-    }
     const ins = this.s.instructions[this.s.activeInstruction]!;
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
@@ -1804,13 +1882,12 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card = this.arrived && this.seibuGuide ? { line: ins.text, detail: null }
+    const card = this.arrived && this.seibuGuide ? { line: text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
-    if (!this.arrived && this.s.activeInstruction === this.firstGuideInstruction) box.append(this.ui.mascot.root);
     box.append(instruction);
     requestAnimationFrame(() => {
       if (!instruction.isConnected) return;
@@ -1862,13 +1939,11 @@ export class App {
     }
     this.guideStarts = instructionStartsM(this.s.polyline, this.s.instructions);
     this.guideFirst = this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1 ? 1 : 0;
-    this.firstGuideInstruction = this.guideFirst;
     this.guideS = 0;
     this.insClock.reset();
     this.jumpPin = null;
     this.arrived = false;
     this.explorer.setArrivalBeacon(false);
-    this.guideTurnSaid = false;
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
     this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], this.s.destination?.id ?? null);

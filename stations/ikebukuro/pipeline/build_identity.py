@@ -22,7 +22,7 @@ MEETING = 'ikefukuro-location-references-2026-10'
 PLATEAU = 'plateau-ubld-13116'
 TRANSFER = 'JR 山手線 Yamanote JY13 · 埼京線 Saikyo JA12 · 湘南新宿ライン Shonan-Shinjuku JS21 · 丸ノ内線 Marunouchi M25 · 有楽町線 Yurakucho Y09 · 副都心線 Fukutoshin F09'
 # Authored placement directions, matching scene suggestions; Explorer.walkFromNode uses 0 instead.
-SPAWNS = {'c_mid': 100, 'c_e2': 100, 'n_h': 95, 'sp_e': 92, 'w_c': 340, 'sw_h': 110}
+SPAWNS = {'c_mid': 100, 'c_e2': 100, 'n_h': 95, 'sp_e': 92, 'w_c': 340, 'sw_h': 115}
 # Three further main-passage junctions (degree >= 3); ten boards including the meeting marker.
 JUNCTIONS = {'c_e1': 100, 'c_n': 95, 'sp_m': 92}
 
@@ -200,6 +200,9 @@ def generate():
         # A wall-facing spawn can use its nearby wall immediately.
         if nid == 'n_h':
             candidates = [(0, w, 0.60, 2.25, 0) for w in [1.2, 0.85, 0.6]] + candidates
+        elif nid == 'sw_h':
+            # Align the board over the directional sign in the south-passage camera.
+            candidates = [(5.6, 2.0, 0.55, 2.25, 7)]
         else:
             candidates += [(0, w, 0.60, 2.25, 0) for w in [2.2, 1.8, 1.2, 0.85, 0.6]]
         for d, max_width, profile_h, clearance, delta in candidates:
@@ -215,6 +218,8 @@ def generate():
             if width < 0.6:
                 failures.append({'distance': d, 'reason': f'width {width}'})
                 continue
+            # Keep the authored widths for the North Passage boards.
+            width = min(width, {'n_h': 0.6, 'c_n': 1.2}.get(nid, width))
             height = profile_h * 0.90 * scale
             board = {'id': f'identity-{nid}', 'anchor': {'nodeId': nid}, 'kind': 'station-name',
                      'text': {'ja': '池袋', 'kana': 'いけぶくろ', 'en': 'Ikebukuro', 'transfer': TRANSFER},

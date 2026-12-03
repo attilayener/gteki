@@ -15,9 +15,11 @@ import { assembleScene, releaseShinjukuCaches } from "../../gteki/scene.ts";
 const context = new Proxy({}, { get: (_t, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => undefined });
 Object.assign(globalThis, { document: { createElement: () => ({ width: 1, height: 1, getContext: () => context }) } });
 const { bundle } = loadShinjukuBundle();
-const gc = (globalThis as typeof globalThis & { gc(): void }).gc;
+const gc = (globalThis as typeof globalThis & {
+  gc(options: { type: "major"; execution: "async"; flavor: "last-resort" }): Promise<void>;
+}).gc;
 
-const { scene, probeRef } = await (async () => {
+const { scene, probeRef } = (() => {
   const text = gunzipSync(readFileSync(new URL("../../data/layout-baked.bin", import.meta.url))).toString("utf8");
   if (!prepareLayout(bundle, plan as Plan, { reuse: true, layoutBakeText: text }).cached)
     throw new Error("#968 must exercise the baked layout");
@@ -27,7 +29,9 @@ const { scene, probeRef } = await (async () => {
   return { scene, probeRef: new WeakRef(probe) };
 })();
 await new Promise<void>((resolve) => setImmediate(resolve));
-gc();
+// Run a full collection off the JS stack. Synchronous GC can conservatively
+// retain stale stack references even after the WeakRef's keep-alive turn ends.
+await gc({ type: "major", execution: "async", flavor: "last-resort" });
 const sceneScopeCollected = probeRef.deref() === undefined;
 scene.dispose();
 console.log(JSON.stringify({ sceneScopeCollected, bakedHit: true }));

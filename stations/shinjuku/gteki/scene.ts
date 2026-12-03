@@ -104,6 +104,11 @@ function viewerTracker(setViewer: ((pos: { x: number; y: number; z: number }) =>
 /** The shared crowd builder's handle (Ikebukuro's instanced commuters). */
 type Crowd = ReturnType<typeof buildCrowd>;
 
+function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFade"]> {
+  // Cull whole commuters inside the near band so they cannot dither across the cat or another face.
+  return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
+}
+
 function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
   // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
@@ -763,7 +768,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(crowd ? {
       reactToCat: crowd.reactToCat,
       forEachCommuterUpperBody,
-      setCameraNearFade: crowd.setCameraNearFade.bind(crowd),
+      setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
     ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
