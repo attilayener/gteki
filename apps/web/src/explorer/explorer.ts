@@ -2896,6 +2896,7 @@ export class Explorer {
       const isSelected = selected.includes(poi.id);
       const el = document.createElement("button");
       el.className = `poi-label cat-${poi.category}${isSelected ? " selected" : ""}${node ? "" : " search-only"}`;
+      el.dataset.poi = poi.id;
       el.textContent = label(poi);
       el.addEventListener("click", (ev) => { ev.stopPropagation(); this.events.onPoiClick?.(poi.id); });
       const obj = new CSS2DObject(el);
@@ -3223,7 +3224,7 @@ export class Explorer {
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
     const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
-    const hold = this.stationScene?.forEachCommuterUpperBody || protectCat
+    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
