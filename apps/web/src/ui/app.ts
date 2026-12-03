@@ -2166,6 +2166,13 @@ export class App {
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
       }
+      if (this.explorer.previewNext && this.s.entry?.key === "shinjuku") {
+        void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
+          for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {
+            src.append(el("li", undefined, line.slice(line.indexOf(': "') + 2)));
+          }
+        });
+      }
       d.append(src);
       // Third-party 3D model credits (#854): the upstream credit line verbatim with source, author and licence links.
       d.append(el("h3", undefined, this.t.models3d));
