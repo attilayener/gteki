@@ -50,8 +50,8 @@ it("shows the entrance notice over the final 10 m of a modeled-end guide", () =>
   const notice = "入口は北東 約302m（未整備区間）";
   hud.explorer = explorer;
   hud.s.instructions = [
-    { kind: "turn_left", stepIndexes: [0], distanceM: 227, vertical: null, toFloorId: "GL", text: "左へ曲がり約227m", label: null },
-    { kind: "arrive", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: "GL", text: notice, label: null, modeledEnd: true },
+    { kind: "turn_left", stepIndexes: [0], distanceM: 227, vertical: null, toFloorId: "GL", text: "左へ曲がり約227m" },
+    { kind: "arrive", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: "GL", text: notice, modeledEnd: true },
   ];
   hud.guidePace = { totalM: 227, spans: [] };
   hud.renderHud();
