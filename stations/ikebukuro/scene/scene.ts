@@ -582,7 +582,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(...ctx.enuToRenderer({ x, y, z }));
   // Kit finish packs (scene/finishes.json, empty today): a role without one keeps its procedural texture.
   const finishes = await loadFinishPacks(THREE, ctx, finishManifest as FinishManifest, low);
-  const mats = createMaterials(THREE, low, finishes.packs);
+  const mats = createMaterials(THREE, low, finishes.packs, ctx.previewNext);
   if (ctx.previewNext && !low) markPostFxEmitter(mats.byRole.light_fixtures);
   const root = new THREE.Group();
   root.name = "ikebukuro";

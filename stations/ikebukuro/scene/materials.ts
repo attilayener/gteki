@@ -280,8 +280,11 @@ vec2 gtSeam(float c, float P, float w, float depth, float fw) {
 
 /** The lightmap balance never lifts a surface's final linear luminance past this (bloom threshold is 1.0). */
 const BALANCE_KNEE = 0.9;
-const glslReliefEnd = (relief: number, gain = 1) => /* glsl */ `
+const glslReliefEnd = (relief: number, gain: number, evenCeilingFill: boolean) => /* glsl */ `
 #include <lights_fragment_end>
+${evenCeilingFill ? `#ifdef USE_LIGHTMAP
+reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.15;
+#endif` : ""}
 {
   vec3 gtUp = normalize(viewMatrix[1].xyz);
   vec3 gtL = normalize(gtUp * 0.75 + vec3(0.25, 0.0, 0.65));
@@ -438,7 +441,7 @@ float gtEnvBoost = 1.0;
 
 type Kind = "floor" | "wall" | "column" | "ceiling" | "stairs";
 
-function patchLit(m: THREE_NS.MeshStandardMaterial, kind: Kind, relief: number, clad?: CladSpec) {
+function patchLit(m: THREE_NS.MeshStandardMaterial, kind: Kind, relief: number, clad?: CladSpec, evenCeilingFill = false) {
   const isClad = kind === "wall" || kind === "column";
   const gain = LIGHTMAP_BALANCE[kind === "column" ? "barriers" : kind] ?? 1;
   const isStair = kind === "stairs";
@@ -461,9 +464,9 @@ ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>\n${fHead}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${fBody}`)
-      .replace("#include <lights_fragment_end>", glslReliefEnd(relief, gain));
+      .replace("#include <lights_fragment_end>", glslReliefEnd(relief, gain, evenCeilingFill));
   };
-  m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3`;
+  m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}`;
 }
 
 const WALL_CLAD: CladSpec = {
@@ -646,8 +649,9 @@ function fromPack(pack: FinishPack, roughness: number, color?: number): THREE_NS
  * without a pack (and so an empty `packs`) builds exactly the procedural material. Pack textures are owned
  * by the caller (LoadedFinishes.dispose), not by this object.
  */
-export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPacks = {}): StationMaterials {
+export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPacks = {}, previewNext = false): StationMaterials {
   const size = mobile ? 512 : 1024;
+  const evenCeilingFill = previewNext && !mobile;
   const half = size / 2;
   const tex: THREE_NS.Texture[] = [];
   const keep = <T extends THREE_NS.Texture>(t: T) => (tex.push(t), t);
@@ -690,7 +694,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
   const shopRough = (r: number): THREE_NS.MeshStandardMaterialParameters => (packs.shopfront?.roughnessMap ? {} : { roughness: r });
   patchLit(floor, "floor", 0.9);
   patchLit(wall, "wall", 0.9, WALL_CLAD);
-  patchLit(ceiling, "ceiling", 0.6);
+  patchLit(ceiling, "ceiling", 0.6, undefined, evenCeilingFill);
   patchLit(stairs, "stairs", 0.8);
   patchLit(barriers, "column", 0.9, COLUMN_CLAD);
 
@@ -718,7 +722,8 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     setLightmap(t, intensity) {
       for (const m of lit) {
         m.lightMap = t;
-        m.lightMapIntensity = intensity;
+        // The bake carries fixture spill on the ceiling. Keep its tile material and fill it evenly in the preview.
+        m.lightMapIntensity = evenCeilingFill && m === ceiling ? 0 : intensity;
         m.needsUpdate = true;
       }
     },
