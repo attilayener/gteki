@@ -29,14 +29,16 @@ export function stationDir(uri: string): string {
 
 /** URL modifier for a THREE.LoadingManager. `refused` collects blocked requests for diagnostics. */
 export function fencedUrlResolver(assetUrls: ReadonlyMap<string, string>, refused: string[] = []): (url: string) => string {
-  const allowed = new Set(assetUrls.values());
   return (url) => {
     // Inline data, and blob URLs GLTFLoader creates for images embedded in the GLB itself.
-    if (url.startsWith("data:") || url.startsWith("blob:") || allowed.has(url)) return url;
+    if (url.startsWith("data:") || url.startsWith("blob:")) return url;
     if (url.startsWith(ASSET_SCHEME)) {
       const rel = joinStationPath("", url.slice(ASSET_SCHEME.length));
       const hit = rel === null ? undefined : assetUrls.get(rel);
       if (hit) return hit;
+    } else {
+      // The explorer registers hero-zone URLs when their declared assets resolve on approach.
+      for (const allowed of assetUrls.values()) if (url === allowed) return url;
     }
     refused.push(url);
     return BLOCKED_URL;

@@ -122,3 +122,20 @@ export function playPawStep(context: AudioContext, destination: AudioNode, surfa
   src.start(at);
   src.stop(at + 0.06);
 }
+
+export function playEscalatorAccent(context: AudioContext, destination: AudioNode, boarding: boolean): void {
+  playPawStep(context, destination, "stairs");
+  const at = context.currentTime;
+  const tone = context.createOscillator();
+  tone.type = "triangle";
+  tone.frequency.setValueAtTime(boarding ? 320 : 270, at);
+  tone.frequency.exponentialRampToValueAtTime(boarding ? 105 : 80, at + 0.21);
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.42, at + 0.015);
+  gain.gain.setValueAtTime(0.42, at + 0.065);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + 0.24);
+  tone.connect(gain).connect(destination);
+  tone.start(at);
+  tone.stop(at + 0.24);
+}
