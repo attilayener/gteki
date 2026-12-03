@@ -85,7 +85,7 @@ def cove(asset):
 
 def lightbox(asset):
     p = asset.part(bevel=.003)
-    bottom, top = 1.97, 2.45
+    bottom, top = 1.91, 2.63
     p.box((-.96, -.028, bottom), (.96, .028, top), mat("dark"))
     for a, b in ((-.052, -.028), (.028, .052)):
         p.box((-.96, a, bottom), (.96, b, bottom+.050), mat("dark"))
@@ -146,7 +146,7 @@ if __name__ == "__main__":
     pieces = (
         ("column", column, {"survey": SURVEY["id"], "cladding_margin_m": .02}),
         ("cove", cove, {"luminaire_m": [1.2, .13], "ceiling_m": CEILING, "ceiling_slot_m": [1.44, .54]}),
-        ("lightbox", lightbox, {"width_m": 1.92, "box_m": [.48, .104], "ceiling_m": CEILING}),
+        ("lightbox", lightbox, {"width_m": 1.92, "box_m": [.72, .104], "ceiling_m": CEILING}),
         ("shopfront", shopfront, {"bay_m": [2.4, 2.8], "glass_setback_m": .176, "display_depth_m": 1.46}),
         ("tactile", tactile, {"tile_m": .30, "tiles": 4}),
     )

@@ -14,7 +14,11 @@ const zones = Object.entries(placements.zones);
 const columns = new Set(zones.flatMap(([, zone]) => zone.columns));
 const signs = new Set(zones.flatMap(([, zone]) => Object.keys(zone.signs)));
 const signSpecs = signage.signs.filter(sign => signs.has(sign.id));
-const signFaces = signSpecs.flatMap(sign => [[sign], sign.back]);
+const signFaces = signSpecs.flatMap(sign => {
+  const westOnLeft = sign.facing.x < 0;
+  return [{ blocks: [sign], westOnLeft, back: false },
+    { blocks: sign.back, westOnLeft: !westOnLeft, back: true }];
+});
 const opening = openingsFile.openings.find(o => o.polygon_ids.includes(placements.portal))!;
 const sourceColumn = columnsFile.columns.find(c => c.id === "col_035")!;
 const names = ["column", "cove", "lightbox", "shopfront"] as const;
@@ -97,6 +101,10 @@ async function install(
   };
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
+  const exitPositions = ["x13f", "x36f"].map(id => {
+    const { x, y, z } = ctx.bundle.nodes.find(node => node.id === id)!.position;
+    return at(x, y, z ?? 0);
+  });
   const tactile = buildTactile(THREE, (x, y, z) => at(x, y, ground(x, y, z) + .009));
   owned.add(tactile.material);
   owned.add(tactile.map);
@@ -117,11 +125,10 @@ async function install(
         (c.depth + .04) / (sourceColumn.depth + .04)));
     }
     const beam = -20 * deg;
-    for (const [i, j, top, slope = 0] of zone.fixtures as [number, number, number, number?][]) {
+    for (const [i, j, top] of zone.fixtures as [number, number, number][]) {
       const point = at(i * 2.4 * Math.cos(beam) - j * 3 * Math.sin(beam),
         i * 2.4 * Math.sin(beam) + j * 3 * Math.cos(beam), top);
-      const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), slope);
-      const mount = pose(point, yaw(beam).multiply(tilt));
+      const mount = pose(point, yaw(beam));
       place("cove", mount.clone().multiply(translate(0, -sourceColumn.height, 0)));
       cut(mount, new THREE.Vector3(-.72, -.09, -.273), new THREE.Vector3(.72, .035, .273), ["ceiling", "light_fixtures"]);
       const wash = new THREE.PlaneGeometry(3.25, 1.6).rotateX(Math.PI / 2).translate(0, -.007, 0);
@@ -131,12 +138,26 @@ async function install(
       const [floor, ceiling, x, y] = entry as [number, number, number?, number?];
       const index = signSpecs.findIndex(s => s.id === id);
       const sign = signSpecs[index]!;
-      const signHeight = (ceiling - floor - 1.95) / (sourceColumn.height - 1.97);
-      const matrix = pose(at(x ?? sign.position.x, y ?? sign.position.y, floor + 1.95 - 1.97 * signHeight),
-        yaw(Math.atan2(sign.facing.x, -sign.facing.y)), sign.maxWidthM / 1.92, signHeight);
+      const signHeight = (ceiling - floor - 1.90) / (sourceColumn.height - 1.91);
+      const base = at(x ?? sign.position.x, y ?? sign.position.y, floor + 1.90 - 1.91 * signHeight);
+      // Angle the bands slightly so their lateral arrows have a clear projection along the concourse.
+      const matrix = pose(base, yaw(Math.atan2(sign.facing.x, -sign.facing.y) + 12 * deg),
+        sign.maxWidthM / 1.92, signHeight);
       place("lightbox", matrix);
-      add(faces.face(2 * index), matrix);
-      add(faces.face(2 * index + 1, true), matrix);
+      for (const row of [2 * index, 2 * index + 1]) {
+        const face = faces.face(row);
+        const vertices = face.geometry.getAttribute("position");
+        const right = new THREE.Vector3().fromBufferAttribute(vertices, 1)
+          .sub(new THREE.Vector3().fromBufferAttribute(vertices, 0)).transformDirection(matrix);
+        const { westOnLeft, back } = signFaces[row]!;
+        for (const [i, exit] of exitPositions.entries()) {
+          const direction = (i === 0) === westOnLeft ? -1 : 1;
+          if (exit.clone().sub(base).dot(right) * direction <= 0) {
+            throw new Error(`Central band ${id} ${back ? "back" : "front"} points away from the ${i === 0 ? "West" : "East"} Exit`);
+          }
+        }
+        add(face, matrix);
+      }
     }
     add(new THREE.Mesh(tactile.zones.get(key)!, tactile.material), new THREE.Matrix4());
     if (key === "central") {
@@ -146,13 +167,20 @@ async function install(
       place("shopfront", mount.clone().scale(new THREE.Vector3(opening.width / 2.134, .923, 1)));
       cut(mount, new THREE.Vector3(-opening.width / 2 - .012, -.01, -.045),
         new THREE.Vector3(opening.width / 2 + .012, opening.height + .012, .045), ["doors"]);
-      for (const id of placements.portalWindows) {
+      for (const id of [...placements.portalWindows, placements.closedWindow]) {
         const window = openingsFile.openings.find(o => o.polygon_ids.includes(id))!;
         const [wx, wy] = window.centre as [number, number, number];
         const windowMount = pose(at(wx, wy, window.base_z), yaw(window.normal_deg * deg + Math.PI / 2));
         const halfWidth = window.width / 2 + .012;
         cut(windowMount, new THREE.Vector3(-halfWidth, -.01, -.055),
           new THREE.Vector3(halfWidth, window.height + .012, .055), ["windows"]);
+        if (id === placements.closedWindow) {
+          const finish = new THREE.MeshBasicMaterial({ color: 0x837f75 });
+          owned.add(finish);
+          const infill = new THREE.PlaneGeometry(window.width + .024, window.height + .024)
+            .translate(0, window.height / 2, .028);
+          add(new THREE.Mesh(infill, finish), windowMount);
+        }
       }
       const spill = new THREE.PlaneGeometry(quality === "high" ? 9.2 : 7.2, 6.8, 12, 12)
         .rotateX(-Math.PI / 2).translate(0, 0, 3.38);
@@ -164,13 +192,12 @@ async function install(
       }
       add(new THREE.Mesh(spill, floorWash), mount);
       if (quality === "high") {
-        // Light the solid surround beside the storefront without passing a wash over the glass.
-        const shopBounce = wallWash.clone();
-        shopBounce.opacity = .55;
-        owned.add(shopBounce);
+        const shopWash = washMaterial(THREE, 0xffcf91, .38, true);
+        owned.add(shopWash);
+        owned.add(shopWash.map!);
         for (const side of [-1, 1]) {
-          const bounce = new THREE.PlaneGeometry(3.1, 2.72).translate(side * 3.62, 1.36, .068);
-          add(new THREE.Mesh(bounce, shopBounce), mount);
+          const wash = new THREE.PlaneGeometry(3.65, 2.57).translate(side * 3.83, 1.285, .068);
+          add(new THREE.Mesh(wash, shopWash), mount);
         }
       }
     }
