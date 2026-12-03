@@ -237,6 +237,8 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
 
   const interiors = new Map<number, ReturnType<typeof buildDepatoInterior>>();
   const pending = new Set(layouts.keys());
+  // Open the view through the door at the kit's own approach range.
+  const previewRange = 40;
   let avatar: { x: number; y: number; z: number } | null = null;
   let disposed = false;
   async function mount(i: number) {
@@ -261,7 +263,7 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
       scene.approach?.(position);
       for (const i of pending) {
         const { point: [x, z], elevation } = rollout.stores[i]!.entrance;
-        if (stableHypot(position.x - x!, position.y - elevation, position.z - z!) > 32) continue;
+        if (stableHypot(position.x - x!, position.y - elevation, position.z - z!) >= previewRange) continue;
         pending.delete(i);
         void mount(i);
       }
@@ -291,8 +293,8 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
         }
       });
       // Keep the detail loaded for the approach and release it after leaving the storefront.
-      interiors.forEach((i, n) => { if (n !== active || distances[n]! > 24) i.update(camera, dt, elapsed, false); });
-      if (distances[active]! <= 24) interiors.get(active)!.update(camera, dt, elapsed);
+      interiors.forEach((i, n) => { if (n !== active || distances[n]! >= previewRange) i.update(camera, dt, elapsed, false); });
+      if (distances[active]! < previewRange) interiors.get(active)!.update(camera, dt, elapsed);
     },
     dispose() {
       disposed = true;
