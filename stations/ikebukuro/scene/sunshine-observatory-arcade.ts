@@ -8,7 +8,8 @@ export const sunshineGrade = 31.6;
 // Local plan axes: u along the west frontage, v into the site, in metres.
 export const sunshinePoint = (u: number, v: number): readonly [number, number] =>
   [592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v];
-export const observatoryLanding = { x: 602, z: 22 };
+// Use the hall side of the lift, at the same setback as its return arrival.
+export const observatoryLanding = { x: 602, z: 22, walkZ: 19.4 };
 
 const alpaB1 = "depato-sunshine-city-alpa-B1";
 const towerB1 = "depato-sunshine-city-60-B1";
@@ -34,7 +35,7 @@ export function observatoryArcadeGuidePaths(): NavmeshPaths["edges"] {
   // This preview passage sits outside the public navmesh bake. Supply the
   // authored B1 centerline to the guide, which still probes the live floor.
   const plan = observatoryArcadePlan();
-  const route = [plan.start, ...plan.waypoints, [observatoryLanding.x, observatoryLanding.z]] as const;
+  const route = [plan.start, ...plan.waypoints, [observatoryLanding.x, observatoryLanding.walkZ]] as const;
   const ids = [startId, ...plan.waypoints.map((_, i) => waypointId(i)), liftId];
   const height = sunshineGrade - 4.5;
   const points = route.map(([x, z]): [number, number, number] => [x!, -z!, height]);
@@ -46,7 +47,15 @@ export function observatoryArcadeGuidePaths(): NavmeshPaths["edges"] {
 
 export function observatoryArcadeBundle(bundle: StationBundle, plan: ArcadePlan): StationBundle {
   const start = bundle.nodes.find(node => node.id === startId)!;
-  const lift = bundle.nodes.find(node => node.id === liftId)!;
+  const door = bundle.nodes.find(node => node.id === liftId)!;
+  const lift = { ...door, position: { ...door.position, y: -observatoryLanding.walkZ } };
+  const liftEdges = bundle.edges.map(edge => {
+    if (edge.from !== liftId && edge.to !== liftId) return edge;
+    const geometry = edge.geometry!.map((p, i) =>
+      (i === 0 ? edge.from : edge.to) === liftId ? lift.position : p);
+    const [a, b] = geometry;
+    return { ...edge, geometry, lengthM: Math.hypot(b!.x - a!.x, b!.y - a!.y, b!.z! - a!.z!) };
+  });
   const evidence = {
     sourceIds: [], checkedDate: "2026-12-04",
     method: "Lead-approved illustrative B1 walk in next preview. Authored from the modeled Sunshine footprints; portal positions and access are not surveyed.",
@@ -68,7 +77,7 @@ export function observatoryArcadeBundle(bundle: StationBundle, plan: ArcadePlan)
     };
   });
   return {
-    ...bundle, nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges],
+    ...bundle, nodes: [...bundle.nodes.map(node => node.id === liftId ? lift : node), ...nodes], edges: [...liftEdges, ...edges],
     pois: [...bundle.pois, {
       id: "sunshine-city-observatory-lift", category: "other", names, aliases: [],
       connectorNodeIds: [lift.id], floorId: lift.floorId, displayPosition: lift.position, paid: false, evidence,

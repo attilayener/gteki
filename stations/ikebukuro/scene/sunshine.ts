@@ -408,9 +408,10 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
       const roof = plan.input.roof;
       const level = roof && to === roof.level && lift.x > roof.edgeX ? "RF" : to;
+      const walkZ = plan === tower && from === "B1" && to === "60F" ? observatoryLanding.walkZ : lift.z;
       return {
         id: `depato-${plan.input.store.id}-${from}-lift-${i}`, kind: "elevator",
-        layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: lift.z },
+        layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: walkZ },
         radiusM: 1.25, steps: [], lift: { level, arrival: { x: lift.x, y: plan.height(to), z: lift.z - 2.6 } },
       };
     })));

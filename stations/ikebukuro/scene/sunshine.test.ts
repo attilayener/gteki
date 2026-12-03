@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parseStationFiles } from "@gteki/schema";
-import { createRouter } from "../../../packages/navigation/src/index.ts";
+import { createRouter, routePolyline } from "../../../packages/navigation/src/index.ts";
 import { createSearchIndex } from "../../../packages/search/src/index.ts";
 import { previewBundle } from "../gteki/scene.ts";
 
@@ -43,4 +43,5 @@ it("guides the Plaza visitor to the observatory lift on B1 while default Sunshin
   expect(route.nodeIds).toContain("depato-sunshine-city-alpa-B1-odori-east");
   expect(route.nodeIds.at(-1)).toBe("depato-sunshine-city-60-B1-lift-7");
   expect(route.nodeIds.every(id => /-B1-/.test(id))).toBe(true);
+  expect(routePolyline(preview, route).at(-1)).toMatchObject({ x: 602, y: -19.4, z: 27.1 });
 });
