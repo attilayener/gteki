@@ -3,6 +3,7 @@
  * renderer-neutral layout + Three.js builder. The separate rail registry adds preview-only routes.
  */
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
+import { streamHeroZones } from "@gteki/scene-api/hero-zones";
 import type * as THREE from "three";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
@@ -16,6 +17,7 @@ import { railingWalls, type Plan } from "../scene/layout.ts";
 import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surface-layout.ts";
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
+import { b1HeroZone } from "../scene/b1-lightmap.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -741,7 +743,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       built.levelGroups.get(floor)!.add(mesh);
     }
   }
-  const scene: StationScene = {
+  let scene: StationScene = {
     root: built.root,
     interactables,
     walkable,
@@ -780,9 +782,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   if (ctx.previewNext && crowd && envTarget) {
     const exit = street.entrances.find(entrance => entrance.id === "poi:exit:1")!;
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
+    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
   }
-  return scene;
+  return ctx.previewNext ? streamHeroZones(ctx, scene, [b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!)]) : scene;
 };
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */

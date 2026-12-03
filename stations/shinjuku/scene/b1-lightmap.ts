@@ -8,7 +8,10 @@ export function b1HeroZone(ctx: SceneContext, level: THREE.Group): HeroZone {
   const T = ctx.THREE;
   const approachBounds = new T.Box3();
   for (const object of level.children) {
-    if (object instanceof T.Mesh && object.name === "walkable") approachBounds.union(object.geometry.boundingBox!);
+    if (object instanceof T.Mesh && object.name === "walkable") {
+      object.geometry.computeBoundingBox();
+      approachBounds.union(object.geometry.boundingBox!);
+    }
   }
   approachBounds.min.add(new T.Vector3(-5, -0.5, -5));
   approachBounds.max.add(new T.Vector3(5, 3, 5)); // Begins on the last Exit 1 flight above B1.
