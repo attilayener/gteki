@@ -235,6 +235,38 @@ describe("Minimap route overlay (#220 PR2)", () => {
     vi.useRealTimers();
   });
 
+  it("draws the Exit 1 descent from Street and follows the guide onto the landing", async () => {
+    const fs = await import("node:fs");
+    const read = (f: string): unknown => JSON.parse(fs.readFileSync(`stations/shinjuku/gteki/${f}`, "utf8"));
+    const parsed = parseStationFiles(read("station.json"), read("graph.json"), read("pois.json"));
+    if (!parsed.ok || !parsed.bundle) throw new Error("Shinjuku bundle failed to parse");
+    const bundle = parsed.bundle;
+    const from = bundle.pois.find((p) => p.id === "poi:exit:1")!;
+    const to = bundle.pois.find((p) => p.id === "poi:platform:oedo")!;
+    const route = routeBetween(createRouter(bundle), { kind: "poi", poi: from }, to, { fare: "ticketed", stepFree: false });
+    if (!route.ok) throw new Error(route.reason);
+    const points = routePolyline(bundle, route);
+    const start = points[0]!;
+    const landing = points.findLast((p) => p.stepIndex === 0)!;
+    const guidePose = (east: number, north: number, up: number, guideStepIndex: number): ExplorerPose =>
+      ({ east, north, up, headingDeg: 180, mode: "guide", guideStepIndex });
+    pose = guidePose(start.x, start.y, start.z, 0);
+    const map = create(bundle);
+    map.setRoute({ points, steps: route.steps }, to);
+    const floor = () => map.el.querySelector(".minimap-label strong")!.textContent;
+    expect(floor()).toBe("Street");
+    expect(map.el.querySelector(".minimap-graph [data-mode=stairs]")).not.toBeNull();
+    expect(routeLines(map).length).toBeGreaterThan(0);
+
+    pose = guidePose((start.x + landing.x * 3) / 4, (start.y + landing.y * 3) / 4, (start.z + landing.z * 3) / 4, 0);
+    tick();
+    expect(floor()).toBe("Street");
+    pose = guidePose(landing.x, landing.y, landing.z, 1);
+    tick();
+    expect(floor()).toBe("B1");
+    expect(routeLines(map).length).toBeGreaterThan(0);
+  });
+
   it("keeps the E27 departure floor and route at the Shinjuku escalator midpoint (#839)", async () => {
     const fs = await import("node:fs");
     const read = (f: string): unknown => JSON.parse(fs.readFileSync(`stations/shinjuku/gteki/${f}`, "utf8"));

@@ -9,6 +9,10 @@ import { advanceRouteSeg, arrowRotationDeg, currentFloorId, floorPois, floorTran
 const ORIENTATION_KEY = "gteki.minimap.orientation";
 const COLLAPSED_KEY = "gteki.minimap.collapsed";
 const METRES_PER_PX = 0.5;
+const EXIT_1_STAIRS_EDGE = "e:b503c7d9461a4f239a60bbd4011022e9";
+const EXIT_1_B1 = "toei-nwd-m1";
+const EXIT_1_FLOORS = ["toei-nwd-0", "toei-nwd-m0_5", EXIT_1_B1];
+const EXIT_1_METRES_PER_PX = 0.35; // About 32 m ahead of the centered player.
 const CENTRE = 95; // Fixed viewBox: mobile and desktop share the selected span.
 const RIM_RADIUS = 93; // Matches the rim circle in the viewBox.
 const RIM_MARKER_RADIUS = RIM_RADIUS - 9; // Just inside the marker margin, so a chevron sits on the rim.
@@ -50,6 +54,8 @@ export class Minimap {
   private readonly zoomOut = document.createElement("button");
   private readonly zoomLabel = document.createElement("span");
   private metresPerPx = METRES_PER_PX;
+  private hudScale = METRES_PER_PX;
+  private hudContextFloors?: readonly string[];
   private readonly graph = svg("g", { class: "minimap-graph" });
   private readonly routeGroup = svg("g", { class: "minimap-route" });
   private readonly poiGroup = svg("g", { class: "minimap-pois" });
@@ -131,7 +137,7 @@ export class Minimap {
     }
   };
 
-  constructor(private readonly getPose: () => ExplorerPose | null) {
+  constructor(private readonly getPose: () => ExplorerPose | null, private readonly previewNext = () => false) {
     this.el.className = "minimap";
     this.el.hidden = true;
     this.body.className = "minimap-body";
@@ -458,19 +464,26 @@ export class Minimap {
     if (this.el.hidden === visible) this.el.hidden = !visible;
     if (!visible || !pose || !this.bundle || this.collapsed) { this.closeOverlay(false); return; }
     const pick = this.pickedFloorId;
-    const key = `${pose.east},${pose.north},${pose.up},${pose.headingDeg},${pose.mode},${this.orientation},${pick}`;
+    const key = `${pose.east},${pose.north},${pose.up},${pose.headingDeg},${pose.mode},${this.orientation},${pick},${pose.guideStepIndex}`;
     if (key === this.lastPose) return;
     this.lastPose = key;
-    const playerFloorId = currentFloorId(this.bundle, pose.up, pose.east, pose.north);
+    const exit1 = this.steps?.[0]?.edgeId === EXIT_1_STAIRS_EDGE;
+    const guideFloor = exit1 && pose.guideStepIndex !== undefined ? this.steps?.[pose.guideStepIndex]?.fromFloorId : undefined;
+    // During the descent the guide knows which landing the player has actually reached.
+    const playerFloorId = guideFloor && EXIT_1_FLOORS.includes(guideFloor)
+      ? guideFloor : currentFloorId(this.bundle, pose.up, pose.east, pose.north);
     // Follow mode draws the player's floor; a picked floor replaces it until follow is chosen again.
     const connectorFloor = this.lastKnownFloor && nearFloorConnector(this.bundle, this.lastKnownFloor, pose.east, pose.north, pose.up) ? this.lastKnownFloor : null;
-    const drawnFloorId = this.pickedFloorId ?? playerFloorId ?? connectorFloor;
+    const drawnFloorId = pick ?? playerFloorId ?? connectorFloor;
+    const contextFloors = exit1 && pick === null && drawnFloorId && drawnFloorId !== EXIT_1_B1 && EXIT_1_FLOORS.includes(drawnFloorId)
+      ? EXIT_1_FLOORS : undefined;
+    const scale = pose.mode === "guide" && (contextFloors || (exit1 && pick === null && drawnFloorId === EXIT_1_B1 && this.previewNext()))
+      ? EXIT_1_METRES_PER_PX : this.metresPerPx;
     const floorChanged = drawnFloorId !== this.floorId;
     if (floorChanged) {
       this.floorId = drawnFloorId;
       if (drawnFloorId) this.lastDisplayedFloorId = drawnFloorId;
       this.overlayDirty = true;
-      this.drawFloorGraph();
       this.arrow.style.display = drawnFloorId === null ? "none" : "";
       this.updateText();
     }
@@ -505,33 +518,38 @@ export class Minimap {
       this.updateConnectorHint();
       this.renderLabel();
     }
-    // Route runs and POIs change only with the route or the floor — never per tick.
-    if (floorChanged || this.routeDirty) {
+    const graphChanged = floorChanged || scale !== this.hudScale || contextFloors !== this.hudContextFloors;
+    if (graphChanged) {
+      this.hudScale = scale;
+      this.hudContextFloors = contextFloors;
+      this.drawFloorGraph(scale, contextFloors);
+    }
+    if (graphChanged || this.routeDirty) {
       this.routeDirty = false;
-      this.drawFloorLayers();
+      this.drawFloorLayers(scale, contextFloors);
     }
     const rotation = this.orientation === "player-up" ? -pose.headingDeg : 0;
-    const transform = `translate(${CENTRE} ${CENTRE}) rotate(${rotation}) translate(${-pose.east / this.metresPerPx} ${pose.north / this.metresPerPx})`;
+    const transform = `translate(${CENTRE} ${CENTRE}) rotate(${rotation}) translate(${-pose.east / scale} ${pose.north / scale})`;
     this.graph.setAttribute("transform", transform);
     if (this.routeGroup.getAttribute("transform") !== transform) this.routeGroup.setAttribute("transform", transform);
     if (this.poiGroup.getAttribute("transform") !== transform) this.poiGroup.setAttribute("transform", transform);
     setTransform(this.arrow, `translate(${CENTRE} ${CENTRE}) rotate(${arrowRotationDeg(pose, this.orientation)})`);
     const northTransform = `rotate(${rotation} ${CENTRE} ${CENTRE})`;
     if (this.north.getAttribute("transform") !== northTransform) this.north.setAttribute("transform", northTransform);
-    this.updateMarkers(pose);
+    this.updateMarkers(pose, scale);
     // Nothing of the overlay is touched while it is closed: no timer of its own, no hidden writes.
     if (this.overlayOpen) this.renderOverlay(pose);
   }
 
   /** The drawn floor's walk graph, in north-up station coordinates; movement only changes the group transform. */
-  private drawFloorGraph(): void {
+  private drawFloorGraph(scale: number, contextFloors?: readonly string[]): void {
     const floorId = this.floorId;
-    const segments = floorId && this.bundle ? floorWalkGraph(this.bundle, floorId) : [];
+    const segments = floorId && this.bundle ? floorWalkGraph(this.bundle, floorId, contextFloors) : [];
     const origin: ExplorerPose = { east: 0, north: 0, up: 0, headingDeg: 0, mode: "walk" };
     this.graph.replaceChildren(...segments.map((segment) => svg("polyline", {
       "data-mode": segment.mode,
       points: segment.points.map((point) => {
-        const p = toMinimap(point.east, point.north, origin, "north-up", this.metresPerPx);
+        const p = toMinimap(point.east, point.north, origin, "north-up", scale);
         return `${p.x},${p.y}`;
       }).join(" "),
     })));
@@ -543,7 +561,7 @@ export class Minimap {
   }
 
   /** Draw what the current floor evidences, in station coordinates: the route runs and the routable POIs. */
-  private drawFloorLayers(): void {
+  private drawFloorLayers(scale: number, contextFloors?: readonly string[]): void {
     const t = strings(this.lang);
     this.routeGroup.replaceChildren();
     this.poiGroup.replaceChildren();
@@ -555,18 +573,18 @@ export class Minimap {
       return;
     }
     const origin: ExplorerPose = { east: 0, north: 0, up: 0, headingDeg: 0, mode: "walk" };
-    for (const run of route ? routeOnFloor(route, floorId, this.steps ?? []) : []) {
+    for (const run of route ? routeOnFloor(route, floorId, this.steps ?? [], contextFloors) : []) {
       this.routeGroup.append(svg("polyline", {
         class: "minimap-route-line",
         points: run.map((point) => {
-          const p = toMinimap(point.x, point.y, origin, "north-up", this.metresPerPx);
+          const p = toMinimap(point.x, point.y, origin, "north-up", scale);
           return `${p.x},${p.y}`;
         }).join(" "),
       }));
     }
     // A POI earns a dot, and the destination's highlight, only through the same evidence rule.
     for (const poi of floorPois(this.bundle, floorId)) {
-      const p = toMinimap(poi.displayPosition!.x, poi.displayPosition!.y, origin, "north-up", this.metresPerPx);
+      const p = toMinimap(poi.displayPosition!.x, poi.displayPosition!.y, origin, "north-up", scale);
       const dot = svg("circle", { cx: String(p.x), cy: String(p.y), r: "2.5", class: "minimap-poi", "data-category": poi.category });
       if (poi.id === this.destination?.id) {
         dot.classList.add("is-destination");
@@ -701,16 +719,16 @@ export class Minimap {
   }
 
   /** Per-tick marker positions: inside the circle at the point, or a rim chevron at its bearing. */
-  private updateMarkers(pose: ExplorerPose): void {
+  private updateMarkers(pose: ExplorerPose, scale: number): void {
     const floorId = this.floorId;
     const route = this.route;
     const last = route && route.length > 0 ? route[route.length - 1]! : null;
     const routeEnd = floorId && last && last.floorId === floorId ? last : null;
-    const endScreen = routeEnd ? toMinimap(routeEnd.x, routeEnd.y, pose, this.orientation, this.metresPerPx) : null;
+    const endScreen = routeEnd ? toMinimap(routeEnd.x, routeEnd.y, pose, this.orientation, scale) : null;
     // Rim arrow: an evidenced POI position wins; otherwise the route's own end. Both are on this floor.
     const poiPoint = this.destinationPoint;
     const rimTarget = poiPoint
-      ? toMinimap(poiPoint.x, poiPoint.y, pose, this.orientation, this.metresPerPx)
+      ? toMinimap(poiPoint.x, poiPoint.y, pose, this.orientation, scale)
       : endScreen;
     this.placeRim(this.destinationRim, rimTarget);
     // The neutral route-end dot is not a POI and carries no destination meaning; it yields to the
@@ -718,7 +736,7 @@ export class Minimap {
     const coincident = !!poiPoint && !!routeEnd && Math.hypot(poiPoint.x - routeEnd.x, poiPoint.y - routeEnd.y) < 0.5;
     this.placeMarker(this.routeEnd, endScreen, coincident);
     const hint = this.connectorHint;
-    const connectorScreen = hint ? toMinimap(hint.x, hint.y, pose, this.orientation, this.metresPerPx) : null;
+    const connectorScreen = hint ? toMinimap(hint.x, hint.y, pose, this.orientation, scale) : null;
     this.placeMarker(this.connectorMarker, connectorScreen, false);
     // The connector marker only exists inside the circle; outside, the same rim chevron takes over.
     this.placeRim(this.connectorRim, connectorScreen);

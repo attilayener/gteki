@@ -70,13 +70,14 @@ export function nearFloorConnector(bundle: StationBundle, floorId: string, east:
   });
 }
 
-/** Evidenced centreline geometry only: no widths, footprints or cross-floor connectors. */
-export function floorWalkGraph(bundle: StationBundle, floorId: string): WalkSegment[] {
+/** Evidenced centreline geometry, with stairs connecting any floors shown together. */
+export function floorWalkGraph(bundle: StationBundle, floorId: string, contextFloors: readonly string[] = [floorId]): WalkSegment[] {
   const nodes = new Map(bundle.nodes.map((node) => [node.id, node]));
   const segments: WalkSegment[] = [];
   for (const edge of bundle.edges) {
     const from = nodes.get(edge.from), to = nodes.get(edge.to);
-    if (!from || !to || from.floorId !== floorId || to.floorId !== floorId || edge.mode === "elevator") continue;
+    if (!from || !to || !contextFloors.includes(from.floorId) || !contextFloors.includes(to.floorId)) continue;
+    if (edge.mode === "elevator" || (from.floorId !== to.floorId && edge.mode !== "stairs")) continue;
     const points = edgePoints(edge, from, to);
     segments.push({ mode: edge.mode, points });
   }
@@ -95,11 +96,10 @@ export function arrowRotationDeg(pose: ExplorerPose, orientation: MinimapOrienta
 }
 
 /**
- * The route's own line, cut into the runs that stay on one floor. A pair of consecutive points is drawn
- * only when both are on `floorId` AND the step ending at the second point stays on one floor: the drawn
- * geometry of a stair/escalator/elevator is never flattened into a corridor. No points are synthesised.
+ * The route's own line on the displayed floor. For a stairway schematic, include the stair runs
+ * and landings connecting the context floors as well.
  */
-export function routeOnFloor(points: readonly PolylinePoint[], floorId: string, steps: readonly RouteStep[]): Array<Array<{ x: number; y: number }>> {
+export function routeOnFloor(points: readonly PolylinePoint[], floorId: string, steps: readonly RouteStep[], contextFloors: readonly string[] = [floorId]): Array<Array<{ x: number; y: number }>> {
   const runs: Array<Array<{ x: number; y: number }>> = [];
   let run: Array<{ x: number; y: number }> | null = null;
   const flush = () => {
@@ -108,14 +108,15 @@ export function routeOnFloor(points: readonly PolylinePoint[], floorId: string, 
   };
   for (let i = 0; i < points.length; i++) {
     const point = points[i]!;
-    if (point.floorId !== floorId) { flush(); continue; }
+    if (!contextFloors.includes(point.floorId)) { flush(); continue; }
     const previous = i > 0 ? points[i - 1]! : null;
     const step = point.stepIndex >= 0 ? steps[point.stepIndex] : undefined;
     // No step for the vertex that ends this segment: it may be a stair, so drop the segment rather
     // than flatten it onto the floor. Missing evidence is never filled in by a guess.
     const missingStep = point.stepIndex >= 0 && !step;
-    const leavesFloor = !!step && step.fromFloorId !== step.toFloorId;
-    if (!previous || previous.floorId !== floorId || missingStep || leavesFloor) {
+    const excludedTransition = !!step && step.fromFloorId !== step.toFloorId
+      && (step.mode !== "stairs" || !contextFloors.includes(step.fromFloorId) || !contextFloors.includes(step.toFloorId));
+    if (!previous || !contextFloors.includes(previous.floorId) || missingStep || excludedTransition) {
       flush();
       run = [{ x: point.x, y: point.y }];
       continue;

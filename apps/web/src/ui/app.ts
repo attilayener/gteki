@@ -145,7 +145,7 @@ export class App {
     sheet: el("section", "sheet"),
     hud: el("div", "hud"),
     topbar: el("header", "topbar"),
-    minimap: new Minimap(() => this.explorer.getPose()),
+    minimap: new Minimap(() => this.explorer.getPose(), () => this.explorer.previewNext),
     coverage: el("dialog", "coverage"),
     toast: el("div", "toast"),
     langBtn: el("button", "ghost lang"),
