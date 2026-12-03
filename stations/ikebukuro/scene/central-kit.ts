@@ -66,7 +66,7 @@ async function install(
   const cuts: CutRegion[] = [];
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const cut = (matrix: Three.Matrix4, min: Three.Vector3, max: Three.Vector3, include: string[]) => {
-    const bounds = new THREE.Box3(min, max).applyMatrix4(matrix);
+    const bounds = new THREE.Box3(min.clone(), max.clone()).applyMatrix4(matrix);
     const inverse = matrix.clone().invert();
     const local = new THREE.Vector3();
     cuts.push({
