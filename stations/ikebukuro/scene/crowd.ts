@@ -603,6 +603,7 @@ export function buildCrowd(
     pathGate[at[0]!] = gateLines.length;
     gateLines.push({ id, path: at[0]!, agents: [], rems: [] });
   }
+  const entrances = deadEnds.filter(exit => pathGate[exit.path]! < 0);
 
   /** Pick the destination for the node ahead of `a`, from the node ahead and the one behind. */
   function setDest(a: Agent) {
@@ -618,6 +619,9 @@ export function buildCrowd(
   const total = paths.reduce((s, p) => s + p.length, 0);
   // Independent patrol paths, such as shop counters, can each keep one resident walker.
   const patrol = paths.length >= ambientCount && deadEnds.length === paths.length * 2;
+  // A crowded straight path without a passing lane can circulate in single file.
+  const singleFile = paths.length === 1 && paths[0]!.pts.length === 2 && !paths[0]!.lane &&
+    !gates.length && ambientCount * WALKER_GAP_M > total / 2;
   const freePaths = patrol ? paths.map((_, i) => i) : [];
   const agents: Agent[] = [];
   for (let i = 0; i < ambientCount; i++) {
@@ -631,6 +635,12 @@ export function buildCrowd(
     }
     agents.push({ path: k, forward: rand() < 0.5, s: r, speed: 1.15 + rand() * 0.5, offset: (rand() * 2 - 1) * 0.9, phase: 0, bobPhase: 0, hiddenUntil: -1, dest: null, hold: 0, through: false, waiting: 0 });
     const a = agents[i]!;
+    if (singleFile) {
+      a.forward = agents[0]!.forward;
+      a.speed = agents[0]!.speed;
+    }
+    const gate = pathGate[k]!;
+    if (gate >= 0) a.forward = paths[k]!.to === gateLines[gate]!.id;
     a.phase = a.bobPhase = rand() * 6.28;
     setDest(a);
   }
@@ -988,6 +998,8 @@ export function buildCrowd(
   const walkerPositions = Array.from({ length: count }, () => new THREE.Vector3(Infinity, 0, 0));
   const dressingDirections = dressing.map(() => new THREE.Vector3());
   const beforeMove = { ...agents[0]! };
+  const walkOrder = agents.map((_, i) => i);
+  let initialized = false;
   const catReactionSeconds = 2.70;
   let reaction: { index: number; cat: THREE_NS.Vector3; until: number; rub: boolean; feet: THREE_NS.Vector3 } | null = null;
   let along = 0; // horizontal distance from the edge start at the last sample()
@@ -1040,18 +1052,31 @@ export function buildCrowd(
     return -1;
   }
 
+  function movementBlocker(i: number, path: number, from: THREE_NS.Vector3) {
+    if (pathGate[path]! >= 0) {
+      for (let j = 0; j < ambientCount; j++) {
+        if (j === i || agents[j]!.path !== path) continue;
+        const other = walkerPositions[j]!;
+        const distance = other.distanceToSquared(pos);
+        if (distance < QUEUE_GAP_M ** 2 && distance <= other.distanceToSquared(from)) return j;
+      }
+    }
+    return blocker(i, WALKER_GAP_M, from);
+  }
+
   function relocate(i: number, a: Agent): boolean {
-    for (let attempt = 0; attempt < (low ? 24 : 8); attempt++) {
+    for (let attempt = 0; attempt < (low ? 32 : 8); attempt++) {
       let r = rand() * total, k = 0;
       while (k < paths.length - 1 && r > paths[k]!.length) r -= paths[k++]!.length;
+      // Ticket gates drain their queues. New passengers enter at the station's other ends.
+      if (pathGate[k]! >= 0) continue;
       sample(paths[k]!, r);
       const dx = pos.x - cam.x, dy = pos.y + 1.1 - cam.y, dz = pos.z - cam.z;
       const d = Math.hypot(dx, dy, dz);
       if (d < SPAWN_MIN_M || d > SPAWN_MAX_M || Math.abs(dy) > 6 || inView(pos)) continue;
-      // Someone who steps in behind the camera is never seen, so the first 16 attempts only take a
-      // spot ahead of it; the last 8 keep the old rule so a passage that only runs backwards still
-      // accepts a landing.
-      if (low && attempt < 16 && dx * camForward.x + dz * camForward.z < 0) continue;
+      const behind = dx * camForward.x + dz * camForward.z < 0;
+      // Phone arrivals favour the view ahead, while still admitting walkers on rear passages.
+      if (low && attempt < 24 && behind) continue;
       const towardCamera = -dir.x * dx - dir.z * dz;
       const forward = !low || Math.abs(towardCamera) < 1e-6 ? rand() < 0.5 : towardCamera > 0;
       sampleWalker(paths[k]!, a, r, null, 0, 0, k, forward);
@@ -1061,7 +1086,7 @@ export function buildCrowd(
       for (let j = 0; j < ambientCount; j++) {
         if (j !== i && walkerPositions[j]!.distanceToSquared(pos) < 64) locals++;
       }
-      if (locals >= 7) continue;
+      if (locals >= (low && behind ? 3 : 7)) continue;
       a.forward = forward;
       a.path = k;
       a.s = Math.min(paths[k]!.length, r);
@@ -1302,7 +1327,7 @@ export function buildCrowd(
     lineOf.fill(-1);
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i]!;
-      if (a.through || a.dest === null) continue;
+      if (walkerPositions[i]!.x === Infinity || a.through || a.dest === null) continue;
       const gi = gateIndex.get(a.dest);
       if (gi === undefined) continue;
       const gl = gateLines[gi]!;
@@ -1347,7 +1372,7 @@ export function buildCrowd(
       return false;
     };
     const spread = Math.max(WALKER_GAP_M, Math.min(16, total / ambientCount / 4));
-    if (place(a.path, a.s, spread)) return;
+    if (place(a.path, a.s, pathGate[a.path]! >= 0 ? Math.max(spread, QUEUE_GAP_M) : spread)) return;
     const p = paths[a.path]!;
     for (let d = spread / 2; d < p.length; d += spread / 2) {
       if (a.s + d <= p.length && place(a.path, a.s + d, spread)) return;
@@ -1359,7 +1384,18 @@ export function buildCrowd(
         if (place(path, s, WALKER_GAP_M)) return;
       }
     }
-    throw new Error("Crowd graph lacks space to place its walkers");
+    // The graph can start full. Admit this walker at its entrance once space opens up.
+    a.offset = offset;
+  }
+
+  function admitWalker(i: number, a: Agent) {
+    const p = paths[a.path]!;
+    const s = a.forward ? 0 : p.length;
+    sampleWalker(p, a, s, null, 0, 0);
+    if (blocker(i, ARRIVAL_GAP_M) >= 0 || cam.x < 1e8 && inView(pos)) return;
+    a.s = s;
+    a.hiddenUntil = renders;
+    walkerPositions[i]!.copy(pos);
   }
 
   function update(dt: number, elapsed: number, nearCamera = cam) {
@@ -1381,11 +1417,18 @@ export function buildCrowd(
       if (!dressing[i]!.sample(elapsed, feet, dressingDirections[i]!)) feet.x = Infinity;
     }
     for (let i = 0; i < ambientCount; i++) {
-      if (walkerPositions[i]!.x === Infinity) placeWalker(i, agents[i]!);
+      if (walkerPositions[i]!.x !== Infinity) continue;
+      if (!initialized) placeWalker(i, agents[i]!);
+      else if (dt > 0) admitWalker(i, agents[i]!);
+    }
+    initialized = true;
+    if (singleFile) {
+      const direction = agents[0]!.forward ? -1 : 1;
+      walkOrder.sort((i, j) => direction * (agents[i]!.s - agents[j]!.s));
     }
     collectGateLines();
     queued = 0;
-    for (let i = 0; i < agents.length; i++) {
+    for (const i of walkOrder) {
       const a = agents[i]!;
       const person = dressing[i - ambientCount];
       const target = catTargets?.[i];
@@ -1395,6 +1438,10 @@ export function buildCrowd(
       const obstacle = !answer && !person ? reaction : null;
       const lastOffset = replyOffsets?.[i] ?? 0;
       const previous = walkerPositions[i]!;
+      if (previous.x === Infinity) {
+        hide(i);
+        continue;
+      }
       let relocated = false;
       if (!answer && !person && moves < MAX_MOVES_PER_FRAME && cam.x < 1e8) {
         sample(paths[a.path]!, a.s);
@@ -1430,7 +1477,15 @@ export function buildCrowd(
         }
       }
       a.s += (a.forward ? 1 : -1) * move;
-      if (a.s > p.length || a.s < 0) {
+      const crossedEnd = a.s > p.length || a.s < 0;
+      if (crossedEnd && singleFile) {
+        previous.x = Infinity;
+        admitWalker(i, a);
+        if (previous.x === Infinity) {
+          hide(i);
+          continue;
+        }
+      } else if (crossedEnd) {
         const node = a.s > p.length ? p.to : p.from;
         const other = p.from === node ? p.to : p.from;
         const options = (byNode.get(node) ?? []).filter((j) => j !== a.path);
@@ -1457,8 +1512,9 @@ export function buildCrowd(
           // Dead end = an exit stair top: this person leaves; someone else enters at another exit,
           // one out of view. With every exit in view, they turn back instead.
           let enter: (typeof deadEnds)[number] | null = null;
-          for (let attempt = 0; attempt < 6 && !enter; attempt++) {
-            const e = deadEnds[Math.floor(rand() * deadEnds.length)]!;
+          const start = Math.floor(rand() * entrances.length);
+          for (let attempt = 0; attempt < entrances.length && !enter; attempt++) {
+            const e = entrances[(start + attempt) % entrances.length]!;
             const q = paths[e.path]!;
             sampleWalker(q, a, e.forward ? 0 : q.length, null, 0, 0, e.path, e.forward);
             if ((cam.x > 1e8 || !inView(pos)) && blocker(i, ARRIVAL_GAP_M) < 0 &&
@@ -1484,10 +1540,6 @@ export function buildCrowd(
         }
       }
       if (person) {
-        if (previous.x === Infinity) {
-          hide(i);
-          continue;
-        }
         pos.copy(previous);
         dir.copy(dressingDirections[i - ambientCount]!);
         a.phase = elapsed * person.speed * TAU / (L.stride * L.sw);
@@ -1503,7 +1555,7 @@ export function buildCrowd(
           const maxStep = 5.4 * dt;
           if (distance > maxStep) pos.lerp(previous, 1 - maxStep / distance);
         }
-        let otherIndex = blocker(i, WALKER_GAP_M, previous);
+        let otherIndex = movementBlocker(i, a.path, previous);
         if (otherIndex >= 0 && move > 0 && a.path === beforeMove.path && a.forward === beforeMove.forward && p.lane) {
           // Try a small step across the lane before stopping or yielding the passage.
           const offset = a.offset;
@@ -1511,7 +1563,7 @@ export function buildCrowd(
           for (const direction of [-1, 1]) {
             a.offset = offset + direction * dt * 7.5;
             const sidestep = sampleWalker(p, a, a.s, obstacle, lastOffset, dt);
-            if (blocker(i, WALKER_GAP_M, previous) >= 0 ||
+            if (movementBlocker(i, a.path, previous) >= 0 ||
                 clearanceSq(pos, obstacle, stagedHere) < REPLY_CLEARANCE_M ** 2) continue;
             shift = sidestep;
             otherIndex = -1;
@@ -1530,14 +1582,27 @@ export function buildCrowd(
           const headOn = otherIndex < ambientCount && other.path === a.path && other.forward !== a.forward;
           // Follow same-direction traffic; if a narrow path is blocked, turn back and give way.
           const otherInQueue = lineOf[otherIndex]! >= 0;
-          const shouldTurn = headOn ? (otherInQueue || i > otherIndex) && a.waiting >= 0.1
-            : a.waiting >= 0.3 + (i % 7) * 0.1;
-          if (gi < 0 && shouldTurn) {
+          const shouldTurn = headOn ? otherInQueue || i > otherIndex || other.waiting > 0
+            : other.path !== a.path && a.waiting >= 0.3 + (i % 7) * 0.1;
+          if (gi < 0 && shouldTurn && step > 0) {
             a.forward = !a.forward;
             a.offset = 1.5 - a.offset; // keep the same side of the path when turning around
-            dir.negate();
-            a.waiting = 0;
-            setDest(a);
+            const back = a.s + (a.forward ? step : -step);
+            shift = sampleWalker(p, a, back, obstacle, lastOffset, dt);
+            if (back >= 0 && back <= p.length && movementBlocker(i, a.path, previous) < 0 &&
+                clearanceSq(pos, obstacle, stagedByPath.get(p)) >= REPLY_CLEARANCE_M ** 2) {
+              a.s = back;
+              move = step;
+              if (replyOffsets) replyOffsets[i] = shift;
+              a.waiting = 0;
+              setDest(a);
+            } else {
+              // Stay facing the route if there is no room to retreat. The other walker can yield.
+              a.forward = beforeMove.forward;
+              a.offset = beforeMove.offset;
+              dir.negate();
+              pos.copy(previous);
+            }
           }
         } else {
           if (replyOffsets) replyOffsets[i] = shift;
