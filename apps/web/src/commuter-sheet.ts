@@ -139,16 +139,17 @@ async function start() {
   motion.disabled = false;
   motion.onclick = () => {
     paused = !paused;
+    previous = performance.now();
     motion.textContent = paused ? "Play" : "Pause";
   };
   const draw = (now: number) => {
-    const dt = Math.min((now - previous) / 1000, .08);
+    const dt = Math.max(0, (now - previous) / 1000);
     previous = now;
     if (!paused) time += dt;
     for (const [i, { model }] of lineup.entries()) {
       model.rotation.y = i === models.length ? .30 : (i - 2.5) * .14 + time * Math.PI / 9;
     }
-    cat.update(paused ? 0 : dt, 0);
+    cat.update(paused ? 0 : Math.min(dt, .08), 0);
     if (portrait) {
       const split = Math.floor(height / 2);
       renderView(0, 3, 0, split);
