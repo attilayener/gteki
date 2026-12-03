@@ -167,19 +167,19 @@ async function install(
       place("shopfront", mount.clone().scale(new THREE.Vector3(opening.width / 2.134, .923, 1)));
       cut(mount, new THREE.Vector3(-opening.width / 2 - .012, -.01, -.045),
         new THREE.Vector3(opening.width / 2 + .012, opening.height + .012, .045), ["doors"]);
-      for (const id of [...placements.portalWindows, placements.closedWindow]) {
-        const window = openingsFile.openings.find(o => o.polygon_ids.includes(id))!;
-        const [wx, wy] = window.centre as [number, number, number];
-        const windowMount = pose(at(wx, wy, window.base_z), yaw(window.normal_deg * deg + Math.PI / 2));
-        const halfWidth = window.width / 2 + .012;
-        cut(windowMount, new THREE.Vector3(-halfWidth, -.01, -.055),
-          new THREE.Vector3(halfWidth, window.height + .012, .055), ["windows"]);
-        if (id === placements.closedWindow) {
-          const finish = new THREE.MeshBasicMaterial({ color: 0x837f75 });
-          owned.add(finish);
-          const infill = new THREE.PlaneGeometry(window.width + .024, window.height + .024)
-            .translate(0, window.height / 2, .028);
-          add(new THREE.Mesh(infill, finish), windowMount);
+      const finish = new THREE.MeshBasicMaterial({ color: 0x837f75 });
+      owned.add(finish);
+      for (const id of [...placements.portalWindows, ...placements.closedOpenings]) {
+        const bay = openingsFile.openings.find(o => o.polygon_ids.includes(id))!;
+        const [bx, by] = bay.centre as [number, number, number];
+        const bayMount = pose(at(bx, by, bay.base_z), yaw(bay.normal_deg * deg + Math.PI / 2));
+        const halfWidth = bay.width / 2 + .012;
+        cut(bayMount, new THREE.Vector3(-halfWidth, -.01, -.055),
+          new THREE.Vector3(halfWidth, bay.height + .012, .055), [bay.type === "Door" ? "doors" : "windows"]);
+        if (placements.closedOpenings.includes(id)) {
+          const infill = new THREE.PlaneGeometry(bay.width + .024, bay.height + .024)
+            .translate(0, bay.height / 2, .028);
+          add(new THREE.Mesh(infill, finish), bayMount);
         }
       }
       const spill = new THREE.PlaneGeometry(quality === "high" ? 9.2 : 7.2, 6.8, 12, 12)
