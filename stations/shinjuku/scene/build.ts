@@ -6,7 +6,7 @@ import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StationBundle } from "@gteki/schema";
-import { ESCALATOR_MPS } from "@gteki/scene-api";
+import { ESCALATOR_MPS, markPostFxEmitter } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
 import { centroid, cutWallsByVoids, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
@@ -728,11 +728,12 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const aniso = opts.quality === "high" ? 8 : 4;
   /** Decorative train headway for this build's band (#870); see HEADWAY. */
   const headway = HEADWAY[opts.timeBand ?? "midday"];
+  const postFxPreview = Boolean(opts.previewNext && opts.quality === "high");
 
   // ---- materials
-  const concourseTiles = tileTextures({ base: "#817c71", grout: "#56534d", n: 4, seed: 11, speckle: 0.13 });
-  const paidTiles = tileTextures({ base: "#76776f", grout: "#4c4f49", n: 4, seed: 23, speckle: 0.12 });
-  const platformTiles = tileTextures({ base: "#777b7a", grout: "#484d4c", n: 4, seed: 37, speckle: 0.13 });
+  const concourseTiles = tileTextures({ base: "#817c71", grout: "#56534d", n: 4, seed: 11, speckle: 0.13, polished: postFxPreview });
+  const paidTiles = tileTextures({ base: "#76776f", grout: "#4c4f49", n: 4, seed: 23, speckle: 0.12, polished: postFxPreview });
+  const platformTiles = tileTextures({ base: "#777b7a", grout: "#484d4c", n: 4, seed: 37, speckle: 0.13, polished: postFxPreview });
   const v2 = Boolean(opts.exitLook);
   const wallMaps = wallTexture(OEDO_MAGENTA, v2), ceilingMaps = ceilingTexture();
   markScene("build-textures-generated");
@@ -750,9 +751,9 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   for (const texture of Object.values(wallMaps)) texture.wrapT = THREE.ClampToEdgeWrapping;
   for (const t of [concourseTiles, paidTiles, platformTiles, wallMaps, ceilingMaps]) for (const tex of Object.values(t)) (tex.anisotropy = aniso), track(tex);
   const mat = {
-    floor: track(new THREE.MeshStandardMaterial({ ...concourseTiles, bumpScale: 0.012, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.9 })),
-    floorPaid: track(new THREE.MeshStandardMaterial({ ...paidTiles, bumpScale: 0.012, roughness: 0.68, metalness: 0.0, envMapIntensity: 0.9 })),
-    floorPlatform: track(new THREE.MeshStandardMaterial({ ...platformTiles, bumpScale: 0.016, roughness: 0.82, metalness: 0.0 })),
+    floor: track(new THREE.MeshStandardMaterial({ ...concourseTiles, bumpScale: 0.012, roughness: postFxPreview ? 1 : 0.72, metalness: 0.0, envMapIntensity: 0.9 })),
+    floorPaid: track(new THREE.MeshStandardMaterial({ ...paidTiles, bumpScale: 0.012, roughness: postFxPreview ? 1 : 0.68, metalness: 0.0, envMapIntensity: 0.9 })),
+    floorPlatform: track(new THREE.MeshStandardMaterial({ ...platformTiles, bumpScale: 0.016, roughness: postFxPreview ? 1 : 0.82, metalness: 0.0 })),
     wall: track(new THREE.MeshStandardMaterial({ ...wallMaps, color: v2 ? "#fffdfb" : "#d3cec4", bumpScale: 0.003, roughness: 0.76, metalness: 0.03 })),
     wallRoom: track(new THREE.MeshStandardMaterial({ color: "#d8d5ce", roughness: 0.7, side: THREE.DoubleSide })),
     ceiling: track(new THREE.MeshStandardMaterial({ ...ceilingMaps, color: v2 ? "#eeefec" : "#c0c2bd", bumpScale: 0.008, roughness: 0.96, side: THREE.DoubleSide })),
@@ -917,7 +918,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   // The escalator shell soffits are roofs too: without them the inclines get no fixtures (vertical gap #5).
   const shell = escalatorShellGeometry(layout, bundle, escalatorShell);
   const emitters = opts.exitLook || opts.previewNext ? [] as UndergroundEmitter[] : undefined;
-  const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters);
+  const fixtures = buildUndergroundLighting(bundle, layout, levelGroups, root, track, shell.finishes, emitters, postFxPreview);
   if (preview) for (const roof of preview.roofs) {
     const m = new THREE.Mesh(track(soffitGeometry(roof)), mat.ceiling);
     m.name = roof.spaceId;
@@ -1427,7 +1428,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   world.addWalls(propWalls);
 
   // ---- wayfinding signs from the verified graph and original station identity
-  const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality);
+  const { signs, identityBoards } = buildSigns(bundle, layout, world, root, track, opts.quality, postFxPreview);
   let interior: BuiltStation["interior"];
   if (emitters) {
     for (const sign of signs) {
@@ -2283,6 +2284,7 @@ function buildUndergroundLighting(
   track: <T extends { dispose(): void }>(x: T) => T,
   extraRoofs: Soffit[] = [],
   emitters?: UndergroundEmitter[],
+  postFxPreview = false,
 ) {
   type Fixture = { a: XYZ; b: XYZ; ground: XYZ; upright: boolean; edgeId: string; sample: number; roof: Omit<Soffit, "kind"> };
   const batches = new Map<string, Fixture[]>();
@@ -2421,6 +2423,8 @@ function buildUndergroundLighting(
     strip.dispose();
     casing.dispose();
     const material = track(new THREE.MeshBasicMaterial({ color: "#ffffff", vertexColors: true }));
+    // The painted casing shares the diffuser's draw. Its vertex colour stays below the emitter cutoff.
+    if (postFxPreview) markPostFxEmitter(material, "step(0.35, luminance(diffuseColor.rgb))");
     const strips = new THREE.InstancedMesh(box, material, fixtures.length);
     strips.name = "linear-light:underground";
     strips.userData.floorPools = fixtures.map((f) => f.ground);
@@ -2513,7 +2517,7 @@ function raySeg(o: XY, d: XY, a: XY, b: XY): number | null {
 }
 
 // ---------------------------------------------------------------- signs
-function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"]): Pick<BuiltStation, "signs" | "identityBoards"> {
+function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, root: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, quality: BuildOptions["quality"], postFxPreview: boolean): Pick<BuiltStation, "signs" | "identityBoards"> {
   const router = createRouter(bundle);
   const nodeById = new Map(bundle.nodes.map((n) => [n.id, n]));
   const adj = new Map<string, string[]>();
@@ -2681,6 +2685,9 @@ function buildSigns(bundle: StationBundle, layout: Layout, world: WalkWorld, roo
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       const material = track(new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: "#ffffff", emissiveIntensity: 0.2, roughness: 0.5 }));
+      if (postFxPreview) {
+        markPostFxEmitter(material, "clamp(2.5 * luminance(totalEmissiveRadiance), 0.0, 0.5)");
+      }
       pages.push({ texture, material, rects });
     }
     atlasPages.set(floorId, pages);

@@ -73,9 +73,6 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   root.position.set(x, base, z);
   root.rotation.y = Math.atan2(aheadX - x, aheadZ - z);
   root.scale.set(-scale, 1, scale);
-  root.userData.plazaBounds = new THREE.Box3(
-    new THREE.Vector3(left, -0.4, front - 1.5), new THREE.Vector3(right, 15.16, back),
-  );
 
   const materials: T.Material[] = [], textures: T.Texture[] = [];
   const mat = (color: number, opacity = 1) => {
@@ -395,7 +392,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     // The bright beam cores and their halos stop at the display boundary.
     float cuts = exp(-abs(sweep - 0.40) * 18.0) + 0.7 * exp(-abs(sweep - 0.81) * 23.0);
     colour += mix(hue, vec3(1.0, 0.94, 0.86), 0.68) * (cuts * (0.68 + 1.0 * beams) + pulse * beams * 0.78);
-    gl_FragColor = vec4(colour, 1.0);
+    // HDR alpha above 1 carries emitter coverage for the shared selective post-FX.
+    gl_FragColor = vec4(colour, 2.0);
   `);
   const picture = mesh(new THREE.PlaneGeometry(screenWidth - 0.11, screenHeight - 0.11), led);
   picture.position.set(0, screenY, screen - 0.077);
