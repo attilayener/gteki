@@ -3688,7 +3688,13 @@ export class Explorer {
 
   startPlayablePresentation(): void {
     const station = this.stationScene;
-    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview") {
+    if (!station || this.phase !== "ready") return;
+    if (station.startPlayableAudio) {
+      const start = station.startPlayableAudio;
+      station.startPlayableAudio = undefined;
+      start();
+    }
+    if (station.startPlayablePresentation && this.mode !== "overview") {
       const start = station.startPlayablePresentation;
       station.startPlayablePresentation = undefined;
       start();
@@ -4857,11 +4863,15 @@ export class Explorer {
       const context = new Ctor();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
-      const output = context.createWaveShaper();
-      // Limit at 4× the mix rate, with margin for the reconstruction filter.
-      output.oversample = "4x";
-      output.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
-      master.connect(output).connect(context.destination);
+      let output: AudioNode = master;
+      if (this.previewNext) {
+        const ceiling = context.createWaveShaper();
+        // Limit at 4× the mix rate, with margin for the reconstruction filter.
+        ceiling.oversample = "4x";
+        ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
+        output = master.connect(ceiling);
+      }
+      output.connect(context.destination);
       this.audio = { context, master, output };
     } catch {
       return false;

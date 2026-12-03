@@ -121,7 +121,6 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
       episode?.forEachCommuterUpperBody(visit);
     },
     startPlayablePresentation() {
-      scene.startPlayablePresentation?.();
       void import("./shinjuku-episode.ts").then(({ default: buildEpisode }) => {
         if (disposed) return;
         episode = buildEpisode(T, crowd.commuterParts, envMap, feet, yaw, hallY);
@@ -329,7 +328,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       train: trainSound?.info() ?? null,
     }),
     startAudio,
-    startPlayablePresentation() {
+    startPlayableAudio() {
       presentationStarted = true;
       loadRecordings?.();
       loadRecordings = undefined;
@@ -817,7 +816,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       },
     } : {}),
     startAudio: audio.startAudio,
-    ...(ctx.previewNext ? { startPlayablePresentation: audio.startPlayablePresentation } : {}),
+    ...(ctx.previewNext ? { startPlayableAudio: audio.startPlayableAudio } : {}),
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
     ...(built.approach ? { approach: built.approach } : {}),
