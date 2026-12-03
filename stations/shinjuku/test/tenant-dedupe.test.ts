@@ -15,7 +15,7 @@ describe("depato tenant import", () => {
     const brandOnly = lines.find(line => line.startsWith("8F\tニコライバーグマン\t"))!;
     const tenants = rejiig.map(line => {
       const [, ja, en, category, zone] = line.split("\t");
-      return { ja, en, category: category.replace(/\s*\[kind=\w+\]$/, ""), ...(zone && { zone_text: zone }) };
+      return { ja, en, category: category!.replace(/\s*\[kind=\w+\]$/, ""), ...(zone && { zone_text: zone }) };
     });
 
     const root = mkdtempSync(join(tmpdir(), "gteki-tenant-dedupe-"));
