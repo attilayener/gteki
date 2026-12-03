@@ -195,19 +195,16 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const waterline = 0.82;
   plate(basin(0.16), waterline, water).name = "fountain-plaza-water";
   const stream = animated(/* glsl */ `
-    vec3 normal = normalize(viewNormal);
-    float core = abs(normal.z);
-    float threads = 0.83 + 0.17 * sin(texel.x * 58.0 + sin(texel.y * 92.0 - time * 10.0) * 1.6);
-    float flow = 0.89 + 0.11 * sin(texel.y * 135.0 + texel.x * 28.0 - time * 23.0);
-    float fade = 1.0 - smoothstep(0.87, 1.0, texel.y);
-    vec3 water = mix(vec3(0.34, 0.71, 0.83), vec3(1.18, 1.30, 1.34), pow(core, 0.65));
-    gl_FragColor = vec4(water, fade * threads * flow * (0.25 + 0.75 * core));
-  `, true);
-  const spray = animated(/* glsl */ `
-    float core = smoothstep(0.15, 1.0, abs(normalize(viewNormal).z));
-    float drift = sin(texel.x * 84.0 + texel.y * 31.0 + time * 2.4);
-    float wisps = 0.65 + 0.35 * sin(texel.y * 65.0 + drift * 2.0 - time * 3.0);
-    gl_FragColor = vec4(0.92, 0.97, 1.0, 0.41 * core * wisps);
+    float angle = texel.x * 6.2831853;
+    float rise = texel.y * 23.0 - time * 15.0;
+    float strands = sin(angle * 9.0 + 0.38 * sin(rise)) * sin(angle * 5.0 - rise * 0.31);
+    float streak = smoothstep(-0.25, 0.78, strands) * (0.65 + 0.35 * sin(rise + angle * 3.0));
+    float facing = abs(normalize(viewNormal).z);
+    float edge = smoothstep(0.13, 0.89, facing + strands * 0.13);
+    float breakup = 1.0 - smoothstep(0.68, 0.98, texel.y + 0.07 * sin(angle * 7.0 + rise));
+    float core = smoothstep(0.28, 0.95, facing);
+    vec3 water = mix(vec3(0.36, 0.69, 0.77), vec3(1.0, 1.05, 1.08), core * (0.78 + 0.22 * streak));
+    gl_FragColor = vec4(water, edge * breakup * (0.45 + 0.46 * streak));
   `, true);
   const nozzles: [number, number, number, number][] = [
     [-6.05, 7.8, 3.0, 0.17], [-4.55, 7.5, 5.3, 0.20], [-3.05, 7.1, 3.95, 0.17],
@@ -215,19 +212,60 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     [3.05, 7.1, 3.95, 0.17], [4.55, 7.5, 5.3, 0.20], [6.05, 7.8, 3.0, 0.17],
   ];
   const jets = nozzles.map(([a, d, height, radius]) => {
-    const jet = mesh(new THREE.CylinderGeometry(radius * 0.64, radius, 1, 12, 1, true), stream);
-    const mist = mesh(new THREE.SphereGeometry(1, 12, 8), spray);
-    mist.scale.set(radius * 2.6, 0.38, radius * 2.6);
-    return { jet, mist, a, d, height };
+    const jet = mesh(new THREE.CylinderGeometry(radius * 0.23, radius, 1, 12, 1, true), stream);
+    return { jet, a, d, height, radius };
   });
+
+  const dropCanvas = document.createElement("canvas");
+  dropCanvas.width = dropCanvas.height = 32;
+  const paint = dropCanvas.getContext("2d")!;
+  paint.translate(16, 16);
+  paint.scale(0.52, 1);
+  const drop = paint.createRadialGradient(0, 0, 0, 0, 0, 16);
+  drop.addColorStop(0, "rgba(255,255,255,1)");
+  drop.addColorStop(0.45, "rgba(255,255,255,0.72)");
+  drop.addColorStop(1, "rgba(255,255,255,0)");
+  paint.fillStyle = drop;
+  paint.fillRect(-16, -16, 32, 32);
+  const dropTexture = new THREE.CanvasTexture(dropCanvas);
+  textures.push(dropTexture);
+
+  // One point cloud for all the short arcs that peel away from the jet tips.
+  const dropsPerJet = 26;
+  const drops = Array.from({ length: dropsPerJet }, (_, i) => {
+    const angle = i * 2.399963;
+    const spread = 1.25 + (i % 7) * 0.62;
+    return { x: Math.cos(angle) * spread, z: Math.sin(angle) * spread, lift: 0.85 + (i % 5) * 0.075 };
+  });
+  const dropGeometry = new THREE.BufferGeometry();
+  const dropPositions = new THREE.BufferAttribute(new Float32Array(jets.length * dropsPerJet * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const dropColors = new THREE.BufferAttribute(new Float32Array(jets.length * dropsPerJet * 4).fill(1), 4).setUsage(THREE.DynamicDrawUsage);
+  dropGeometry.setAttribute("position", dropPositions);
+  dropGeometry.setAttribute("color", dropColors);
+  dropGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 7.3), 8);
+  const spray = new THREE.PointsMaterial({
+    color: 0xf1fcff, map: dropTexture, size: 0.19, vertexColors: true,
+    transparent: true, depthWrite: false, toneMapped: false, fog: false,
+  });
+  materials.push(spray);
+  root.add(new THREE.Points(dropGeometry, spray));
+
   const update = (_dt: number, elapsed: number) => {
     time.value = elapsed;
-    jets.forEach(({ jet, mist, a, d, height }, i) => {
-      const h = height * (0.94 + 0.06 * Math.sin(elapsed * 0.81 + i * 0.62));
+    jets.forEach(({ jet, a, d, height, radius }, i) => {
+      const h = height * (0.87 + 0.13 * Math.sin(elapsed * (2.1 + i % 3 * 0.32) + i * 1.7));
       jet.scale.y = h;
       jet.position.set(a, waterline + h / 2, d);
-      mist.position.set(a + 0.10 * Math.sin(elapsed * 1.25 + i), waterline + h - 0.16, d);
+      drops.forEach(({ x, z, lift }, j) => {
+        const cycle = elapsed * 1.48 + j / dropsPerJet + i * 0.37;
+        const age = cycle - Math.floor(cycle);
+        const index = i * dropsPerJet + j;
+        const y = waterline + h * (0.76 + lift * age * (1.18 - age));
+        dropPositions.setXYZ(index, a + x * radius * age, y, d + z * radius * age);
+        dropColors.setW(index, 0.72 * Math.sin(Math.PI * age));
+      });
     });
+    dropPositions.needsUpdate = dropColors.needsUpdate = true;
   };
   update(0, 0);
   rim.forEach((p, i) => {
@@ -689,6 +727,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     dispose() {
       root.removeFromParent();
       root.traverse(o => { if ((o as T.Mesh).isMesh) (o as T.Mesh).geometry.dispose(); });
+      dropGeometry.dispose();
       planting.dispose();
       downlights.dispose();
       goods.dispose();
