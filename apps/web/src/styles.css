@@ -322,6 +322,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 720px) {
   .app:is([data-mode="walk"], [data-mode="guide"]):has(.cat-verbs:not([hidden])) .minimap { left: max(16px, env(safe-area-inset-left)); right: auto; }
+  .app[data-mode="guide"]:not(.arrival):has(.cat-verbs:not([hidden])) .greybox-legend { left: auto; right: max(16px, env(safe-area-inset-right)); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud-row > button { padding: 5px 8px; font-size: 12px; }
 }
 

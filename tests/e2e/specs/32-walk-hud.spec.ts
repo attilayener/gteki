@@ -17,6 +17,10 @@ test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
         </div>
         <div class="hud-row guide-actions"><button class="guide-more">Ⅱ</button></div>
       </div>
+      <div class="cat-verbs"><button>Meow</button></div>
+      <div class="minimap"><div class="minimap-body">
+        <svg class="minimap-map" viewBox="0 0 190 190"></svg>
+      </div></div>
       <div class="greybox-legend">Approximate, not surveyed</div>
     </main>`);
   await page.addStyleTag({ content: fs.readFileSync(new URL("../../../apps/web/src/styles.css", import.meta.url), "utf8") });
@@ -28,14 +32,15 @@ test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
         const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
         return { x, y, width, height };
       };
-      return { hud: rect(".hud-instruction"), legend: rect(".greybox-legend"), badge: rect(".guide-more") };
+      return { hud: rect(".hud-instruction"), legend: rect(".greybox-legend"), badge: rect(".guide-more"), minimap: rect(".minimap") };
     });
-    const { hud, legend } = rects;
-    const overlap = hud.x < legend.x + legend.width && legend.x < hud.x + hud.width
-      && hud.y < legend.y + legend.height && legend.y < hud.y + hud.height;
+    const { hud, legend, minimap } = rects;
+    const overlapsLegend = (rect: typeof legend) => rect.x < legend.x + legend.width && legend.x < rect.x + rect.width
+      && rect.y < legend.y + legend.height && legend.y < rect.y + rect.height;
     const sample = `${width}×${height} ${JSON.stringify(rects)}`;
     console.log(`[greybox-hud] ${sample}`);
-    expect.soft(overlap, sample).toBe(false);
+    expect.soft(overlapsLegend(hud), `step card at ${sample}`).toBe(false);
+    expect.soft(overlapsLegend(minimap), `minimap at ${sample}`).toBe(false);
   }
 });
 
