@@ -776,7 +776,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
   const signs = buildSigns(THREE, (signage as { signs: SignSpec[] }).signs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
-    signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards);
+    signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards, meshesByRole.get("ceiling")!);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
 

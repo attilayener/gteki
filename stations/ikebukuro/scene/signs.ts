@@ -532,6 +532,7 @@ export function buildSigns(
   maxTextureSize = ATLAS_W,
   frame?: { facePlaneM: number },
   identityBoards: IdentityBoard[] = [],
+  ceilings?: THREE_NS.Mesh[],
 ) {
   const group = new THREE.Group();
   group.name = "ikebukuro_signs";
@@ -553,6 +554,9 @@ export function buildSigns(
   }
   const layouts: SignLayout[] = [];
   const boxes: { geo: THREE_NS.BufferGeometry; matrix: THREE_NS.Matrix4 }[] = [];
+  const mounts: typeof boxes = [];
+  const missingCeiling: { id: string; side: number }[] = [];
+  const ceilingRay = new THREE.Raycaster(undefined, new THREE.Vector3(0, 1, 0));
   const face = (content: SignContent[], maxW: number, theme: Theme) => {
     const fit = paintFitted(content, maxW, theme);
     const widthM = Math.min(fit.widthM, maxW);
@@ -573,7 +577,8 @@ export function buildSigns(
     const backBlocks = (s.back ?? []).filter((b) => b.exits.length > 0 || b.gates.length > 0 || (b.places?.length ?? 0) > 0);
     const back = backBlocks.length ? face(backBlocks, maxW, theme) : null;
     const width = Math.max(front.widthM, back?.widthM ?? 0);
-    if (!s.identity) layouts.push({ id: s.id, position: s.position, facing: s.facing, ceilingZ: s.ceilingZ, scale,
+    // When the scene supplies ceiling geometry, the kit builds trim only. All suspension shares the batch below.
+    if (!s.identity) layouts.push({ id: s.id, position: s.position, facing: s.facing, ceilingZ: ceilings ? undefined : s.ceilingZ, scale,
       widthM: width * scale, heightM: Math.max(front.h, back?.h ?? 0) * scale });
     // Plane faces +Z in local space; rotate so it faces the ENU 'facing' vector.
     const f = toRenderer(s.facing.x, s.facing.y, 0).sub(toRenderer(0, 0, 0));
@@ -604,10 +609,22 @@ export function buildSigns(
     const housingH = s.identity ? front.h * (0.60 / 0.54) : useFrame ? H : H + 0.06;
     boxes.push({ geo: new THREE.BoxGeometry(useFrame ? width : width + 0.06, housingH,
       useFrame ? 2 * (faceZ - 0.001 / scale) : 0.08), matrix: signM });
-    if (s.identity?.mount !== "wall" && s.identity) {
-      const gap = Math.max(0, s.identity.ceilingZ - s.position.z - housingH/2);
-      for (const side of [-1, 1]) boxes.push({ geo: new THREE.BoxGeometry(0.015, gap, 0.015),
-        matrix: signM.clone().multiply(new THREE.Matrix4().makeTranslation(side*(width/2-0.12), housingH/2+gap/2, 0)) });
+    if (ceilings && s.identity?.mount !== "wall") {
+      const top = (s.identity ? housingH : H + 0.06) * scale / 2;
+      for (const side of [-1, 1]) {
+        const anchor = new THREE.Vector3(side * (width / 2 - 0.12), 0, 0).applyMatrix4(signM);
+        ceilingRay.ray.origin.copy(anchor);
+        const ceiling = ceilingRay.intersectObjects(ceilings, false)[0];
+        if (!ceiling) {
+          missingCeiling.push({ id: s.id, side });
+          continue;
+        }
+        const drop = ceiling.distance - top;
+        if (drop <= 0) continue; // The housing already meets the ceiling.
+        const thickness = drop < 0.06 ? 0.05 : 0.03;
+        mounts.push({ geo: new THREE.BoxGeometry(thickness, drop, thickness),
+          matrix: new THREE.Matrix4().makeTranslation(anchor.x, anchor.y + top + drop / 2, anchor.z) });
+      }
     }
     const frontFace: Face = { ...front, id: s.id, side: "front", scale, local: new THREE.Matrix4().makeTranslation(0, 0, faceZ), sign: signM };
     if (art) {
@@ -620,6 +637,12 @@ export function buildSigns(
   // Unlit: the station has no dynamic lights (baked lighting only).
   const housing = new THREE.MeshBasicMaterial({ color: 0x4f565f });
   group.add(new THREE.Mesh(merge(THREE, boxes, false), housing));
+  if (mounts.length) {
+    const suspension = new THREE.Mesh(merge(THREE, mounts, false), new THREE.MeshBasicMaterial({ color: 0x65696b }));
+    suspension.name = "ikebukuro-sign-mounts";
+    suspension.userData = { gteki_shadow: "none", missingCeiling };
+    group.add(suspension);
+  }
 
   // Below full resolution (the phone tier) pages are capped at LOW_PAGE_HEIGHTS; full resolution is unchanged.
   const { pages, slots, rowsPerPage, rowsUsed, rowH } = packAtlas(faces.map((x) => x.canvas), faces.map((x) => x.bg), texelScale,
