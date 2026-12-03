@@ -1657,9 +1657,9 @@ export class Explorer {
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
-      loadGlb: (uri) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) return Promise.reject(new Error(`asset not found in station folder: ${uri}`));
+      loadGlb: async (uri) => {
+        const url = station.assetUrls.get(uri) ?? await station.lazyAssetUrls?.get(uri)?.();
+        if (!url) throw new Error(`asset not found in station folder: ${uri}`);
         const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setResourcePath(`${ASSET_SCHEME}${stationDir(uri)}/`).register(glbPrimitivePlugin);
         const gltf = fetchGlb(loader, url).catch((err: unknown) => { throw fenceError(err); });
         if (!this.qaSceneTarget) return gltf;
@@ -1671,7 +1671,7 @@ export class Explorer {
         });
       },
       loadTexture: async (uri, opts = {}) => {
-        const url = station.assetUrls.get(uri);
+        const url = station.assetUrls.get(uri) ?? await station.lazyAssetUrls?.get(uri)?.();
         if (!url) throw new Error(`asset not found in station folder: ${uri}`);
         const tex = await new THREE.TextureLoader(manager).loadAsync(url);
         tex.colorSpace = opts.colorSpace === "linear" ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
