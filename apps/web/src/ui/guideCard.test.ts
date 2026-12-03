@@ -23,6 +23,10 @@ describe("guideCardText", () => {
     expect(guideCardText(instruction, japanese).line).toBe("左へ曲がり");
     expect(guideCardText(instruction, preview).line).toContain("358m");
   });
+  it("keeps a moving walkway distance with the walkway action", () => {
+    const text = "Turn left, then take the moving walkway ~10 m";
+    expect(guideCardText({ text }, { ...opts, next: true, keepDistance: true }).line).toBe(text);
+  });
   it("shows the up arrow for an upward escalator", () => expect(escalatorArrow(1, 2)).toBe("↑"));
   it("keeps walk instructions", () => expect(guideCardText({ text: "Walk ahead" }, opts)).toEqual({ line: "Walk ahead", detail: null }));
   it("puts an arrival note behind the line", () => expect(guideCardText({ text: "Arrive at destination. Data for the platform." }, { ...opts, arrived: true })).toEqual({ line: "Arrived · Platform", detail: "Arrive at destination. Data for the platform." }));
