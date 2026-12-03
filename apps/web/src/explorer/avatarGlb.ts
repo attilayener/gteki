@@ -175,7 +175,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
       : clipCrossfade(mixer, gltf.animations);
     // One overlay bone list for both the camera-pitch lift and the meow; any bone may be missing.
     const bones = opts.cat ? ["spine_02", "spine_03", "neck", "head", "ear_L", "ear_R", "foreleg_upper_L", "foreleg_lower_L",
-      "tail_01", "tail_02", "tail_03", "tail_04"].map((name) => ({
+      "tail_01", "tail_02", "tail_03", "tail_04", "hindpaw_L", "hindpaw_R"].map((name) => ({
       name, bone: gltf.scene.getObjectByName(name), saved: new THREE.Quaternion(),
     })) : [];
     const head = opts.cat ? gltf.scene.getObjectByName("head") : undefined;
@@ -183,6 +183,11 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     const upper = opts.cat ? gltf.scene.getObjectByName("foreleg_upper_L") : undefined;
     const lower = opts.cat ? gltf.scene.getObjectByName("foreleg_lower_L") : undefined;
     const paw = opts.cat ? gltf.scene.getObjectByName("forepaw_L") : undefined;
+    const hindLeft = opts.cat ? gltf.scene.getObjectByName("hindpaw_L") : undefined;
+    const hindRight = opts.cat ? gltf.scene.getObjectByName("hindpaw_R") : undefined;
+    const standingOffset = normalized.position.clone();
+    const hindPivot = new THREE.Vector3();
+    const otherHind = new THREE.Vector3();
     const muzzle = head && skin ? catMuzzle(head, skin) : undefined;
     if (muzzle) {
       geometries.add(muzzle.aperture.geometry);
@@ -233,6 +238,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         // The mixer writes over last frame's overlay, so restore the clip's own pose first.
         if (overlaid) {
           for (const { bone, saved } of bones) bone?.quaternion.copy(saved);
+          normalized.rotation.x = 0;
+          normalized.position.copy(standingOffset);
           overlaid = false;
         }
         animate(speedMps, step);
@@ -262,6 +269,16 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         if (lift < 0.001 && !pose && turn === 0 && !catPose) return;
         for (const { bone, saved } of bones) if (bone) saved.copy(bone.quaternion);
         overlaid = true;
+        const rear = catPose === "swat" ? 0.87 * pawWeight : 0;
+        if (rear && hindLeft && hindRight) {
+          // Pitch about the line between the hind paws, leaving their soles level.
+          hindLeft.getWorldPosition(hindPivot).lerp(hindRight.getWorldPosition(otherHind), 0.5);
+          root.worldToLocal(hindPivot).sub(standingOffset);
+          normalized.rotation.x = rear;
+          normalized.position.add(hindPivot).sub(hindPivot.applyAxisAngle(lateral, rear));
+          rotateAbout(hindLeft, lateral, -rear);
+          rotateAbout(hindRight, lateral, -rear);
+        }
         for (const { name, bone } of bones) {
           if (!bone) continue;
           if (name === "head") {
@@ -279,7 +296,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
             rotateAbout(bone, up, -0.34 * flank * rubSide);
           } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, (pose?.ears ?? 0) + 0.74 * meow);
           else if (name.startsWith("tail_")) {
-            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + 2.25 * meow + 1.8 * rub) * TAIL_WEIGHTS[name]!);
+            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + 2.25 * meow + 1.8 * rub) * TAIL_WEIGHTS[name]! - (name === "tail_01" ? rear : 0));
             if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25 + (idle ? 0.35 * Math.min(1, t / 0.25) * Math.sin(t * 7) : 0));
             else if (name === "tail_02") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.15);
             rotateAbout(bone, up, (name === "tail_01" ? 0.32 : 0.58) * flank * rubSide);

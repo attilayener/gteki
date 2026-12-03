@@ -34,7 +34,7 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { POSTFX_HIGH, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
+import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
@@ -50,7 +50,7 @@ import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel,
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
-import { advancePaws, pawSurface, playCatGesture, playCatMeow, playPawStep } from "./catSound.ts";
+import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
 import { contactShadow, placePawShadows } from "./contactShadow.ts";
 import { followShadow, type FollowShadowInfo } from "./followShadow.ts";
@@ -70,7 +70,7 @@ const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 7
 
 export type ExplorerMode = "overview" | "walk" | "guide";
 
-export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode }
+export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode; guideStepIndex?: number }
 
 export interface ExplorerOptions {
   avatarGlbUrl?: string;
@@ -230,14 +230,6 @@ export function clearWalkElevation(low: number, high: number, clear: (elevation:
   return low;
 }
 
-const POSTFX_IKEBUKURO_NEXT: PostFxSettings = {
-  ...POSTFX_HIGH,
-  bloom: { ...POSTFX_HIGH.bloom, strength: 0 },
-  ao: { ...POSTFX_HIGH.ao, blend: 0.42 },
-  grade: { ...POSTFX_HIGH.grade, vignette: 0.06 },
-  reflections: false,
-};
-
 export class Explorer {
   readonly renderer: THREE.WebGLRenderer;
   private readonly gl: WebGL2RenderingContext;
@@ -246,7 +238,9 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
-  private composerPreset = POSTFX_HIGH;
+  private composerPreset: PostFxSettings | undefined;
+  private fountainPlaza?: THREE.Object3D;
+  private readonly plazaCamera = new THREE.Vector3();
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
   private slope: SlopeState = NO_SLOPE;
@@ -417,12 +411,14 @@ export class Explorer {
   private readonly shadowOut: FollowShadowInfo = { texelM: 0, near: 0, far: 0, centre: new THREE.Vector3() };
   private bloomThreshold = resolveLighting().bloomThreshold;
   /** Host-owned WebAudio for station scenes; created lazily, resumed on the first user gesture. */
-  private audio: { context: AudioContext; master: GainNode } | null = null;
+  private audio: { context: AudioContext; master: GainNode; output: AudioNode } | null = null;
   /**
    * Per-load bus between a station scene and the master gain. Cancelling or clearing a station
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
    */
   private stationAudio: GainNode | null = null;
+  /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
+  private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
@@ -1124,7 +1120,11 @@ export class Explorer {
   getPose(): ExplorerPose | null {
     if (!this.station) return null;
     const { x, y, z } = this.avatarEnu;
-    return { east: x, north: y, up: z, headingDeg: headingFromYaw(this.bodyYaw), mode: this.mode };
+    const guide = this.mode === "guide" ? this.guide : null;
+    return {
+      east: x, north: y, up: z, headingDeg: headingFromYaw(this.bodyYaw), mode: this.mode,
+      ...(guide && { guideStepIndex: guide.steps[samplePolyline(guide.pts, guide.cum, guide.s).segment + 1] }),
+    };
   }
 
   /** Opted-in scene diagnostics. Route steps are resolved when the probe runs. */
@@ -1528,8 +1528,10 @@ export class Explorer {
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
     if (this.quality !== "high") return;
-    const preset = this.previewNext && this.station?.key === "ikebukuro" ? POSTFX_IKEBUKURO_NEXT
-      : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : POSTFX_HIGH;
+    this.fountainPlaza = this.previewNext && this.station?.key === "ikebukuro"
+      ? this.stationScene?.root.getObjectByName("sunshine-fountain-plaza")
+      : undefined;
+    const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
     this.composerPreset = preset;
@@ -1631,6 +1633,7 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
+    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
@@ -1646,7 +1649,7 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
-    const audioBus = this.audio ? this.newStationAudioBus() : null;
+    const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
       bundle,
@@ -1940,6 +1943,7 @@ export class Explorer {
     this.streetTops = [];
     this.streetProbe.at.set(Infinity, 0, 0);
     this.overviewLook.set(this.scene, this.world, false);
+    this.stationAudioDeferred = false;
     this.disconnectStationAudio();
     this.stopGuide();
     this.clearRoute();
@@ -3725,7 +3729,12 @@ export class Explorer {
 
   startPlayablePresentation(): void {
     const station = this.stationScene;
-    if (station?.startPlayablePresentation && this.phase === "ready" && this.mode !== "overview") {
+    if (!station || this.phase !== "ready") return;
+    if (this.stationAudioDeferred) {
+      this.stationAudioDeferred = false;
+      this.startStationAudio();
+    }
+    if (station.startPlayablePresentation && this.mode !== "overview") {
       const start = station.startPlayablePresentation;
       station.startPlayablePresentation = undefined;
       start();
@@ -3741,8 +3750,12 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
-    if (this.composer) this.composer.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      const plaza = this.fountainPlaza;
+      const bounds = plaza?.userData.plazaBounds as THREE.Box3 | undefined;
+      const inPlaza = plaza !== undefined && bounds?.containsPoint(plaza.worldToLocal(this.camera.getWorldPosition(this.plazaCamera)));
+      this.composer.render(dt, inPlaza);
+    } else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }
@@ -3750,6 +3763,10 @@ export class Explorer {
   private updateMinimapYield(t: number): void {
     const map = this.minimapEl;
     if (!map || this.mode === "overview" || map.hidden || map.getClientRects().length === 0) return;
+    if (this.catVerbPhone.matches && this.catPose?.kind === "swat" && this.catPose.seconds >= 0.78) {
+      map.dataset.yield = "swat";
+      return;
+    }
     const mapRect = map.getBoundingClientRect();
     const canvasRect = this.renderer.domElement.getBoundingClientRect();
     for (let i = 0; i < this.minimapSigns.length; i++) {
@@ -3883,7 +3900,7 @@ export class Explorer {
     if (this.catAvatar) this.avatarRig?.setLookPitch?.(this.mode === "overview" ? 0 : this.pitch);
     this.stepPaws(dt, motion.speed);
     this.avatar.position.copy(this.pos);
-    this.avatar.rotation.y = this.bodyYaw;
+    this.avatar.rotation.set(0, this.bodyYaw, 0);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
     this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
@@ -4219,7 +4236,14 @@ export class Explorer {
     const total = g.cum[g.cum.length - 1]!;
     // Arrive at a stop, never beyond it, and wait there until resumed.
     const verbPlaying = this.catPose && this.catPose.kind !== "idle";
-    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt, this.tier, g.spans), total);
+    const riding = this.catRidingEscalator();
+    // Linger within paw reach so the player can choose Swat while the guide keeps moving.
+    const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
+    const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
+    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+      const boarding = this.catRidingEscalator();
+      if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
+    }
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
@@ -4417,6 +4441,10 @@ export class Explorer {
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
       : 0;
+    // Open the follow lens after the paw strike so the owner's turn fits above the cat.
+    const swatSeconds = this.catPose?.kind === "swat" ? this.catPose.seconds : 0;
+    const swatWeight = THREE.MathUtils.smoothstep(swatSeconds, 0.78, 1.55)
+      * (1 - THREE.MathUtils.smoothstep(swatSeconds, 2.9, CAT_VERB_SECONDS));
     const phoneMeow = portrait && verb?.kind === "meow" && verb.toward;
     let verbTarget: THREE.Vector3 | undefined;
     if (verb && verbWeight > 0) {
@@ -4467,7 +4495,8 @@ export class Explorer {
     // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
     const verbFov = verb?.toward ? (portrait && verb.rub ? 57 : 59) : (portrait ? 59 : 48);
     const stairFov = THREE.MathUtils.lerp(rideFov, portrait ? 55 : 62, closeWeight);
-    this.setFov(THREE.MathUtils.lerp(stairFov + 21 * landing, verbFov, verbWeight), snap,
+    const actionFov = THREE.MathUtils.lerp(stairFov + 21 * landing, verbFov, verbWeight);
+    this.setFov(THREE.MathUtils.lerp(actionFov, Math.max(actionFov, 96), swatWeight), snap,
       dt * (1 + walkingRelease + 12 * landing * (1 - verbWeight)));
     const toCat = this.pos.clone().sub(position);
     const catYaw = Math.atan2(-toCat.x, -toCat.z);
@@ -4891,8 +4920,16 @@ export class Explorer {
       const context = new Ctor();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
-      master.connect(context.destination);
-      this.audio = { context, master };
+      let output: AudioNode = master;
+      if (this.previewNext) {
+        const ceiling = context.createWaveShaper();
+        // Limit at 4× the mix rate, with margin for the reconstruction filter.
+        ceiling.oversample = "4x";
+        ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
+        output = master.connect(ceiling);
+      }
+      output.connect(context.destination);
+      this.audio = { context, master, output };
     } catch {
       return false;
     }
@@ -4901,7 +4938,7 @@ export class Explorer {
   }
 
   private startStationAudio(): void {
-    if (!this.audio || !this.stationScene?.startAudio) return;
+    if (this.stationAudioDeferred || !this.audio || !this.stationScene?.startAudio) return;
     const destination = this.stationAudio ?? this.newStationAudioBus();
     this.stationScene.startAudio({ context: this.audio.context, destination, isMuted: () => this.muted });
     this.stationScene.setAcousticZone?.(this.zone);
