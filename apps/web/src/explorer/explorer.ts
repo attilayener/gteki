@@ -70,7 +70,7 @@ const CAT_VERB_PHONE = "(max-width: 720px), (pointer: coarse) and (max-height: 7
 
 export type ExplorerMode = "overview" | "walk" | "guide";
 
-export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode }
+export interface ExplorerPose { east: number; north: number; up: number; headingDeg: number; mode: ExplorerMode; guideStepIndex?: number }
 
 export interface ExplorerOptions {
   avatarGlbUrl?: string;
@@ -1120,7 +1120,11 @@ export class Explorer {
   getPose(): ExplorerPose | null {
     if (!this.station) return null;
     const { x, y, z } = this.avatarEnu;
-    return { east: x, north: y, up: z, headingDeg: headingFromYaw(this.bodyYaw), mode: this.mode };
+    const guide = this.mode === "guide" ? this.guide : null;
+    return {
+      east: x, north: y, up: z, headingDeg: headingFromYaw(this.bodyYaw), mode: this.mode,
+      ...(guide && { guideStepIndex: guide.steps[samplePolyline(guide.pts, guide.cum, guide.s).segment + 1] }),
+    };
   }
 
   /** Opted-in scene diagnostics. Route steps are resolved when the probe runs. */
