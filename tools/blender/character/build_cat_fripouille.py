@@ -1286,7 +1286,9 @@ def apply_pose(arm, pose):
             reach = target[1] - upper_bone.head.y
             # Let the shoulder blade and hip swing fore/aft with the long registered step.
             weight = pose.get("head_weight", 1.0)
-            pitch = Matrix.Rotation(.65 * reach / joint.bone.length * weight, 3, "X")
+            # Ease the scapula's backward rotation as the foreleg closes against the flank.
+            swing = .42 if leg["front"] and reach < 0.0 else .65
+            pitch = Matrix.Rotation(swing * reach / joint.bone.length * weight, 3, "X")
             matrix = (pitch @ joint.matrix.to_3x3()).to_4x4()
             matrix.translation = joint.head
             # The scapula can also slide a few millimetres at full extension to keep the paw down.
@@ -1381,11 +1383,14 @@ def locomotion_pose(clip, t):
         roll = math.cos(phase - .06)
         fk = {
             "spine_01": (theta, math.radians(-2) * roll, yaw),
-            "spine_02": (math.radians(.7) * dip, 0.0, -.65 * yaw),
-            "spine_03": (0.0, math.radians(7) * roll, -.55 * yaw),
+            # Share the chest roll across the ribs so it does not hinge behind the scapula.
+            "spine_02": (math.radians(.7) * dip, math.radians(2.5) * roll, -.65 * yaw),
+            "spine_03": (0.0, math.radians(4.5) * roll, -.55 * yaw),
             "neck": (math.radians(.45) * dip, 0.0, 0.0),
         }
-        fk.update(locomotion_tail(phase))
+        for i, (bone, (pitch, _, _)) in enumerate(locomotion_tail(phase).items()):
+            delayed = phase - .06 - .10 * math.tau - i * .55
+            fk[bone] = (pitch, 0.0, math.radians(5 + i * .3) * math.cos(delayed))
     elif clip == "trot":
         bob = 0.003 * math.sin(math.tau * 2.0 * p)
         flex, pitch = 0.0, 0.0
