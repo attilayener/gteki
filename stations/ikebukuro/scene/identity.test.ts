@@ -272,14 +272,15 @@ it("reports the cat camera's identity baseline at rest, spawn x view x project (
   expect(rows).toHaveLength(station.spawnNodeIds.length*4);
   expect(rows.filter((r) => r.best?.pass).map((r) => `${r.spawn} ${r.view} ${r.project} ${r.best?.board}`)).toEqual([
     "w_c opening desktop identity-w_c",
+    "sw_h spec13+0 phone identity-sw_h",
     "sw_h spec13+0 desktop identity-sw_h",
   ]);
-  // Rotating the cat camera up 0-30 degrees alone fixes no anchored board on the phone: the misses are lateral.
+  // The south-passage board passes at rest in spec13+0. Pitch alone fixes none of the other phone misses.
   expect(pitchSearch.map((r) => [r.spawn, r.view, r.pitchUpDeg ?? null])).toEqual([
     ["c_mid", "opening", null], ["c_e2", "opening", null], ["n_h", "opening", null],
     ["sp_e", "opening", null], ["w_c", "opening", null], ["sw_h", "opening", null],
     ["c_mid", "spec13+0", null], ["c_e2", "spec13+0", null], ["n_h", "spec13+0", null],
-    ["sp_e", "spec13+0", null], ["w_c", "spec13+0", null], ["sw_h", "spec13+0", null],
+    ["sp_e", "spec13+0", null], ["w_c", "spec13+0", null], ["sw_h", "spec13+0", 0],
   ]);
   built.dispose();
 }, 30_000);
