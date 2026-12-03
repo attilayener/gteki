@@ -6,7 +6,6 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LightProbeGenerator } from "three/examples/jsm/lights/LightProbeGenerator.js";
 import { ASSET_SCHEME, fencedUrlResolver, stationDir } from "./assetFence.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 import { enuToRenderer } from "@gteki/geo";
@@ -376,11 +375,8 @@ export class Explorer {
   private hemi: THREE.HemisphereLight | null = null;
   /** PMREM of RoomEnvironment, built lazily on first use: `scene.environment` on the high tier, the avatar's envMap in scene lighting. */
   private coreEnvMap: THREE.Texture | null = null;
-  /** Low tier: SH probe baked from the same RoomEnvironment. It replaces `scene.environment` (diffuse only) and is hidden until baked. */
+  /** Low tier: precomputed diffuse lighting from the same RoomEnvironment. */
   private readonly envProbe = new THREE.LightProbe();
-  private probeBake: "idle" | "baking" | "ready" | "failed" = "idle";
-  /** What the latest lighting plan wants, read when the async bake resolves so a station switch in between wins. */
-  private probeWanted = false;
   private lighting: "default" | "scene" = "default";
   private sun: THREE.DirectionalLight | null = null;
   /** Zone lighting (#861): the loaded station's anchors, and the values eased from ZONE_LOOK. */
@@ -1283,10 +1279,9 @@ export class Explorer {
     const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? this.coreEnv() : null;
     this.scene.environment = plan.environmentVia === "envMap" ? envMap : null;
     this.scene.environmentIntensity = plan.environmentIntensity;
-    this.probeWanted = plan.environmentVia === "probe";
     this.envProbe.intensity = plan.environmentIntensity;
-    this.envProbe.visible = this.probeWanted && this.probeBake === "ready";
-    if (this.probeWanted && this.probeBake === "idle") this.bakeEnvProbe();
+    this.envProbe.visible = plan.environmentVia === "probe";
+    if (this.envProbe.visible) this.envProbe.sh.fromArray(ROOM_ENV_SH);
     this.avatarRig?.setEnvMap(plan.avatarEnvMap ? envMap : null);
   }
 
@@ -1455,36 +1450,6 @@ export class Explorer {
       pmrem.dispose();
     }
     return this.coreEnvMap;
-  }
-
-  /**
-   * Low tier: bakes `envProbe` once from RoomEnvironment (one tiny cube render, then an async readback; ~ms). Tries a
-   * HalfFloat target first because the room's light boxes exceed 1.0 and a byte target would clip them, then Float, then bytes;
-   * a readback that throws or comes back black is skipped. Until it resolves the station is lit without the environment;
-   * on resolve the probe shows only if the current plan still wants it. A failed bake leaves the probe off for good.
-   */
-  private bakeEnvProbe(): void {
-    this.probeBake = "baking";
-    void (async () => {
-      const room = new RoomEnvironment();
-      try {
-        for (const type of [THREE.HalfFloatType, THREE.FloatType, THREE.UnsignedByteType]) {
-          if (this.disposed) return;
-          const target = new THREE.WebGLCubeRenderTarget(PROBE_FACE_PX, { type });
-          try {
-            new THREE.CubeCamera(0.1, 100, target).update(this.renderer, room);
-            const baked = await LightProbeGenerator.fromCubeRenderTarget(this.renderer, target);
-            const dc = baked.sh.coefficients[0]?.toArray().reduce((a, v) => a + v, 0) ?? 0;
-            if (this.disposed || !(dc > 0) || !Number.isFinite(dc)) continue;
-            this.envProbe.sh.copy(baked.sh);
-            this.probeBake = "ready";
-            this.envProbe.visible = this.probeWanted;
-            return;
-          } catch { /* unreadable on this GPU: try the next type */ } finally { target.dispose(); }
-        }
-        this.probeBake = "failed";
-      } finally { room.dispose(); }
-    })();
   }
 
   private disposeComposer(): void {
@@ -5016,8 +4981,18 @@ export class Explorer {
   }
 }
 
-/** Face size of the cube the environment probe is baked from: 9 SH coefficients need little more. */
-const PROBE_FACE_PX = 32;
+/** RGB spherical harmonics from the 32 px RoomEnvironment cube bake on f91f676e9. */
+const ROOM_ENV_SH = [
+  3.6138672115170984, 3.6138672115170984, 3.6138672115170984,
+  1.5634312758490883, 1.5634312758490883, 1.5634312758490883,
+  1.5949966870247405, 1.5949966870247405, 1.5949966870247405,
+  0.21931045755839434, 0.21931045755839434, 0.21931045755839434,
+  0.1493511067179885, 0.1493511067179885, 0.1493511067179885,
+  1.0336671005062514, 1.0336671005062514, 1.0336671005062514,
+  1.3879969513067907, 1.3879969513067907, 1.3879969513067907,
+  -0.28213200847740433, -0.28213200847740433, -0.28213200847740433,
+  -0.4645456276355529, -0.4645456276355529, -0.4645456276355529,
+];
 
 const AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
 
