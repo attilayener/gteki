@@ -1649,6 +1649,12 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
+    const resolveAssetUrl = async (uri: string) => {
+      const url = station.assetUrls.get(uri) ?? await station.lazyAssetUrls?.get(uri)?.();
+      if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+      station.assetUrls.set(uri, url);
+      return url;
+    };
     const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
@@ -1669,9 +1675,8 @@ export class Explorer {
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
-      loadGlb: (uri) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) return Promise.reject(new Error(`asset not found in station folder: ${uri}`));
+      loadGlb: async (uri) => {
+        const url = await resolveAssetUrl(uri);
         const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setResourcePath(`${ASSET_SCHEME}${stationDir(uri)}/`).register(glbPrimitivePlugin);
         const gltf = fetchGlb(loader, url).catch((err: unknown) => { throw fenceError(err); });
         if (!this.qaSceneTarget) return gltf;
@@ -1683,8 +1688,7 @@ export class Explorer {
         });
       },
       loadTexture: async (uri, opts = {}) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+        const url = await resolveAssetUrl(uri);
         const tex = await new THREE.TextureLoader(manager).loadAsync(url);
         tex.colorSpace = opts.colorSpace === "linear" ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
         tex.flipY = opts.flipY ?? true;
