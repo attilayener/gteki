@@ -36,7 +36,7 @@ async function install(
     lightboxFaces(THREE, signFaces),
   ]);
   const owned = new Set<{ dispose(): void }>([faces.material, faces.texture]);
-  const floorWash = washMaterial(THREE, 0xffd5ab, .90);
+  const floorWash = washMaterial(THREE, 0xffc78a, .43);
   const wallWash = washMaterial(THREE, 0xffcf91, .49);
   const ceilingWash = washMaterial(THREE, 0xffeed5, .25);
   for (const m of [floorWash, wallWash, ceilingWash]) {
@@ -154,7 +154,13 @@ async function install(
         cut(windowMount, new THREE.Vector3(-halfWidth, -.01, -.055),
           new THREE.Vector3(halfWidth, window.height + .012, .055), ["windows"]);
       }
-      const spill = new THREE.PlaneGeometry(6.5, 4.3).rotateX(-Math.PI / 2).translate(0, .016, 1.46);
+      const spill = new THREE.PlaneGeometry(7.2, 6.8, 12, 12).rotateX(-Math.PI / 2).translate(0, 0, 3.38);
+      const points = spill.attributes.position!;
+      const origin = at(x, y, opening.base_z);
+      for (let i = 0; i < points.count; i++) {
+        const point = new THREE.Vector3().fromBufferAttribute(points, i).applyMatrix4(mount);
+        points.setY(i, ground(x + point.x - origin.x, y - point.z + origin.z, opening.base_z) - origin.y + .012);
+      }
       add(new THREE.Mesh(spill, floorWash), mount);
     }
     if (key === "east") {
