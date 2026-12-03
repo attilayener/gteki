@@ -22,6 +22,8 @@ type Harness = {
     toInput: HTMLInputElement; fromInput: HTMLInputElement; toResults: HTMLElement; fromResults: HTMLElement;
     openNowFilter: HTMLInputElement;
   };
+  stationReady: boolean;
+  explorer: unknown;
   layout: () => void;
   layoutText: () => void;
 };
@@ -60,6 +62,33 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren();
+});
+
+it("finds a picked Ikebukuro exit with a display suffix after refocus and an Open now change", () => {
+  const bundle = bundleOf(ikbStation, ikbGraph, ikbPois, ikbTenants);
+  const { a, search, toggle } = mount(bundle, "ikebukuro");
+  a.s.lang = "en";
+  a.stationReady = true;
+  a.explorer = {
+    setCreditLine: vi.fn(), showPois: vi.fn(), clearRoute: vi.fn(), refitOverview: vi.fn(), currentMode: "overview",
+  };
+  const label = "Exit 4 (stair foot)";
+  const { toInput, toResults } = a.ui;
+  const shownExit = () => toResults.querySelector('[data-poi="exit-4"] .result-name')?.textContent;
+
+  toInput.focus();
+  search("4番出口").find((row) => row.dataset.poi === "exit-4")!.click();
+  expect(toInput.value).toBe(label);
+  vi.advanceTimersByTime(160);
+  toInput.focus();
+  expect(shownExit()).toBe(label);
+
+  a.ui.openNowFilter.focus();
+  toggle(true);
+  vi.advanceTimersByTime(160);
+  toInput.focus();
+  expect(shownExit()).toBe(label);
+  expect(search("東武百貨店").some((row) => row.dataset.poi === "shop-ikb-tobudept")).toBe(true);
 });
 
 it("filters the real public stores and their brands at noon and 21:00 JST, retaining unknown hours", () => {
