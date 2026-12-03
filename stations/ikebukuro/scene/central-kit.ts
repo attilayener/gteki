@@ -126,9 +126,9 @@ async function install(
       add(faces.face(back, true), matrix);
     }
     for (const id of zone.edges) {
-      const edge = ctx.bundle.edges.find(e => e.id === id)!;
-      for (let i = 1; i < edge.geometry.length; i++) {
-        const a = edge.geometry[i - 1]!, b = edge.geometry[i]!;
+      const line = ctx.bundle.edges.find(e => e.id === id)!.geometry!;
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1]!, b = line[i]!;
         const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
         const count = Math.ceil(len / 1.2), step = len / count;
         const points = Array.from({ length: count + 1 }, (_, k) => {
