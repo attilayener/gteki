@@ -281,8 +281,6 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
   let disposed = false;
-  let presentationStarted = false;
-  let loadRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
@@ -313,10 +311,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
     if (!previewNext) return initialize();
-    loadRecordings = () => {
-      void stationRecordings(audio.context).then(initialize).catch((error: unknown) => { console.error("J11 station audio failed", error); });
-    };
-    if (presentationStarted) loadRecordings();
+    void stationRecordings(audio.context).then(initialize).catch((error: unknown) => { console.error("J11 station audio failed", error); });
   };
   if (initialAudio) startAudio(initialAudio);
   let trainAudioElapsed = 0.25;
@@ -328,11 +323,6 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       train: trainSound?.info() ?? null,
     }),
     startAudio,
-    startPlayableAudio() {
-      presentationStarted = true;
-      loadRecordings?.();
-      loadRecordings = undefined;
-    },
     stepAudio: (dt: number, camera?: THREE.Camera) => {
       ambience?.update({ nearby: crowd?.nearby() ?? 6, zone, openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
@@ -816,7 +806,6 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       },
     } : {}),
     startAudio: audio.startAudio,
-    ...(ctx.previewNext ? { startPlayableAudio: audio.startPlayableAudio } : {}),
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
     ...(built.approach ? { approach: built.approach } : {}),

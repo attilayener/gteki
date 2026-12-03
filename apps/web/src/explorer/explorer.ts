@@ -413,6 +413,8 @@ export class Explorer {
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
    */
   private stationAudio: GainNode | null = null;
+  /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
+  private stationAudioDeferred = false;
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
@@ -1620,6 +1622,7 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
+    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
@@ -1635,7 +1638,7 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
-    const audioBus = this.audio ? this.newStationAudioBus() : null;
+    const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
       bundle,
@@ -1929,6 +1932,7 @@ export class Explorer {
     this.streetTops = [];
     this.streetProbe.at.set(Infinity, 0, 0);
     this.overviewLook.set(this.scene, this.world, false);
+    this.stationAudioDeferred = false;
     this.disconnectStationAudio();
     this.stopGuide();
     this.clearRoute();
@@ -3689,10 +3693,9 @@ export class Explorer {
   startPlayablePresentation(): void {
     const station = this.stationScene;
     if (!station || this.phase !== "ready") return;
-    if (station.startPlayableAudio) {
-      const start = station.startPlayableAudio;
-      station.startPlayableAudio = undefined;
-      start();
+    if (this.stationAudioDeferred) {
+      this.stationAudioDeferred = false;
+      this.startStationAudio();
     }
     if (station.startPlayablePresentation && this.mode !== "overview") {
       const start = station.startPlayablePresentation;
@@ -4881,7 +4884,7 @@ export class Explorer {
   }
 
   private startStationAudio(): void {
-    if (!this.audio || !this.stationScene?.startAudio) return;
+    if (this.stationAudioDeferred || !this.audio || !this.stationScene?.startAudio) return;
     const destination = this.stationAudio ?? this.newStationAudioBus();
     this.stationScene.startAudio({ context: this.audio.context, destination, isMuted: () => this.muted });
     this.stationScene.setAcousticZone?.(this.zone);
