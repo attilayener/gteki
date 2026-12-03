@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Ikebukuro Central B1 · Architecture kit</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="station">Ikebukuro · Central B1</p>
+          <h1>Architecture kit</h1>
+        </div>
+        <nav aria-label="Detail tier">
+          <a href="?tier=high" data-tier="high">High</a>
+          <a href="?tier=low" data-tier="low">Low</a>
+        </nav>
+      </header>
+      <p id="status" role="status">Loading the kit…</p>
+      <div class="sheet">
+        <figure>
+          <canvas id="concourse" aria-label="Column, recessed ceiling cove and suspended lightbox"></canvas>
+          <figcaption>
+            <span><strong>Column</strong><small>Recessed base and ceiling collar</small></span>
+            <span><strong>Ceiling cove</strong><small>Recessed linear light</small></span>
+            <span><strong>Lightbox</strong><small>Ceiling-mounted rods</small></span>
+          </figcaption>
+        </figure>
+        <figure>
+          <canvas id="retail" aria-label="Recessed shopfront and tactile strip beside the silver tabby and a 1.7 metre scale bar"></canvas>
+          <figcaption>
+            <span><strong>Shopfront</strong><small>Glazing set back 220 mm</small></span>
+            <span><strong>Tactile strip</strong><small>Four 300 mm tiles</small></span>
+            <span><strong>Scale</strong><small>Silver tabby · 1.7 m bar</small></span>
+          </figcaption>
+        </figure>
+      </div>
+    </main>
+    <script type="module" src="./src/kit-sheet/main.ts"></script>
+  </body>
+</html>
