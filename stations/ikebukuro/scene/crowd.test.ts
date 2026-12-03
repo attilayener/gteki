@@ -1,3 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { buildCommuterCrowd } from "../../../packages/scene-api/src/commuterCrowd.ts";
+import { centralLanes } from "./central-crowd.ts";
+import { variants } from "../../../tools/blender/character/commuter-variants.provenance.json";
 // The ambient crowd keeps its route logic and draw budget while being drawn as articulated commuters.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
@@ -19,6 +24,48 @@ const make = (count: number, es = edges, band?: "morning" | "midday" | "evening"
 const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.InstancedMesh[];
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
+
+it("keeps Central B1 commuters separated and out of the camera-to-cat corridor for a minute", async () => {
+  const loader = new GLTFLoader();
+  const models = await Promise.all(variants.map(async ({ low }) => {
+    const file = await readFile(new URL(`../../../${low.file}`, import.meta.url));
+    return (await loader.parseAsync(Uint8Array.from(file).buffer, "")).scene;
+  }));
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+  const crowd = buildCommuterCrowd(THREE, centralLanes(THREE, graph.edges, toRenderer, crowdLanes.lanes), models, "low", new THREE.Texture(), shadow);
+  const eye = toRenderer(-22.9, 70.3, 28.36), cat = toRenderer(-24.1, 70.2, 28.13);
+  const view = { eye, cat, sign: null, visible: (point: THREE.Vector3) => point.distanceTo(eye) < 42 };
+  const segment = cat.clone().sub(eye).setY(0), delta = new THREE.Vector3();
+  let separation = Infinity, camera = Infinity, slide = 0;
+  const centers = crowd.people.map(person => person.position.clone());
+  const previous = crowd.people.map(person => person.feet.map(() => new THREE.Vector3()));
+  const wasPlanted = crowd.people.map(person => person.feet.map(() => false));
+  for (let frame = 0; frame < 3600; frame++) {
+    crowd.update(1 / 60, frame / 60, view);
+    crowd.people.forEach((person, i) => {
+      for (let j = 0; j < i; j++) separation = Math.min(separation, person.position.distanceTo(crowd.people[j]!.position));
+      delta.copy(person.position).sub(eye).setY(0);
+      const t = THREE.MathUtils.clamp(delta.dot(segment) / segment.lengthSq(), 0, 1);
+      camera = Math.min(camera, delta.addScaledVector(segment, -t).length());
+      // A commuter may re-enter at the opposite end only when both ends are out of view.
+      const continues = frame === 0 || person.position.distanceTo(centers[i]!) < 1;
+      if (!continues) {
+        expect(view.visible(centers[i]!)).toBe(false);
+        expect(view.visible(person.position)).toBe(false);
+      }
+      centers[i]!.copy(person.position);
+      person.feet.forEach(({ point, planted }, j) => {
+        if (continues && planted && wasPlanted[i]![j]) slide = Math.max(slide, point.distanceTo(previous[i]![j]!));
+        previous[i]![j]!.copy(point);
+        wasPlanted[i]![j] = planted;
+      });
+    });
+  }
+  crowd.dispose();
+  console.info(`Central B1 at 60 Hz for 60 s: separation ${separation.toFixed(4)} m, camera ${camera.toFixed(4)} m, planted-foot slide ${slide.toFixed(6)} m/frame`);
+  expect(separation).toBeGreaterThanOrEqual(.65);
+  expect(camera).toBeGreaterThanOrEqual(.76);
+});
 
 describe("ikebukuro crowd", () => {
   it("walks past the cat and stopped responder without entering the space between them", () => {

@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import type * as Three from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+interface CrowdLane {
+  points: readonly { center: Three.Vector3; left: number; right: number }[];
+  count: Record<"high" | "low", number>;
+  waiting?: boolean;
+}
+
+interface CrowdView {
+  eye: Three.Vector3;
+  cat: Three.Vector3 | null;
+  sign: Three.Vector3 | null;
+  visible: (point: Three.Vector3) => boolean;
+}
+
+const spacing = .65;
+const stance = .60;
+const joints = ["body", "head", "upper_arm_l", "forearm_l", "thigh_l", "shin_l", "foot_l",
+  "upper_arm_r", "forearm_r", "thigh_r", "shin_r", "foot_r"];
+const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+function clearance(point: Three.Vector3, a: Three.Vector3, b: Three.Vector3, radius: number) {
+  const x = b.x - a.x, z = b.z - a.z;
+  const dx = point.x - a.x, dz = point.z - a.z;
+  const lengthSq = x * x + z * z;
+  const t = lengthSq ? clamp((dx * x + dz * z) / lengthSq, 0, 1) : 0;
+  const height = a.y + (b.y - a.y) * t - point.y;
+  return height < -.45 || height > 2.1 ? Infinity : Math.hypot(dx - x * t, dz - z * t) - radius;
+}
+
+function buildCommuterCrowd(
+  THREE: typeof Three, lanes: readonly CrowdLane[], variants: readonly Three.Object3D[],
+  tier: "high" | "low", envMap: Three.Texture, shadow: Three.Mesh<Three.PlaneGeometry, Three.MeshBasicMaterial>,
+) {
+  const group = new THREE.Group();
+  group.name = "commuter-crowd";
+  const parts: Three.BufferGeometry[] = [];
+  const pose = new THREE.Matrix4();
+  const rotation = new THREE.Quaternion();
+  const unit = new THREE.Vector3(1, 1, 1);
+  const pivots = variants.map(model => joints.map(name => model.getObjectByName(`VIS_${name}`)!.position));
+  const bounds = new THREE.Box3();
+  const points = lanes.map(({ points }) => {
+    for (const { center } of points) bounds.expandByPoint(center);
+    return points.map((p, i) => {
+      const a = points[Math.max(0, i - 1)]!.center, b = points[Math.min(points.length - 1, i + 1)]!.center;
+      const side = new THREE.Vector3(a.z - b.z, 0, b.x - a.x).normalize();
+      return { ...p, side, s: i === 0 ? 0 : p.center.distanceTo(points[i - 1]!.center) };
+    });
+  });
+  for (const lane of points) for (let i = 1; i < lane.length; i++) lane[i]!.s += lane[i - 1]!.s;
+
+  const side = new THREE.Vector3();
+  function sample(lane: typeof points[number], s: number, off: number, out: Three.Vector3) {
+    let lo = 0, hi = lane.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (lane[mid]!.s < s) lo = mid;
+      else hi = mid;
+    }
+    const a = lane[lo]!, b = lane[hi]!;
+    const t = clamp((s - a.s) / (b.s - a.s), 0, 1);
+    const left = a.left + (b.left - a.left) * t, right = a.right + (b.right - a.right) * t;
+    const offset = clamp(off, -left, right);
+    out.lerpVectors(a.center, b.center, t).addScaledVector(side.lerpVectors(a.side, b.side, t).normalize(), offset);
+    return offset;
+  }
+
+  const makeFoot = () => ({ point: new THREE.Vector3(), start: new THREE.Vector3(), planted: true, yaw: 0 });
+  const people = lanes.flatMap((lane, laneIndex) => Array.from({ length: lane.count[tier] }, (_, i) => {
+    const path = points[laneIndex]!, end = path.at(-1)!.s;
+    const s = lane.waiting ? end : end * (lane.count[tier] - i - .56 + .18 * Math.sin(i * 2.39)) / lane.count[tier];
+    const position = new THREE.Vector3();
+    const preferred = lane.waiting ? 0 : .16 + .32 * Math.sin(i * 2.39);
+    const off = sample(path, s, preferred, position);
+    const ahead = new THREE.Vector3();
+    sample(path, s + (lane.waiting ? -.3 : .3), off, ahead);
+    return { path, end, s, off, preferred, position, yaw: Math.atan2(position.x - ahead.x, position.z - ahead.z),
+      stride: 1.08 + .20 * ((i * 7) % 13) / 12, pace: .94 + .26 * ((i * 5) % 11) / 10,
+      waiting: !!lane.waiting, phase: (i * .381966) % 1, feet: [makeFoot(), makeFoot()], walking: false, initialized: false };
+  }));
+
+  const data = new Float32Array(people.length * joints.length * 16);
+  const palette = new THREE.DataTexture(data, 4, people.length * joints.length, THREE.RGBAFormat, THREE.FloatType);
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, envMap, envMapIntensity: .7, roughness: .88 });
+  const animate: Three.Material["onBeforeCompile"] = shader => {
+    shader.uniforms.commuterPoses = { value: palette };
+    shader.vertexShader = `uniform sampler2D commuterPoses;
+      attribute float commuterJoint;
+      ${shader.vertexShader}`.replace("#include <beginnormal_vertex>", `
+        int row = int(commuterJoint);
+        mat4 joint = mat4(texelFetch(commuterPoses, ivec2(0, row), 0), texelFetch(commuterPoses, ivec2(1, row), 0),
+          texelFetch(commuterPoses, ivec2(2, row), 0), texelFetch(commuterPoses, ivec2(3, row), 0));
+        #include <beginnormal_vertex>
+        objectNormal = mat3(joint) * objectNormal;
+      `).replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (joint * vec4(transformed, 1.0)).xyz;");
+  };
+
+  material.onBeforeCompile = animate;
+
+  // Static, indexed meshes share one material and pose texture. No per-limb draws on either tier.
+  const variantAt = (i: number) => i % variants.length;
+  people.forEach((_, i) => {
+    const model = variants[variantAt(i)]!;
+    joints.forEach((name, joint) => model.getObjectByName(`VIS_${name}`)!.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const geometry = new THREE.BufferGeometry();
+      const position = object.geometry.getAttribute("position");
+      geometry.setAttribute("position", position);
+      geometry.setAttribute("normal", object.geometry.getAttribute("normal"));
+      geometry.setIndex(object.geometry.index);
+      const color = (object.material as Three.MeshStandardMaterial).color.clone();
+      if ((object.material as Three.Material).name === "gteki_commuter_outer") {
+        color.multiplyScalar(.92 + .16 * ((i * 11) % 17) / 16);
+      }
+      const rgb = new Float32Array(position.count * 3);
+      for (let vertex = 0; vertex < position.count; vertex++) color.toArray(rgb, vertex * 3);
+      geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+      geometry.setAttribute("commuterJoint", new THREE.BufferAttribute(new Float32Array(position.count).fill(i * joints.length + joint), 1));
+      parts.push(geometry);
+    }));
+  });
+  const geometry = mergeGeometries(parts)!;
+  geometry.boundingSphere = bounds.expandByScalar(2).getBoundingSphere(new THREE.Sphere());
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.userData.gteki_role = "ambient_crowd";
+  const normals = tier === "high" ? new THREE.MeshNormalMaterial() : null;
+  if (normals) {
+    normals.blending = THREE.NoBlending;
+    normals.allowOverride = false;
+    normals.onBeforeCompile = animate;
+    mesh.userData.gteki_gtao_twin = normals;
+  }
+  const shadows = new THREE.InstancedMesh(shadow.geometry, shadow.material, people.length);
+  shadows.boundingSphere = geometry.boundingSphere;
+  shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  shadows.renderOrder = shadow.renderOrder;
+  shadows.name = "commuter-contact-shadows";
+  group.add(mesh, shadows);
+  const next = new THREE.Vector3(), probe = new THREE.Vector3(), origin = new THREE.Vector3();
+  const forward = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const localFoot = new THREE.Vector3();
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  const heading = new THREE.Quaternion(), inverseHeading = new THREE.Quaternion();
+  const direction = new THREE.Vector3(), perpendicular = new THREE.Vector3();
+  const hip = new THREE.Vector3(), knee = new THREE.Vector3(), ankle = new THREE.Vector3(), rest = new THREE.Vector3();
+  const angle = new THREE.Quaternion();
+  const transform = new THREE.Vector3();
+  const shadowScale = new THREE.Vector3(1, 1, .75);
+  let initialized = false;
+
+  function update(dt: number, elapsed: number, view: CrowdView) {
+    const cameraMargin = (p: Three.Vector3) => Math.min(
+      clearance(p, view.eye, view.cat ?? view.eye, .76),
+      view.sign ? clearance(p, view.eye, view.sign, .38) : Infinity);
+    const neighbourMargin = (p: Three.Vector3, i: number) => {
+      let nearest = Infinity;
+      for (let j = 0; j < people.length; j++) if (j !== i) {
+        const other = people[j]!.position;
+        if (Math.abs(other.y - p.y) < .7) nearest = Math.min(nearest, Math.hypot(other.x - p.x, other.z - p.z) - spacing);
+      }
+      return nearest;
+    };
+    if (!initialized) {
+      people.forEach((a, i) => {
+        // Give the initial camera the same clear corridor that live steering reserves.
+        while (Math.min(cameraMargin(a.position), neighbourMargin(a.position, i)) < 0 && a.s > 0) {
+          a.s = Math.max(0, a.s - .3);
+          a.off = sample(a.path, a.s, a.preferred, a.position);
+        }
+      });
+      initialized = true;
+    }
+    people.forEach((a, i) => {
+      const { path, position } = a;
+      const before = cameraMargin(position);
+      const walk = a.waiting && before > .65 ? 0 : dt * a.pace;
+      let distance = 0;
+      if (!a.waiting && a.s === a.end && !view.visible(position)) {
+        sample(path, 0, a.preferred, next);
+        if (!view.visible(next) && cameraMargin(next) >= 0 && neighbourMargin(next, i) >= 0) {
+          a.s = 0;
+          a.off = sample(path, a.s, a.preferred, position);
+          a.initialized = false;
+        }
+      }
+      if (walk > 0) {
+        // Pick a side using a look ahead, then walk into it within the surveyed lane width.
+        const sign = a.waiting ? -1 : 1;
+        const ahead = a.s + sign * 1.2;
+        let preferred = a.preferred, score = -Infinity;
+        for (const aim of [a.preferred, -.82, .82]) {
+          const offset = sample(path, ahead, aim, probe);
+          const value = Math.min(.8, cameraMargin(probe), neighbourMargin(probe, i) + .4)
+            - .34 * Math.abs(offset - a.off) - .15 * Math.abs(aim - a.preferred);
+          if (value > score) { preferred = aim; score = value; }
+        }
+        for (const step of [sign * walk, sign * walk * .45, -sign * walk]) {
+          if (step === -sign * walk && before > .45) break;
+          const s = clamp(a.s + step, 0, a.end);
+          if (s === a.s) continue;
+          const off = sample(path, s, clamp(preferred, a.off - .68 * dt, a.off + .68 * dt), next);
+          if (cameraMargin(next) < Math.min(0, before) || neighbourMargin(next, i) < 0) continue;
+          distance = position.distanceTo(next);
+          const yaw = Math.atan2(position.x - next.x, position.z - next.z);
+          a.yaw += clamp(Math.atan2(Math.sin(yaw - a.yaw), Math.cos(yaw - a.yaw)), -5 * dt, 5 * dt);
+          a.off = off;
+          a.s = s;
+          position.copy(next);
+          break;
+        }
+      }
+      const stride = a.stride, idle = Math.sin(elapsed * 2 + i * 2.39);
+      if (distance > 0) a.phase += distance / stride;
+      else if (a.walking && a.feet.some(foot => !foot.planted)) a.phase += dt * 1.4;
+      else a.walking = false;
+      if (distance > 0) a.walking = true;
+      heading.setFromAxisAngle(up, a.yaw);
+      inverseHeading.copy(heading).invert();
+      forward.set(0, 0, -1).applyQuaternion(heading);
+      right.set(1, 0, 0).applyQuaternion(heading);
+      const restJoints = pivots[variantAt(i)]!;
+      let bob = a.walking ? -.04 + .016 * Math.cos(a.phase * 4 * Math.PI) : -.024 + .005 * idle;
+      a.feet.forEach((foot, leg) => {
+        const j = 2 + leg * 5;
+        const hipRest = restJoints[j + 2]!, kneeRest = restJoints[j + 3]!, footRest = restJoints[j + 4]!;
+        const cycle = (a.phase + leg * .5) % 1;
+        const swing = a.walking && cycle >= stance;
+        if (!a.initialized) {
+          foot.point.copy(position).addScaledVector(right, footRest.x)
+            .addScaledVector(forward, (Math.min(cycle, stance) - .3) * -stride - footRest.z);
+          if (!a.walking) foot.point.copy(position).addScaledVector(right, footRest.x).addScaledVector(forward, -footRest.z);
+          foot.planted = true;
+          foot.yaw = a.yaw;
+        }
+        if (swing && foot.planted) foot.start.copy(foot.point);
+        if (swing || !foot.planted) {
+          const travel = stride * (.3 + (swing ? 1 - cycle : 0));
+          sample(path, a.s + travel, a.off, probe);
+          const floorY = probe.y;
+          probe.copy(position).addScaledVector(right, footRest.x).addScaledVector(forward, travel - footRest.z).setY(floorY);
+          const t = swing ? clamp((cycle - stance) / (1 - stance), 0, 1) : 1;
+          foot.point.lerpVectors(foot.start, probe, smooth(t));
+          foot.point.y += .11 * Math.sin(Math.PI * t);
+          foot.yaw = a.yaw;
+        }
+        foot.planted = !swing;
+        // Lower the pelvis enough to reach the planted sole without stretching the shin.
+        localFoot.copy(foot.point).sub(position).applyQuaternion(inverseHeading);
+        const length = hipRest.distanceTo(kneeRest) + kneeRest.distanceTo(footRest) - .002;
+        const span = (localFoot.x - hipRest.x) ** 2 + (localFoot.z - hipRest.z) ** 2;
+        bob = Math.min(bob, localFoot.y + footRest.y - hipRest.y + Math.sqrt(Math.max(0, length * length - span)));
+      });
+      origin.copy(position).addScaledVector(up, bob);
+      const write = (joint: number, pivot: Three.Vector3, q: Three.Quaternion) => {
+        pose.compose(transform.copy(pivot).applyQuaternion(heading).add(origin), rotation.multiplyQuaternions(heading, q), unit);
+        pose.toArray(data, (i * joints.length + joint) * 16);
+      };
+      write(0, restJoints[0]!, angle.identity());
+      write(1, restJoints[1]!, angle.setFromAxisAngle(up, .11 * idle));
+      a.feet.forEach((foot, leg) => {
+        const j = 2 + leg * 5;
+        const shoulder = restJoints[j]!, elbow = restJoints[j + 1]!;
+        const hipRest = restJoints[j + 2]!, kneeRest = restJoints[j + 3]!, footRest = restJoints[j + 4]!;
+        const cycle = (a.phase + leg * .5) % 1;
+        ankle.copy(foot.point).addScaledVector(up, footRest.y).sub(origin).applyQuaternion(inverseHeading);
+        hip.copy(hipRest);
+        const upper = hipRest.distanceTo(kneeRest), lower = kneeRest.distanceTo(footRest);
+        const reach = clamp(direction.subVectors(ankle, hip).length(), .05, upper + lower - .001);
+        direction.normalize();
+        perpendicular.set(0, 0, -1).addScaledVector(direction, direction.z).normalize();
+        const along = (upper * upper - lower * lower + reach * reach) / (2 * reach);
+        knee.copy(hip).addScaledVector(direction, along).addScaledVector(perpendicular, Math.sqrt(Math.max(0, upper * upper - along * along)));
+        write(j + 2, hip, angle.setFromUnitVectors(rest.subVectors(kneeRest, hipRest).normalize(), direction.subVectors(knee, hip).normalize()));
+        write(j + 3, knee, angle.setFromUnitVectors(rest.subVectors(footRest, kneeRest).normalize(), direction.subVectors(ankle, knee).normalize()));
+        write(j + 4, ankle, angle.setFromAxisAngle(up, foot.yaw - a.yaw));
+        const arm = a.walking ? -.29 * Math.cos(cycle * 2 * Math.PI) : .035 * idle;
+        write(j, shoulder, angle.setFromAxisAngle(xAxis, arm));
+        rest.subVectors(elbow, shoulder).applyQuaternion(angle).add(shoulder);
+        write(j + 1, rest, angle.setFromAxisAngle(xAxis, arm + .12 + .28 * Math.max(0, arm / .29)));
+      });
+      a.initialized = true;
+      pose.compose(transform.copy(position).add(shadow.position), heading, shadowScale);
+      shadows.setMatrixAt(i, pose);
+    });
+    palette.needsUpdate = shadows.instanceMatrix.needsUpdate = true;
+  }
+
+  return { group, people, update, dispose() {
+    geometry.dispose();
+    palette.dispose();
+    material.dispose();
+    normals?.dispose();
+    shadows.dispose();
+    shadow.geometry.dispose();
+    shadow.material.map?.dispose();
+    shadow.material.dispose();
+  } };
+}
+
+export { buildCommuterCrowd };
