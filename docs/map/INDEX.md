@@ -16,7 +16,7 @@ Read this first, then open the note for your area, then open exactly the files a
 One line per area: what it owns · where it lives · its note. "no note yet" means the owning lead hasn't written one.
 
 ### Repo root
-- Bounded contexts, contracts and shared file ownership · [[contexts]]
+- Bounded contexts, contracts and shared file ownership · [ownership map](../architecture/bounded-contexts.md)
 - Worker rules: what Codex and other workers read first (map first, brief scope, tachi-run, times with zone, no checkout in the shared clone, no big files) · `AGENTS.md` · no note (the file is the rules)
 - Private preview deployment: local-only deployment of the private overlay to the Pages `private` branch · `scripts/deploy-private.sh`
 
