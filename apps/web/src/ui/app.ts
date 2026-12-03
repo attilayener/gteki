@@ -1894,7 +1894,7 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card = this.arrived && this.seibuGuide ? { line: text, detail: null }
+    const card = this.arrived && (this.seibuGuide || ins.modeledEnd) ? { line: text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true });
     const instruction = el("div", "hud-instruction");
@@ -1958,7 +1958,8 @@ export class App {
     this.explorer.setArrivalBeacon(false);
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], this.s.destination?.id ?? null);
+    const destination = this.s.instructions.at(-1)?.modeledEnd ? null : this.s.destination?.id ?? null;
+    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], destination);
   }
 
   /** Per guide run: where each instruction starts (m), the first one the guide shows, and how far the guide has got. */

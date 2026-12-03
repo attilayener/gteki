@@ -53,8 +53,8 @@ export function surfaceLampRails(surface: SurfaceData, layout: Layout, bundle: S
     const streets = surfaceStreets(surface, layout, bundle), rails: { a: XY; b: XY }[] = [];
     const buildings = surface.buildings.map((b) => b.rings);
     const approaches = previewNext ? depatoRollout.stores.flatMap(({ streetApproach, entrance }) => {
-      const points = [...streetApproach.waypoints.map(([x, , z]) => ({ x: x!, y: -z! })),
-        { x: entrance.point[0]!, y: -entrance.point[1]! }];
+      const points = streetApproach.waypoints.map(([x, , z]) => ({ x: x!, y: -z! }));
+      if (!streetApproach.detachedDoorApproach) points.push({ x: entrance.point[0]!, y: -entrance.point[1]! });
       return points.slice(1).map((b, i) => strip(points[i]!, b, 2.5));
     }) : [];
     for (const { p, u } of streets.furniture.filter((f) => !f.tree)) {

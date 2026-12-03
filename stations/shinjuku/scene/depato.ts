@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import type { Edge, Node, Source, StationBundle } from "@gteki/schema";
+import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
@@ -121,18 +121,22 @@ export const layouts = rollout.stores.map(row => {
 });
 
 function approachIds(row: typeof rollout.stores[number]) {
-  return row.streetApproach.waypoints.map((_, i, points) =>
-    i === points.length - 1 ? row.entrance.outsideNode : `depato-${row.id}-approach-${i}`);
+  const { waypoints, detachedDoorApproach } = row.streetApproach;
+  return waypoints.map((_, i) => i < waypoints.length - 1 ? `depato-${row.id}-approach-${i}`
+    : detachedDoorApproach ? `depato-${row.id}-modeled-end` : row.entrance.outsideNode);
 }
 
 export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
   return rollout.stores.reduce((current, row, index) => {
     const exit = current.nodes.find(n => n.id === row.streetApproach.exitNode)!;
     const ids = approachIds(row);
-    const approach = row.streetApproach.waypoints.map(([x, y, z], i): Node => ({
-      id: ids[i]!, floorId: exit.floorId, position: { x: x!, y: -z!, z: y! },
+    const streetNode = (id: string, [x, y, z]: number[]): Node => ({
+      id, floorId: exit.floorId, position: { x: x!, y: -z!, z: y! },
       kind: "junction", inOut: "outside", sourceRefs: [],
-    }));
+    });
+    const { waypoints, detachedDoorApproach } = row.streetApproach;
+    const approach = waypoints.map((point, i) => streetNode(ids[i]!, point));
+    const detached = detachedDoorApproach ? [streetNode(row.entrance.outsideNode, detachedDoorApproach)] : [];
     const route = [{ ...exit, position: { ...exit.position, z: exit.renderZ ?? exit.position.z } }, ...approach];
     const evidence = { sourceIds: [row.sourceTile], checkedDate: row.entrance.checkedAt.slice(0, 10),
       method: "Authored preview walk at modeled street grade, fitted to PLATEAU context" };
@@ -145,7 +149,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
         closed: false, verification: "verified", geometryEvidence: evidence, accessEvidence: evidence };
     });
     const withInterior = depatoBundle({
-      ...current, nodes: [...current.nodes, ...approach], edges: [...current.edges, ...edges],
+      ...current, nodes: [...current.nodes, ...approach, ...detached], edges: [...current.edges, ...edges],
     }, layouts[index]!);
     const door = withInterior.nodes.find(n => n.id === `depato-${row.id}-1F-door0`)!;
     const streetEdgeCount = current.edges.length + edges.length;
@@ -164,14 +168,23 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
     const sources = entranceSource && !registered ? [...current.sources, entranceSource] : current.sources;
     const doorAccess = entranceSource?.datasetDate
       ? { sourceIds: [entranceSource.id], checkedDate: evidence.checkedDate, method: url } : null;
+    const goal = detachedDoorApproach ? approach.at(-1)! : door;
+    const dx = door.position.x - goal.position.x, dy = door.position.y - goal.position.y;
+    const octant = (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8;
+    const distance = Math.round(stableHypot(dx, dy));
+    const ja = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][octant];
+    const en = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][octant];
     return { ...withInterior, sources, edges: withInterior.edges.map((edge, i): Edge => {
       if (i < streetEdgeCount) return edge;
       const accessEvidence = edge.from === row.entrance.outsideNode && edge.to === door.id ? doorAccess : null;
       return { ...edge, verification: accessEvidence ? "verified" : "geometry_only", accessEvidence,
         attributes: { ...edge.attributes, deferredScene: true } };
-    }), pois: withInterior.pois.map(p => p.id === row.poiId
-      ? { ...p, floorId: door.floorId, displayPosition: { ...door.position, z: row.entrance.elevation + 1.3 },
-        connectorNodeIds: [door.id] } : p) };
+    }), pois: withInterior.pois.map((p): Poi => p.id === row.poiId
+      ? { ...p, floorId: goal.floorId, displayPosition: { ...door.position, z: row.entrance.elevation + 1.3 },
+        connectorNodeIds: [goal.id], ...(detachedDoorApproach ? { notes: [...p.notes ?? [],
+          { at: "modeled_end", lang: "ja", text: `入口は${ja} 約${distance}m（未整備区間）` },
+          { at: "modeled_end", lang: "en", text: `Entrance about ${distance} m ${en} (unmodeled section)` },
+        ] } : {}) } : p) };
   }, bundle);
 }
 
