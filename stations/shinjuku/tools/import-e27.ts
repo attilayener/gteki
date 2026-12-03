@@ -89,6 +89,7 @@ const E27_LICENSE = {
 const E27_OVERRIDE = { decision: "https://github.com/nurockplayer/gteki/pull/16#issuecomment-6313815757", date: "2026-10-21" };
 const SRC_NWD = "mlit-hokonavi-e27-nwd";
 const SRC_MAP = "mlit-hokonavi-e27-stationmap";
+const SRC_TOEI_PLATFORM_EN = "toei-shinjuku-platform-en-2026-12";
 const OP = "toei";
 
 const raw = loadRawE27();
@@ -982,7 +983,7 @@ pois.push({
     { lang: "ja", text: "都営大江戸線 新宿駅（E27）のデータです。JR・京王・小田急・東京メトロ丸ノ内線の改札とホームは、東京都都市整備局の2020年3月時点の資料にある名前を検索用に収録しています。改札と乗換の一部には同資料の形状から求めたおおよその位置（検索表示のみ、経路案内には不使用）を付けていますが、経路はありません。都営新宿線などその他の路線は収録していません。" },
     { lang: "en", text: "Data for the Toei Oedo Line station (E27). Ticket gates and platforms of JR, Keio, Odakyu and the Tokyo Metro Marunouchi Line are listed by name, for search, from Tokyo Metropolitan Government data as of March 2020; some gates and transfers also carry an approximate position derived from that data's shapes (search display only, not for routing). There is no route for them. The Toei Shinjuku Line and other lines are not modelled." },
   ],
-  evidence: vEv("NWD floor=-6 nodes inside GSI paid (toll=2) walkway on 地下6階", "Track/direction assignment per platform side not in source → not shown"),
+  evidence: ev([SRC_NWD, SRC_MAP, SRC_TOEI_PLATFORM_EN], "NWD floor=-6 nodes inside GSI paid (toll=2) walkway on 地下6階", "English name combines the station and line names from Toei transfer signage with the platform descriptor. Track/direction assignment per platform side not in source → not shown"),
 });
 // Elevators: group elevator links into shafts by xy proximity.
 const elevLinks = links.filter((l) => modeEvidence.get(l.properties.link_id)!.mode === "elevator");
@@ -1095,6 +1096,20 @@ for (const { level, f, p } of allFacilities) {
 // ---------------------------------------------------------------- sources, coverage
 const sha = raw.sha256;
 const sources: Source[] = [
+  {
+    id: SRC_TOEI_PLATFORM_EN,
+    title: "Shinjuku (E27) transfer information",
+    publisher: "東京都交通局",
+    url: "https://www.kotsu.metro.tokyo.jp/about/koukai/vehicle_outline/shinjuku_10-300_inside.pdf#page=183",
+    license: null,
+    rights: "REFERENCE_ONLY",
+    usage: "facts-only",
+    decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+    attribution: "東京都交通局 Shinjuku transfer information (English station and line names)",
+    modified: false,
+    retrievedAt: "2026-12-04T05:00:00+09:00",
+    datasetDate: null,
+  },
   {"id": "toei-media-guide-2026-index21", "title": "都営交通メディアガイド 2026 index21", "publisher": "東京都交通局", "url": "https://www.kotsu.metro.tokyo.jp/other/kanren/ad/media_guide_2026/pageindices/index21.html", "license": null, "rights": "REFERENCE_ONLY", "attribution": "東京都交通局 都営交通メディアガイド 2026 (facts only)", "modified": false, "retrievedAt": "2026-11-12T00:00:00+09:00", "datasetDate": "2026", "usage": "facts-only", "decision": {"url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896", "date": "2026-10-24"}},
 
   {
@@ -1838,7 +1853,7 @@ const plan = {
   note: "Render-only geometry derived from 構内地図データ（都営地下鉄大江戸線 新宿駅）（国土交通省）, published under the Owner's #16 override; licence basis unconfirmed. Not routing truth. Heights are symbolic.",
   // S03 (#411), the merchant sources (#214), the WP4 line sources (#501) and the kit catalog (nothing in the plan)
   // supply POIs or art only, nothing in the plan, so their credit is not listed here.
-  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_CATALOG && s.id !== LOOK_SOURCE_ID && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id) && !m08ReferenceIds.has(s.id) && !odakyuFacts.includes(s)).map((s) => s.attribution),
+  attribution: sources.filter((s) => s.id !== S03_SOURCE_ID && s.id !== LINE_ALIAS_SOURCE && s.id !== SRC_TOEI_PLATFORM_EN && s.id !== SRC_CATALOG && s.id !== LOOK_SOURCE_ID && s.id !== "toei-media-guide-2026-index21" && !MERCHANT_SOURCE_IDS.has(s.id) && !WP4_SOURCE_IDS.has(s.id) && !SEPARATE_SOURCE_IDS.has(s.id) && !m08ReferenceIds.has(s.id) && !odakyuFacts.includes(s)).map((s) => s.attribution),
   levels: mapLevels.map((ml) => {
     const nwdOrd = ml.ordinal === -5 ? -4.5 : ml.ordinal;
     return {
