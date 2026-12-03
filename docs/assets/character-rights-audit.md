@@ -72,3 +72,17 @@ What the Standard tier contains:
 ## 4. Where the archives live
 
 They are in `.p0_rights/` at the root of the Lane E worktree. The folder is untracked and excluded through `.git/info/exclude`. The archives are kept so the hashes above can be checked again; they are never staged.
+
+## 5. Style 1 commuter image-to-3D proof (#1826)
+
+Sources checked 2026-12-03 JST. The selected route runs TRELLIS locally on Apple Silicon. Hugging Face serves the public checkpoints only. No hosted Space or hosted inference terms apply to this route.
+
+| Component | Version, license and source |
+| --- | --- |
+| Microsoft TRELLIS (CVPR 2025) | Upstream `193e0502b5cb3eb5997ec457d5340e95d09b158e`. [Upstream license](https://github.com/microsoft/TRELLIS/blob/193e0502b5cb3eb5997ec457d5340e95d09b158e/LICENSE), [model and submodule scope](https://github.com/microsoft/TRELLIS/blob/193e0502b5cb3eb5997ec457d5340e95d09b158e/README.md#%EF%B8%8F-license). MIT for the main code and weights. |
+| Apple Silicon runtime | `vinayapathak/trellis-mac-mps` at `f7c175a8620c2c23923d5b6fca3bf7f53604335f`, [MIT](https://github.com/vinayapathak/trellis-mac-mps/blob/f7c175a8620c2c23923d5b6fca3bf7f53604335f/LICENSE). The selected mesh decoder uses its bundled [Apache-2.0 FlexiCubes](https://github.com/vinayapathak/trellis-mac-mps/blob/f7c175a8620c2c23923d5b6fca3bf7f53604335f/trellis/representations/mesh/flexicubes/LICENSE.txt). |
+| TRELLIS image weights | `microsoft/TRELLIS-image-large` at `25e0d31ffbebe4b5a97464dd851910efc3002d96`, [model card marked MIT](https://huggingface.co/microsoft/TRELLIS-image-large/blob/25e0d31ffbebe4b5a97464dd851910efc3002d96/README.md) and [checkpoint configuration](https://huggingface.co/microsoft/TRELLIS-image-large/blob/25e0d31ffbebe4b5a97464dd851910efc3002d96/pipeline.json). |
+| DINOv2 image encoder | Meta `dinov2_vitl14_reg`, code at `7764ea0f912e53c92e82eb78a2a1631e92725fc8`. [Code and weight license](https://github.com/facebookresearch/dinov2/blob/7764ea0f912e53c92e82eb78a2a1631e92725fc8/README.md#license) is Apache-2.0. [Upstream weight file](https://dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_reg4_pretrain.pth). |
+| Input | `assets/library/source/commuter-style1/style1.jpg`, the Owner-selected Gemini-generated A-pose sheet, dedicated under CC0-1.0 per the [2026-12-03 JST decision](https://github.com/nurockplayer/gteki/issues/1826#issuecomment-7373206369). SHA-256 `6ac38852554086369eb07374081fe17be7c64fc103cca42322477543027c1b80`. |
+
+**Output terms.** The linked source and model licenses impose their notice conditions on redistribution of covered software or weights and contain no separate terms for generated meshes or textures. The proof asset may be published with GTEki's asset terms and the separate UAL provenance for its motion. Tool code and weights stay outside Git. Hunyuan3D-2 is excluded by the [2026-12-03 JST rights decision](https://github.com/nurockplayer/gteki/issues/1826#issuecomment-7373224357).

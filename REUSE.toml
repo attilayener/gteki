@@ -87,6 +87,13 @@ SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------
+# #1826 Style 1 commuter reference, approved 2026-12-03 JST. See the character rights audit.
+[[annotations]]
+path = "assets/library/source/commuter-style1/style1.jpg"
+precedence = "override"
+SPDX-FileCopyrightText = "GTEki contributors (AI-generated image, dedicated to the public domain)"
+SPDX-License-Identifier = "CC0-1.0"
+
 # Generated 2026-10-20 with OpenAI image generation through Codex; prompts, hashes and the
 # "AI-generated" label are in assets/library/source/posters/provenance.json. Fictional only:
 # no real brands, logos, trademarks, people or places.
