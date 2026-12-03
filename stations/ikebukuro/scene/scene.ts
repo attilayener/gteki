@@ -784,6 +784,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   if (ctx.previewNext && baked) {
     const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
     centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
+    mats.setCentralWallFinish();
     applyCentralLook(mats.byRole, centralLook);
   }
 
