@@ -587,6 +587,82 @@ def close_rest_seams(body):
     print(f"S2 split {count} rest-closed T/edge junctions before S1 weight unification")
 
 
+# The narrow open flank rims behind the forelegs (#1830), in Blender rest coordinates.
+FLANK_RIMS = (
+    (
+        (0.04387480, 0.11367343, 0.14132705),
+        (0.05236754, 0.11827642, 0.15382969),
+        (0.05877548, 0.11463609, 0.17394432),
+        (0.06128455, 0.11083091, 0.19218384),
+        (0.06125350, 0.11074365, 0.19278035),
+        (0.05864808, 0.11470675, 0.17363203),
+        (0.05221239, 0.11829948, 0.15390265),
+    ),
+    (
+        (0.06125350, 0.11074365, 0.19278035),
+        (0.06133875, 0.11061234, 0.19340931),
+        (0.06023783, 0.10789136, 0.21253277),
+    ),
+    (
+        (0.06023783, 0.10789136, 0.21253277),
+        (0.05611654, 0.10900638, 0.22875252),
+        (0.05038868, 0.11209884, 0.24106939),
+        (0.05036281, 0.11211128, 0.24110156),
+        (0.05597637, 0.10902153, 0.22874604),
+    ),
+    (
+        (-0.05227368, 0.11831738, 0.15380386),
+        (-0.05867041, 0.11480245, 0.17364883),
+        (-0.06133585, 0.11088902, 0.19217800),
+        (-0.05885332, 0.11470184, 0.17409839),
+    ),
+    (
+        (-0.06133585, 0.11088902, 0.19217800),
+        (-0.06020805, 0.10783485, 0.21267101),
+        (-0.05600609, 0.10907356, 0.22887221),
+        (-0.05040390, 0.11218209, 0.24102475),
+        (-0.05612240, 0.10904304, 0.22874522),
+        (-0.06025962, 0.10783564, 0.21255362),
+    ),
+)
+
+
+def fill_flank_rims(body):
+    """Bridge the open flank strips with their existing skinned vertices."""
+    import bmesh
+    from mathutils.kdtree import KDTree
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.verts.ensure_lookup_table()
+    tree = KDTree(len(bm.verts))
+    for vertex in bm.verts:
+        tree.insert(vertex.co, vertex.index)
+    tree.balance()
+    # Some rim corners are already closed in space but still split on the source mesh.
+    corners = {}
+    weld = {}
+    for point in {point for rim in FLANK_RIMS for point in rim}:
+        indices = sorted(index for _,index,_ in tree.find_range(point, .00001))
+        corners[point] = first = bm.verts[indices[0]]
+        weld.update((bm.verts[index], first) for index in indices[1:])
+    bmesh.ops.weld_verts(bm, targetmap=weld)
+    faces = []
+    for rim in FLANK_RIMS:
+        vertices = [corners[point] for point in rim]
+        edges = [bm.edges.get((a, b)) for a, b in zip(vertices, vertices[1:] + vertices[:1])]
+        if not all(edge is not None and edge.is_boundary for edge in edges):
+            fail(f"flank rim is missing a boundary edge: {rim}")
+        filled = bmesh.ops.holes_fill(bm, edges=edges, sides=len(edges))["faces"]
+        if len(filled) != 1:
+            fail(f"expected one filled flank face for rim: {rim}")
+        filled[0].smooth = True
+        faces.extend(filled)
+    bmesh.ops.triangulate(bm, faces=faces)
+    bm.to_mesh(body.data)
+    bm.free()
+    body.data.update()
+
+
 # #1398/#1379: four diagnosed rim pairs, in Blender rest coordinates.
 # glTF positions are converted back from the exporter's (x, z, -y) frame.
 # Positions from retained pre-repair/#1388 GLB; IDs are diagnostic POSITION IDs only.
@@ -1286,9 +1362,7 @@ def apply_pose(arm, pose):
             reach = target[1] - upper_bone.head.y
             # Let the shoulder blade and hip swing fore/aft with the long registered step.
             weight = pose.get("head_weight", 1.0)
-            # Ease the scapula's backward rotation as the foreleg closes against the flank.
-            swing = .42 if leg["front"] and reach < 0.0 else .65
-            pitch = Matrix.Rotation(swing * reach / joint.bone.length * weight, 3, "X")
+            pitch = Matrix.Rotation(.65 * reach / joint.bone.length * weight, 3, "X")
             matrix = (pitch @ joint.matrix.to_3x3()).to_4x4()
             matrix.translation = joint.head
             # The scapula can also slide a few millimetres at full extension to keep the paw down.
@@ -1383,9 +1457,8 @@ def locomotion_pose(clip, t):
         roll = math.cos(phase - .06)
         fk = {
             "spine_01": (theta, math.radians(-2) * roll, yaw),
-            # Share the chest roll across the ribs so it does not hinge behind the scapula.
-            "spine_02": (math.radians(.7) * dip, math.radians(2.5) * roll, -.65 * yaw),
-            "spine_03": (0.0, math.radians(4.5) * roll, -.55 * yaw),
+            "spine_02": (math.radians(.7) * dip, 0.0, -.65 * yaw),
+            "spine_03": (0.0, math.radians(7) * roll, -.55 * yaw),
             "neck": (math.radians(.45) * dip, 0.0, 0.0),
         }
         for i, (bone, (pitch, _, _)) in enumerate(locomotion_tail(phase).items()):
@@ -3583,6 +3656,7 @@ def main():
 
     close_rest_seams(body)
     seam_before, seam_after, snapped = unify_coincident_weights(body, TAIL_ROOT_RIM_PAIRS)
+    fill_flank_rims(body)
     before_chest = [{g.group:g.weight for g in v.groups} for v in body.data.vertices]
     chest_region = chest_weights(body, arm)
     _, seam_after, _ = unify_coincident_weights(body)
