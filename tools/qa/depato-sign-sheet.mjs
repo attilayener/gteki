@@ -42,13 +42,13 @@ async function capture({ directory, root, sourceSha, store }) {
       const THREE = await import(threePath);
       const plan = depatoLayout({
         store, footprint: [[-7, -15], [6, -15], [6, 15], [-7, 15]],
-        elevations: { "1F": 0 }, circulation: { aisleX: 0, from: 21, to: 33 },
+        elevations: { "1F": 0 }, circulation: { aisleX: 0, from: -16, to: -2 },
         entrances: [], poiId: "tenant-sign-sheet", sourceId: "tenant-sign-sheet",
       });
-      const x = -3.3, front = x + 0.58;
+      const x = -3.3, front = x + 0.475;
       plan.counters = [0, 4, 8].map(z => [x, z]);
       const landmark = store.floors[0].tenants[2].ja;
-      const signs = { accent: "#1F5D4A", doorZ: -4, zone: { text: "化粧品", z: 1 }, landmark };
+      const signs = { accent: "#1F5D4A", doorZ: -4, zone: { text: "化粧品", z: 2.5 }, landmark };
       const interior = buildDepatoInterior({ THREE, quality: qa.quality() }, plan, undefined, undefined, signs);
       const scene = new THREE.Scene();
       scene.add(interior.root);

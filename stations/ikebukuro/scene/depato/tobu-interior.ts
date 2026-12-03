@@ -5,6 +5,7 @@ import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnect
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
 import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
@@ -14,6 +15,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const depthTwins:{mesh:T.Mesh;twin:T.Material;original:T.Material}[]=[];
   root.userData.gteki_gtao_depth_twins=depthTwins;
+  const style=retailStyle(plan.input.store.id);
   const walkable: T.Mesh[] = [], colliders: T.Mesh[] = [], cameraBlockers: T.Mesh[] = [];
   const physicalGeometry: T.BufferGeometry[] = [];
   const collisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -92,7 +94,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     }
     const { width:counterWidth, counters, capacity } = depatoFrontages(plan,floor,ctx.bundle,plate.counters,
       ([x,z]) => !roof || x > -104 || z < -105 || z > -79);
-    for(const {x,z} of counters) physical(cube(x,y+(food?0.29:0.475),z,1.1,food?0.58:0.95,counterWidth),colliders);
+    for(const {x,z} of counters) physical(cube(x,y+0.475,z,1.1,0.95,counterWidth),colliders);
     if(lift && (floor.level===lift.entrance || lift.destinations.includes(floor.level))){
       const destinations=floor.level===lift.entrance?lift.destinations:[lift.entrance];
       destinations.forEach((level,i)=>{
@@ -145,12 +147,6 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   const glass=()=>{const m=standard("#b4c4c0",0.32);m.transparent=true;m.opacity=0.28;m.depthWrite=false;m.metalness=0.08;return m;};
   const load=()=>{
     const compactFoodCounters=ctx.quality==="low";
-    const panel=(x:number,y:number,z:number,width:number,height:number,horizontal=false)=>{
-      const g=new THREE.PlaneGeometry(width,height).toNonIndexed();
-      g.rotateY(Math.PI/2);
-      if(horizontal)g.rotateZ(Math.PI/2);
-      return g.translate(x,y,z);
-    };
     // Allowed interim baked gradient: same 4.4 m tile as the downlight grid, no runtime pool lights.
     const pixels=new Uint8Array(64*64*4);
     for(let z=0;z<64;z++)for(let x=0;x<64;x++){
@@ -246,9 +242,11 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         if(!sky && contains([x,z]) && !(Math.abs(x-l.bank.x)<2.3 && z>l.bank.from && z<l.bank.to))discs.push({x,y:l.y+l.clear-0.025,z});
       }
       instance(group,compactFoodCounters?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,8),glow,discs);
-      const positions=counters.map(({x,z})=>({x,y:l.y+0.475,z}));
-      instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,counterWidth),counterMat,positions.map(p=>({...p,y:l.y+(l.food?0.29:0.475)})));
-      const detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
+      if(counters.length){
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,counterWidth,counters);
+        retain(display.geometry);materials.push(display.material);group.add(display);
+      }
+      const accents:T.BufferGeometry[]=[], detail:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], signs:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
       if(!plan.input.entrances.some(e=>e.inward)) {
       for(const axis of [0,1] as const){
@@ -286,39 +284,16 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
           g.rotateY(yaw+(face<0?Math.PI:0));g.translate(x+Math.sin(yaw)*face*0.002,y,z+Math.cos(yaw)*face*0.002);signs.push(g);
         }
       };
-      const contents:{x:number;y:number;z:number}[]=[];
-      counters.forEach(({x,z,facing})=>{
-        const side=-facing, front=x-side*0.56, span=counterWidth/4;
-        if(l.food){
-          if(compactFoodCounters){
-            glassPieces.push(panel(front,l.y+0.76,z,counterWidth,0.38));
-            detail.push(panel(x+side*0.48,l.y+1.2,z,counterWidth,2.4));
-            lit.push(panel(x,l.y+0.59,z,counterWidth-0.04,1.06,true),panel(x+side*0.43,l.y+0.76,z,counterWidth-0.04,0.34),panel(front,l.y+0.95,z,counterWidth-0.04,0.06,true));
-            for(let j=0;j<3;j++)contents.push({x:x-0.3+(j%2)*0.32,y:l.y+0.68,z:z+(-1.7+j*1.665)*span});
-          }else{
-            glassPieces.push(cube(front,l.y+0.76,z,0.025,0.38,counterWidth));
-            detail.push(cube(x+side*0.48,l.y+1.2,z,0.12,2.4,counterWidth));
-            lit.push(cube(x,l.y+0.58,z,1.06,0.025,counterWidth-0.04),cube(x+side*0.43,l.y+0.76,z,0.025,0.34,counterWidth-0.04),cube(front,l.y+0.95,z,0.06,0.035,counterWidth-0.04));
-            const rows=ctx.quality==="low"?3:10;
-            for(let j=0;j<rows;j++)for(let k=0;k<2;k++)contents.push({x:x-0.3+k*0.32,y:l.y+0.68,z:z+(-1.7+j*3.33/(rows-1))*span});
-          }
-        }else detail.push(cube(x+side*0.3,l.y+1.25,z,0.04,0.55,counterWidth*0.7));
-      });
-      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+(l.food?0.58:0.95),counters,l.floor.tenants)){
+      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+fasciaHeight(l.clear),counterWidth,counters,l.floor.tenants)){
         retain(sign.geometry);materials.push(sign.material);
         if(sign.material.map)textures.push(sign.material.map);
         group.add(sign);
-      }
-      if(contents.length){
-        const foodMesh=instance(group,ctx.quality==="low"?new THREE.BoxGeometry(0.13,0.12,0.13):new THREE.CapsuleGeometry(0.065,0.06,3,5),glow,contents.map(p=>({...p,scale:[1,0.7,1.4] as [number,number,number]})));
-        const tones=["#d8c8a3","#b99b74","#8e745e","#9caa88"];
-        contents.forEach((_,i)=>foodMesh.setColorAt(i,new THREE.Color(tones[i%4])));
       }
       for(const e of plan.input.entrances.filter(e=>e.level===l.floor.level)){
         if(e.inward){
           const [nx,nz]=e.inward,yaw=Math.atan2(nx,nz),tx=nz,tz=-nx;
           board(e.point[0],l.y+2.45,e.point[1],label,yaw,3.8,0.6);
-          frames.push(cube(e.point[0],l.y+2.76,e.point[1],4,0.12,0.3,yaw));
+          accents.push(cube(e.point[0],l.y+2.76,e.point[1],4,0.12,0.3,yaw));
           for(const side of [-1,1]){
             frames.push(cube(e.point[0]+tx*side*1.85,l.y+1.35,e.point[1]+tz*side*1.85,0.08,2.7,0.3,yaw));
             glassPieces.push(cube(e.point[0]+nx*0.65+tx*side*1.8,l.y+1.3,e.point[1]+nz*0.65+tz*side*1.8,0.025,2.6,1.3,yaw));
@@ -328,7 +303,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         const front=e.point[1]===plan.bounds.front,yaw=front?0:Math.PI/2;
         board(e.point[0],l.y+2.45,e.point[1],label,yaw,3.8,0.6);
         // Identical bronze lintel/reveals on every entrance, inside and outside.
-        frames.push(cube(e.point[0],l.y+2.76,e.point[1],front?4:0.3,0.12,front?0.3:4));
+        accents.push(cube(e.point[0],l.y+2.76,e.point[1],front?4:0.3,0.12,front?0.3:4));
         // Bronze double doorway; clear centre remains walkable in either direction.
         for(const side of [-1,1])frames.push(cube(e.point[0]+(front?side*1.85:0),l.y+1.35,e.point[1]+(front?0:side*1.85),front?0.08:0.3,2.7,front?0.3:0.08));
         // Glazed leaves stand open against the jambs, never across the walk line.
@@ -338,22 +313,24 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       const directoryBanks=l.incoming && l.incoming!==l.bank?[l.incoming,l.bank]:[l.bank];
       for(const bank of directoryBanks)for(const [z,yaw] of [[bank.from-2,0],[bank.to+2,Math.PI]]){
         const x=bank.x-3,rowHeight=Math.min(1,2/plan.floors.length);
-        plan.floors.forEach((_,i)=>board(x,l.y+2.3-i*rowHeight,z!,directoryStart+i,yaw!,3.8,0.95*rowHeight,!tobu));
+        plan.floors.forEach((_,i)=>board(x,l.y+2.3-i*rowHeight,z!,directoryStart+i,yaw!,1.56,0.95*rowHeight,!tobu));
         const bottom=2.3-(plan.floors.length-1)*rowHeight-0.475*rowHeight;
-        for(const side of [-1,1])frames.push(cube(x+side*1.8,l.y+bottom/2,z!,0.055,bottom,0.08));
+        for(const side of [-1,1])frames.push(cube(x+side*0.75,l.y+bottom/2,z!,0.055,bottom,0.08));
+        accents.push(cube(x,l.y+2.3+0.475*rowHeight,z!,1.56,0.075,0.085));
         const underline=l.y+2.3-(l.index+0.25)*rowHeight;
         if(tobu){
           const top=2.3+0.475*rowHeight, front=Math.cos(yaw!);
           // Close the gaps behind the plates, with the lower rail projecting past the back.
-          detail.push(cube(x,l.y+(top+bottom)/2,z!-front*0.02,3.8,top-bottom,0.024));
-          frames.push(cube(x,l.y+bottom+0.02,z!,3.66,0.04,0.13));
-        }else frames.push(cube(x,underline,z!+0.01,3.6,0.025,0.025));
+          detail.push(cube(x,l.y+(top+bottom)/2,z!-front*0.02,1.56,top-bottom,0.024));
+          frames.push(cube(x,l.y+bottom+0.02,z!,1.52,0.04,0.13));
+        }else frames.push(cube(x,underline,z!+0.01,1.52,0.025,0.025));
       }
       // Place the Tobu sign in the diagonal walk off the up escalator, below the HUD.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
       for(const bank of directoryBanks){
         if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
         else board(bank.x,l.y+l.clear-(seibuB2?0.83:0.48),bank.to+(seibuB2?6:5),label,0,3.4,0.45);
+        accents.push(cube(bank.x,l.y+l.clear-0.24,bank.to+(seibuB2?6:5),3.4,0.08,0.075));
       }
       if(l.incoming){
         const {x,from,to}=l.incoming;
@@ -375,6 +352,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         board((left+right)/2,l.y+2.2,front,roofRow,0,3.4,0.5);
       }
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic("#e5d9c4")));}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(style[0])));}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       // Station whole-body people use short, narrow counter-side paths, away from circulation.
       const lanes:Record<string,Lane>={};

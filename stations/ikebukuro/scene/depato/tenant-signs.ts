@@ -5,10 +5,11 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { LANDMARK_SIGN } from "../landmark-style.ts";
 
 export function buildTenantSigns(
-  THREE: typeof T, level: string, top: number, bays: { x: number; z: number; facing: number; listing?: number }[],
+  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number }[],
   tenants: { ja: string; en: string }[],
 ) {
-  const atlasPx = 1024, pxPerMetre = 192, padding = 16, maxWidth = 224;
+  const atlasPx = 1024, pxPerMetre = 168, padding = 16;
+  const maxWidth = Math.floor(Math.min(1.8, bayWidth - 0.16) * pxPerMetre);
   const font = (px: number) => `600 ${px}px "GTEki Sign JP"`;
   const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; listings: number[] }[] = [];
   let x = 0, y = 0, row = 0;
@@ -30,20 +31,23 @@ export function buildTenantSigns(
       return paint.measureText(text).width;
     };
     const name = tenants[bay.listing]!;
-    const lines = [{ label: name.ja, px: 32, step: 36 }, { label: name.en === name.ja ? "" : name.en, px: 32 * LANDMARK_SIGN.enScale, step: 20 }].flatMap(({ label, px, step }) => {
-      const wrapped: string[] = [];
-      let current = "";
-      for (const char of label) {
-        if (measure(current + char, px) > maxWidth - padding) {
-          wrapped.push(current.trimEnd());
-          current = "";
+    const primary = 28;
+    const secondary = name.en === name.ja ? "" : name.en;
+    let names = [name.ja];
+    if (!secondary && measure(name.ja, primary) > maxWidth - padding) {
+      let best = measure(name.ja, primary);
+      for (const { index } of name.ja.matchAll(/\s+|(?=[(（【「［])|(?<=[)）】」］])/gu)) {
+        const pair = [name.ja.slice(0, index).trimEnd(), name.ja.slice(index).trimStart()];
+        const widest = Math.max(...pair.map(text => measure(text, primary)));
+        if (pair.every(Boolean) && widest < best) {
+          names = pair;
+          best = widest;
         }
-        current += char;
       }
-      if (current.trim()) wrapped.push(current.trim());
-      return wrapped.map(text => ({ text, px, step }));
-    });
-    const width = Math.ceil(Math.max(...lines.map(line => measure(line.text, line.px)))) + padding;
+    }
+    const lines = names.map(text => ({ text, px: primary, step: 32 }));
+    if (secondary) lines.push({ text: secondary, px: primary * 0.55, step: 18 });
+    const width = Math.min(maxWidth, Math.ceil(Math.max(...lines.map(line => measure(line.text, line.px)))) + padding);
     const height = lines.reduce((sum, line) => sum + line.step, padding);
     if (x + width > atlasPx) { x = 0; y += row; row = 0; }
     if (y + height > atlasPx) {
@@ -59,7 +63,7 @@ export function buildTenantSigns(
       let baseline = y + padding / 2;
       for (const line of lines) {
         paint.font = font(line.px);
-        paint.fillText(line.text, x + width / 2, baseline + line.step / 2);
+        paint.fillText(line.text, x + width / 2, baseline + line.step / 2, width - padding);
         baseline += line.step;
       }
     }
@@ -69,7 +73,7 @@ export function buildTenantSigns(
       uv.setXY(i, (x + 1 + uv.getX(i) * (width - 2)) / atlasPx, 1 - (y + 1 + (1 - uv.getY(i)) * (height - 2)) / atlasPx);
     }
     geometry.rotateY(bay.facing * Math.PI / 2);
-    geometry.translate(bay.x + bay.facing * 0.31, top + height / (2 * pxPerMetre), bay.z);
+    geometry.translate(bay.x + bay.facing * 0.475, fasciaY, bay.z);
     page.pieces.push(geometry);
     page.listings.push(bay.listing);
     x += width;
