@@ -165,9 +165,12 @@ async function install(
       add(new THREE.Mesh(spill, floorWash), mount);
       if (quality === "high") {
         // Light the solid surround beside the storefront without passing a wash over the glass.
+        const shopBounce = wallWash.clone();
+        shopBounce.opacity = .55;
+        owned.add(shopBounce);
         for (const side of [-1, 1]) {
           const bounce = new THREE.PlaneGeometry(3.1, 2.72).translate(side * 3.62, 1.36, .068);
-          add(new THREE.Mesh(bounce, wallWash), mount);
+          add(new THREE.Mesh(bounce, shopBounce), mount);
         }
       }
     }
