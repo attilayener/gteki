@@ -1120,6 +1120,9 @@ QUEUE_MAX	const	stations/ikebukuro/scene/crowd.ts
 QUEUE_STOP_M	const	stations/ikebukuro/scene/crowd.ts
 buildCrowd	function	stations/ikebukuro/scene/crowd.ts
 transformLowCrowdVertex	function	stations/ikebukuro/scene/crowd.ts
+buildFrontageDisplay	function	stations/ikebukuro/scene/depato/frontage-display.ts
+fasciaHeight	function	stations/ikebukuro/scene/depato/frontage-display.ts
+retailStyle	function	stations/ikebukuro/scene/depato/frontage-display.ts
 buildDepatoInterior	function	stations/ikebukuro/scene/depato/interior.ts
 DepatoInput	interface	stations/ikebukuro/scene/depato/layout.ts
 DepatoLayout	type	stations/ikebukuro/scene/depato/layout.ts
