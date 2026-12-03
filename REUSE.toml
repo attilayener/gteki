@@ -33,7 +33,7 @@ SPDX-License-Identifier = "Apache-2.0"
 # stations/ikebukuro/gteki/assets/, so the PLATEAU annotation in section 4a (which globs that folder) does not
 # touch them. The GLBs' embedded licence strings read UNDECIDED until the kit's EMBED_SPDX rebuild; this is the record.
 [[annotations]]
-path = ["assets/library/**", "docs/assets/img/**", "stations/*/gteki/kit/**"]
+path = ["assets/library/**", "docs/assets/img/**", "stations/*/gteki/kit/**", "apps/web/src/kit-sheet/assets/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -43,7 +43,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # (so not under stations/*/gteki/kit/**), and it sits under stations/shinjuku/gteki/assets/, which no other
 # annotation covers — without this it would resolve to the Apache-2.0 default, which is wrong for kit art.
 [[annotations]]
-path = ["stations/shinjuku/gteki/assets/kit/**", "stations/shinjuku/gteki/assets/look/**"]
+path = ["stations/shinjuku/gteki/assets/kit/**", "stations/shinjuku/gteki/assets/look/**", "stations/shinjuku/gteki/assets/hero-zones/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -60,6 +60,13 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # repo licence. The sidecar records the hash and the build script.
 [[annotations]]
 path = ["apps/web/public/avatars/gteki-commuter-soft.glb", "apps/web/public/avatars/gteki-commuter-soft.provenance.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "GTEki contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# #1826 original ambient commuter variants and their Blender export receipt.
+[[annotations]]
+path = ["apps/web/public/commuter-variants/**", "tools/blender/character/commuter-variants.provenance.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -522,3 +529,10 @@ path = "stations/ikebukuro/data/depato-footprint.json"
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-PLATEAU-site-policy"
+
+# J11 YouTube CC recordings retain their source terms; see SOURCES.md.
+[[annotations]]
+path = "apps/web/src/audio/youtube-cc/*.opus"
+precedence = "override"
+SPDX-FileCopyrightText = "YouTube channel authors credited in apps/web/src/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimmed and re-encoded)"
+SPDX-License-Identifier = "LicenseRef-YouTube-CC-BY-4.0"
