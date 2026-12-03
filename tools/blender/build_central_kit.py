@@ -27,10 +27,11 @@ for name, color, roughness in (
 ):
     materials.register("gteki_central_" + name, color=color, rough=roughness)
 for name, color, strength in (
-    ("opal", (.98, .94, .83), 2.0), ("sign_white", (.95, .92, .80), .55),
-    ("sign_yellow", (1.0, .81, .29), .55), ("brand", (1.0, .88, .68), .85),
+    ("opal", (.98, .94, .83), .86), ("brand", (1.0, .88, .68), .85),
+    ("shop_wash", (.82, .63, .41), .38),
 ):
     materials.register("gteki_central_" + name, color=color, emit=color, emit_strength=strength)
+materials.register("gteki_central_glass", color=(.83, .89, .90), rough=.68, alpha=.12)
 
 
 def mat(name):
@@ -71,38 +72,30 @@ def column(asset):
 def cove(asset):
     p = asset.part(bevel=.003)
     h = CEILING
-    p.box((-.75, -.25, h-.034), (.75, .25, h), mat("dark"))
-    wall = [(.216, h-.172), (.25, h-.172), (.25, h-.034), (.101, h-.034), (.101, h-.073)]
+    p.box((-.75, -.31, h+.146), (.75, .31, h+.172), mat("ivory"))
+    wall = [(.27, h-.004), (.31, h-.004), (.31, h+.146), (.105, h+.146)]
     p.extrude_x(wall, -.75, .75, mat("ivory"))
     p.extrude_x([(-y, z) for y, z in reversed(wall)], -.75, .75, mat("ivory"))
-    for a, b in ((-.75, -.63), (.63, .75)):
-        p.box((a, -.212, h-.172), (b, .212, h-.034), mat("ivory"))
-    p.box((-.624, -.088, h-.131), (.624, .088, h-.033), mat("dark"))
-    p.box((-.60, -.065, h-.138), (.60, .065, h-.129), mat("opal"))
+    for a, b in ((-.75, -.716), (.716, .75)):
+        p.box((a, -.27, h-.004), (b, .27, h+.146), mat("ivory"))
+    p.box((-.624, -.088, h+.104), (.624, .088, h+.146), mat("dark"))
+    p.box((-.60, -.065, h+.097), (.60, .065, h+.108), mat("opal"))
 
 
 def lightbox(asset):
     p = asset.part(bevel=.003)
     bottom, top = 1.97, 2.45
     p.box((-.96, -.028, bottom), (.96, .028, top), mat("dark"))
-    for a, b in ((-.04, -.028), (.028, .04)):
-        p.box((-.96, a, bottom), (.96, b, bottom+.034), mat("dark"))
-        p.box((-.96, a, top-.034), (.96, b, top), mat("dark"))
-        for x in (-.96, .926):
-            p.box((x, a, bottom+.034), (x+.034, b, top-.034), mat("dark"))
-    for a, b in ((-.034, -.027), (.027, .034)):
-        p.box((-.925, a, bottom+.037), (-.17, b, top-.037), mat("sign_yellow"))
-        p.box((-.163, a, bottom+.037), (.925, b, top-.037), mat("sign_white"))
+    for a, b in ((-.052, -.028), (.028, .052)):
+        p.box((-.96, a, bottom), (.96, b, bottom+.050), mat("dark"))
+        p.box((-.96, a, top-.050), (.96, b, top), mat("dark"))
+        for x in (-.96, .910):
+            p.box((x, a, bottom+.05), (x+.05, b, top-.05), mat("dark"))
     for x in (-.69, .69):
         p.box((x-.044, -.03, top), (x+.044, .03, top+.034), mat("dark"))
         segments = 16 if asset.profile == "full" else 6
         p.cylinder((x, 0, top+.032), .015, CEILING-top-.047, mat("dark"), segments=segments)
         p.cylinder((x, 0, CEILING-.018), .047, .018, mat("dark"), segments=segments)
-    ink = asset.part()
-    lettering(ink, "WEST EXIT", -.49, -.036, 2.176, .109, "dark")
-    lettering(ink, "CENTRAL B1", .38, -.036, 2.171, .132, "dark")
-    ink.poly([(-.876,-.036,2.211),(-.81,-.036,2.27),(-.81,-.036,2.229),
-              (-.77,-.036,2.229),(-.77,-.036,2.193),(-.81,-.036,2.193),(-.81,-.036,2.153)], mat("dark"))
 
 
 def shopfront(asset):
@@ -112,14 +105,14 @@ def shopfront(asset):
     p.box((-1.20, -.04, 0), (1.20, .51, .057), mat("stone"))
     for a, b in ((-1.20, -1.067), (1.067, 1.20)):
         p.box((a, -.04, .057), (b, .51, 2.25), mat("bronze"))
-    p.box((-1.067, .46, .057), (1.067, .51, 2.25), mat("shelf"))
-    p.box((-.98, .33, 2.211), (.98, .421, 2.25), mat("brand"))
+    p.box((-1.067, .46, .057), (1.067, .51, 2.25), mat("shop_wash"))
+    p.box((-.98, .26, 2.214), (.98, .37, 2.25), mat("opal"))
     for x in (-.61, 0, .61):
         p.box((x-.15, .29, .058), (x+.15, .458, .31+abs(x)*.30), mat("shelf"))
     for x in (-1.029, 0, 1.029):
         p.box((x-.019, .152, .057), (x+.019, .208, 2.25), mat("dark"))
     glass = asset.part()
-    glass.quad((-1.029, .18, .057), (1.029, .18, .057), (1.029, .18, 2.25), (-1.029, .18, 2.25), "gteki_glass_clear")
+    glass.quad((-1.029, .18, .057), (1.029, .18, .057), (1.029, .18, 2.25), (-1.029, .18, 2.25), mat("glass"))
     lettering(glass, "A U R A", 0, -.052, 2.46, .205, "brand")
 
 
@@ -137,8 +130,8 @@ if __name__ == "__main__":
     ao.SAMPLES = 32
     pieces = (
         ("column", column, {"survey": SURVEY["id"], "cladding_margin_m": .02}),
-        ("cove", cove, {"luminaire_m": [1.2, .13], "ceiling_m": CEILING}),
-        ("lightbox", lightbox, {"width_m": 1.92, "box_m": [.48, .08], "ceiling_m": CEILING}),
+        ("cove", cove, {"luminaire_m": [1.2, .13], "ceiling_m": CEILING, "ceiling_slot_m": [1.44, .54]}),
+        ("lightbox", lightbox, {"width_m": 1.92, "box_m": [.48, .104], "ceiling_m": CEILING}),
         ("shopfront", shopfront, {"bay_m": [2.4, 2.8], "glass_setback_m": .22}),
         ("tactile", tactile, {"tile_m": .30, "tiles": 4}),
     )
