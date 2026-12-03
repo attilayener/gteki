@@ -183,6 +183,7 @@ export class PostFx {
   private readonly gtao: FadeAwareGTAOPass;
   private readonly bloom: UnrealBloomPass;
   private readonly grade: ShaderPass;
+  private readonly reflections?: FloorReflectionPass;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, readonly settings: PostFxSettings = POSTFX_HIGH) {
     const size = renderer.getSize(new THREE.Vector2());
@@ -201,7 +202,10 @@ export class PostFx {
     this.gtao.blendIntensity = settings.ao.blend;
     this.gtao.updateGtaoMaterial({ radius: settings.ao.radius, distanceFallOff: settings.ao.distanceFallOff, thickness: settings.ao.thickness });
     this.composer.addPass(this.gtao);
-    if (settings.reflections) this.composer.addPass(new FloorReflectionPass(camera, this.gtao.depthTexture, this.gtao.normalTexture, undefined, hiDpi ? 0.25 : 0.5));
+    if (settings.reflections) {
+      this.reflections = new FloorReflectionPass(camera, this.gtao.depthTexture, this.gtao.normalTexture, undefined, hiDpi ? 0.25 : 0.5);
+      this.composer.addPass(this.reflections);
+    }
     const b = settings.bloom;
     this.bloom = new UnrealBloomPass(size, b.strength, b.radius, b.threshold);
     this.bloom.enabled = b.strength > 0;
@@ -245,7 +249,11 @@ export class PostFx {
     this.gtao.excluded = roots;
   }
 
-  render(dt: number): void {
+  render(dt: number, inFountainPlaza = false): void {
+    // The plaza bakes the floor finish and confines bloom to the LED picture.
+    if (this.reflections) this.reflections.enabled = !inFountainPlaza;
+    this.bloom.enabled = !inFountainPlaza && this.settings.bloom.strength > 0;
+    this.grade.uniforms.uVignette!.value = inFountainPlaza ? 0.045 : this.settings.grade.vignette;
     this.composer.render(dt);
   }
 

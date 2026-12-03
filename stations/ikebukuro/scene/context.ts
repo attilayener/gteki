@@ -275,18 +275,22 @@ export function createContextBlockers(THREE: ThreeNS, centers: readonly THREE_NS
 export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Object3D, bundle: StationBundle): Promise<number> {
   const streetFloors = new Set(bundle.floors.filter(f => f.ordinal === 0 && !f.intermediate).map(f => f.id));
   const exits = new Set(bundle.nodes.filter(n => n.kind === "exit" && streetFloors.has(n.floorId)).map(n => n.id));
-  const openings = stairwellWells(bundle, e => !e.closed && (exits.has(e.from) || exits.has(e.to))).flatMap(well => well.rects.map(rect => {
-    const halfWidth = well.edgeId === "w_n__x18" ? 2.741 / 2 + 3 : rect.halfWidth;
-    const halfLength = rect.halfLength + (well.edgeId === "w_n__x18" ? 3 : 0);
+  const wells = stairwellWells(bundle, e => !e.closed && (exits.has(e.from) || exits.has(e.to)));
+  const openings = wells.flatMap(well => well.rects.map(rect => {
+    // These stair tops sit below the context road, so the cut must reach street height.
+    const roadLid = well.edgeId === "se_j__x42" || well.edgeId === "se_j__x43";
+    const margin = roadLid ? 0.2 : 0;
+    const halfWidth = well.edgeId === "w_n__x18" ? 2.741 / 2 + 3 : rect.halfWidth + margin;
+    const halfLength = rect.halfLength + (well.edgeId === "w_n__x18" ? 3 : margin);
+    const upperY = roadLid ? Math.max(well.upperY, streetRenderY(bundle.floors)! + 0.05) : well.upperY;
     const along = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.along.x + (p.z - rect.center.z) * rect.along.z;
     const across = (p: THREE_NS.Vector3) => (p.x - rect.center.x) * rect.across.x + (p.z - rect.center.z) * rect.across.z;
     return {
-    bounds: { along: halfLength, across: halfWidth, lowerY: well.lowerY, upperY: well.upperY },
     planes: [
       (p: THREE_NS.Vector3) => along(p) + halfLength,
       (p: THREE_NS.Vector3) => halfLength - along(p),
       (p: THREE_NS.Vector3) => p.y - well.lowerY,
-      (p: THREE_NS.Vector3) => well.upperY - p.y,
+      (p: THREE_NS.Vector3) => upperY - p.y,
       (p: THREE_NS.Vector3) => across(p) + halfWidth,
       (p: THREE_NS.Vector3) => halfWidth - across(p),
     ],
@@ -294,9 +298,18 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       const coords = polygon.map(vertex => ({ u: along(vertex.point), v: across(vertex.point), y: vertex.point.y }));
       return Math.min(...coords.map(p => p.u)) <= halfLength && Math.max(...coords.map(p => p.u)) >= -halfLength
         && Math.min(...coords.map(p => p.v)) <= halfWidth && Math.max(...coords.map(p => p.v)) >= -halfWidth
-        && Math.min(...coords.map(p => p.y)) <= well.upperY && Math.max(...coords.map(p => p.y)) >= well.lowerY;
+        && Math.min(...coords.map(p => p.y)) <= upperY && Math.max(...coords.map(p => p.y)) >= well.lowerY;
     },
   }; }));
+  if (wells.some(well => well.edgeId === "s39_f__x39")) {
+    // The surveyed x39 enclosure includes the lower turn outside the graph's flight rectangles.
+    const footprint = new THREE.Box3(new THREE.Vector3(168.1, 29.84, 178.31), new THREE.Vector3(176.35, 35.05, 182.55));
+    const { min, max } = footprint, polygonBounds = new THREE.Box3();
+    openings.push({
+      planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],
+      intersectsBounds: polygon => polygonBounds.setFromPoints(polygon.map(vertex => vertex.point)).intersectsBox(footprint),
+    });
+  }
   root.updateMatrixWorld(true);
   type Vertex = { point: THREE_NS.Vector3; attrs: number[][] };
   type Polygon = Vertex[];

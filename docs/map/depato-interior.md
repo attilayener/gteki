@@ -17,4 +17,6 @@ Tobu (2026-11-28 JST) uses the existing 1F store doorway and a preview sidewalk 
 
 Sunshine City (2026-11-26 JST) lives in `stations/ikebukuro/scene/sunshine.ts`. The next preview follows Exit 35 via Sunshine 60 Street to the three exterior doors. The street mesh and graph share the authored centreline, and the existing PLATEAU shaft supplies the Sunshine 60 skyline. The recorded public floors of ALPA, World Import Mart and Sunshine 60 have searchable concourses, directory signs and authored vertical connections. World Import Mart’s 10F and RF destinations share a rooftop plate. Signed lifts use the explorer interaction button or E to move between landings in free walk.
 
+Fountain Plaza (2026-12-02 JST) lives in `stations/ikebukuro/scene/sunshine-fountain-plaza.ts`. The next preview routes through Alpa's west door and escalator to the B1 Ōdōri arcade, dry audience floor and indoor atrium.
+
 Shinjuku's `stations/shinjuku/scene/depato.ts` uses the same kit and routes searches to PLATEAU-fitted 1F doors. NEWoMan uses Exit 3, Takashimaya uses Exit 4, and the other nine stores use Exit 1. The approaches and entrance sources are recorded in `stations/shinjuku/data/depato-rollout.json`. Shinjuku's surface layer opens the preview doors and clears guard rails along the routes. Updated 2026-11-25 JST.

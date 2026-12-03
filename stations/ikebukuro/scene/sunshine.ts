@@ -4,7 +4,7 @@
 // https://sunshinecity.jp/information/floor_map/1f.html
 // Authored walk centreline and doorway offsets, aligned to the pinned PLATEAU roads/buildings
 // (53394577). Grades are simplified to join the modeled exit and the existing street backing.
-import type { BuildScene, InteractableSpec, SceneContext } from "@gteki/scene-api";
+import type { BuildScene, InteractableSpec, SceneContext, StationScene } from "@gteki/scene-api";
 import type { Edge, Node, Poi, StationBundle } from "@gteki/schema";
 import type { BufferGeometry, Mesh, MeshBasicMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -14,6 +14,7 @@ import { createContextMaterial } from "./context.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
+import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
 
 type Point = readonly [number, number];
 const grade = 31.6;
@@ -204,7 +205,8 @@ export function sunshineBundle(bundle: StationBundle): StationBundle {
       };
     });
     // The original search entries still end outside. Only floor-specific searches route inside.
-    return { ...interior, pois: [...current.pois, ...floors] };
+    const withFloors = { ...interior, pois: [...current.pois, ...floors] };
+    return store.id === alpa.id ? fountainPlazaBundle(withFloors, point) : withFloors;
   }, { ...bundle, nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges], pois: [...pois, ...stops] });
 }
 
@@ -237,7 +239,7 @@ function streetSurface(ctx: SceneContext) {
   return street;
 }
 
-export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
+export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]): Promise<StationScene> {
   const { THREE } = ctx;
   let landmarks!: Object3D;
   const towerVertices: number[] = [], neighbours: number[] = [];
@@ -355,7 +357,25 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   landmarks.add(group);
   group.updateWorldMatrix(true, true);
   const layouts = sunshineLayouts();
+  const alpa = layouts[1]!;
+  const plazaShell = fountainPlazaShell(point, alpa);
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  const cutout = plazaShell.cutout;
+  const atriumCut = (y: number): CutRegion => ({
+    key: {}, clip: null, accepts: normal => Math.abs(normal.y) > 0.9,
+    bounds: new THREE.Box3().setFromPoints(cutout.flatMap(([x, z]) => [
+      new THREE.Vector3(x, y - 0.05, z), new THREE.Vector3(x, y + 0.05, z),
+    ])),
+    planes: [
+      ...cutout.map(([x, z], i) => {
+        const [bx, bz] = cutout[(i + 1) % cutout.length]!;
+        return (p: Vector3) => (p.x - x) * (bz - z) - (p.z - z) * (bx - x);
+      }),
+      p => p.y - (y - 0.05), p => y + 0.05 - p.y,
+    ],
+  });
+  // The street backing is visible from the upper atrium and would cover the B1 stage.
+  cutRegions(landmarks.getObjectByName("ctx_road_landmark_ring")!, [atriumCut(31)], resources);
   layouts.forEach((plan, i) => {
     const site = stores[i]!;
     const [x, z] = doorPoint(site, 0), [nx, nz] = site.outward;
@@ -372,10 +392,14 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       bounds: new THREE.Box3(new THREE.Vector3(aisle - width / 2, grade - 0.4, from), new THREE.Vector3(aisle + width / 2, grade - 0.3, to)),
       planes: [p => p.x - aisle + width / 2, p => aisle + width / 2 - p.x, p => p.z - from, p => to - p.z, p => p.y - grade + 0.4, p => grade - 0.3 - p.y],
     };
-    cutRegions([facades[i]!, overlays[i]!], [opening, well], resources);
+    const cuts = [opening, well];
+    // Alpa's street mass has a bottom cap at 1F, across the B1 atrium.
+    if (plan === alpa) cuts.push(atriumCut(grade - 0.35));
+    cutRegions([facades[i]!, overlays[i]!], cuts, resources);
   });
-  await document.fonts.load('600 32px "GTEki Sign JP"', layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
-  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap));
+  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
+  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap, plan === alpa ? plazaShell : undefined));
+  const fountain = buildFountainPlaza(ctx, point, alpa);
   detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
@@ -387,15 +411,20 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
         radiusM: 1.25, steps: [], lift: { level, arrival: { x: lift.x, y: plan.height(to), z: lift.z - 2.6 } },
       };
     })));
-  scene.root.add(...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
+  scene.root.add(fountain.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
   return {
     ...scene,
     interactables: [...(scene.interactables ?? []), ...lifts],
-    walkable: [...scene.walkable, street, ...interiors.flatMap(interior => interior.walkable)],
-    colliders: [...(scene.colliders ?? []), ...facades, ...interiors.flatMap(interior => interior.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...interiors.flatMap(interior => interior.cameraBlockers)],
+    walkable: [...scene.walkable, street, ...fountain.walkable, ...interiors.flatMap(interior => interior.walkable)],
+    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...interiors.flatMap(interior => interior.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    update(dt, elapsed, camera) {
+      scene.update?.(dt, elapsed, camera);
+      fountain.update(dt, elapsed);
+    },
     dispose() {
       disposePortalCuts(resources);
+      fountain.dispose();
       interiors.forEach(interior => interior.dispose());
       street.geometry.dispose();
       street.material.dispose();
