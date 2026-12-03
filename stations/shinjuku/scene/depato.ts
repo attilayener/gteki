@@ -140,8 +140,12 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
     }, layouts[index]!);
     const door = withInterior.nodes.find(n => n.id === `depato-${row.id}-1F-door0`)!;
     const streetEdgeCount = current.edges.length + edges.length;
-    return { ...withInterior, edges: withInterior.edges.map((edge, i) => i < streetEdgeCount ? edge : {
-      ...edge, attributes: { ...edge.attributes, deferredScene: true },
+    const doorAccess = row.entrance.source ? { ...evidence, method: row.entrance.source } : null;
+    return { ...withInterior, edges: withInterior.edges.map((edge, i): Edge => {
+      if (i < streetEdgeCount) return edge;
+      const accessEvidence = edge.from === row.entrance.outsideNode && edge.to === door.id ? doorAccess : null;
+      return { ...edge, verification: accessEvidence ? "verified" : "geometry_only", accessEvidence,
+        attributes: { ...edge.attributes, deferredScene: true } };
     }), pois: withInterior.pois.map(p => p.id === row.poiId
       ? { ...p, floorId: door.floorId, displayPosition: { ...door.position, z: row.entrance.elevation + 1.3 },
         connectorNodeIds: [door.id] } : p) };
