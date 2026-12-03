@@ -695,7 +695,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 480px) {
   .app.arrival[data-mode="guide"] .hud { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .app.arrival[data-mode="guide"] .hud-line { grid-column: 1; }
-  .app.arrival[data-mode="guide"] .hud-instruction { min-height: 44px; align-content: center; }
+  .app.arrival[data-mode="guide"] .hud-instruction { min-height: 44px; padding-block: 2px; align-content: center; }
   .app.arrival[data-mode="guide"] .arrival-controls { grid-column: 2; align-self: stretch; padding: 0; }
   .app.arrival[data-mode="guide"] .arrival-controls > .guide-more { align-self: stretch; }
 }
@@ -764,7 +764,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app.arrival.arrival-bottom[data-mode="guide"] .hud { top: auto; bottom: calc(var(--guide-corner-bottom) + 80px); }
 .app.arrival[data-mode="guide"] .greybox-legend { bottom: calc(var(--guide-corner-bottom) + 50px); right: max(16px, env(safe-area-inset-right)); }
 @media (max-width: 480px) {
-  .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 54px); }
+  .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 45px); }
   .app[data-mode="guide"] .greybox-legend { bottom: max(var(--guide-corner-bottom), calc(48px + env(safe-area-inset-bottom))); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
