@@ -285,6 +285,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
   let disposed = false;
+  let retryRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
@@ -315,7 +316,13 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
     if (!previewNext) return initialize();
-    void stationRecordings(audio.context).then(initialize).catch((error: unknown) => { console.error("J11 station audio failed", error); });
+    const loadRecordings = (retryOnFailure: boolean) => {
+      void stationRecordings(audio.context).then(initialize, (error: unknown) => {
+        console.error("J11 station audio failed", error);
+        if (retryOnFailure && !disposed) retryRecordings = () => loadRecordings(false);
+      });
+    };
+    loadRecordings(true);
   };
   if (initialAudio) startAudio(initialAudio);
   let trainAudioElapsed = 0.25;
@@ -340,6 +347,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
     },
     disposeAudio: () => {
       disposed = true;
+      retryRecordings = undefined;
       escalatorSound?.dispose();
       trainSound?.dispose();
       stationSound?.dispose();
@@ -347,7 +355,14 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       streetAmbience?.dispose();
       acoustics?.dispose();
     },
-    setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
+    setAcousticZone: (next: AcousticZone) => {
+      zone = next;
+      acoustics?.setZone(next);
+      streetAmbience?.setZone(next);
+      const retry = retryRecordings;
+      retryRecordings = undefined;
+      retry?.();
+    },
   };
 }
 
