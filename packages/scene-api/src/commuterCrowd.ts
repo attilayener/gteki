@@ -81,7 +81,7 @@ function buildCommuterCrowd(
     sample(path, s + (lane.waiting ? -.3 : .3), off, ahead);
     return { path, end, s, off, preferred, position, yaw: Math.atan2(position.x - ahead.x, position.z - ahead.z),
       stride: 1.08 + .20 * ((i * 7) % 13) / 12, pace: .94 + .26 * ((i * 5) % 11) / 10,
-      waiting: !!lane.waiting, phase: (i * .381966) % 1, feet: [makeFoot(), makeFoot()], walking: false, initialized: false };
+      waiting: !!lane.waiting, retreating: false, phase: (i * .381966) % 1, feet: [makeFoot(), makeFoot()], walking: false, initialized: false };
   }));
 
   const data = new Float32Array(people.length * joints.length * 16);
@@ -152,11 +152,20 @@ function buildCommuterCrowd(
   const transform = new THREE.Vector3();
   const shadowScale = new THREE.Vector3(1, 1, .75);
   let initialized = false;
+  const previousEye = new THREE.Vector3(), motion = new THREE.Vector3();
+  const futureEye = new THREE.Vector3(), futureCat = new THREE.Vector3();
 
   function update(dt: number, elapsed: number, view: CrowdView) {
     const cameraMargin = (p: Three.Vector3) => Math.min(
       clearance(p, view.eye, view.cat ?? view.eye, .76),
       view.sign ? clearance(p, view.eye, view.sign, .38) : Infinity);
+    motion.subVectors(view.eye, previousEye);
+    if (!initialized || motion.lengthSq() > .3 ** 2 || dt <= 0) motion.set(0, 0, 0);
+    else motion.multiplyScalar(.36 / dt).clampLength(0, .8);
+    previousEye.copy(view.eye);
+    futureEye.copy(view.eye).add(motion);
+    futureCat.copy(view.cat ?? view.eye).add(motion);
+    const nextCameraMargin = (p: Three.Vector3) => clearance(p, futureEye, futureCat, .76);
     const neighbourMargin = (p: Three.Vector3, i: number) => {
       let nearest = Infinity;
       for (let j = 0; j < people.length; j++) if (j !== i) {
@@ -188,23 +197,27 @@ function buildCommuterCrowd(
           a.initialized = false;
         }
       }
+      if (a.retreating && before > .85) a.retreating = false;
       if (walk > 0) {
         // Pick a side using a look ahead, then walk into it within the surveyed lane width.
-        const sign = a.waiting ? -1 : 1;
+        const sign = a.waiting || a.retreating ? -1 : 1;
         const ahead = a.s + sign * 1.2;
         let preferred = a.preferred, score = -Infinity;
         for (const aim of [a.preferred, -.82, .82]) {
           const offset = sample(path, ahead, aim, probe);
-          const value = Math.min(.8, cameraMargin(probe), neighbourMargin(probe, i) + .4)
+          const value = Math.min(.8, cameraMargin(probe), nextCameraMargin(probe), neighbourMargin(probe, i) + .4)
             - .34 * Math.abs(offset - a.off) - .15 * Math.abs(aim - a.preferred);
           if (value > score) { preferred = aim; score = value; }
         }
-        for (const step of [sign * walk, sign * walk * .45, -sign * walk]) {
-          if (step === -sign * walk && before > .45) break;
+        const retreat = !a.waiting && !a.retreating && before < .55 && nextCameraMargin(position) < before - .1;
+        const steps = retreat ? [-walk, walk, walk * .45] : [sign * walk, sign * walk * .45];
+        for (const step of steps) {
           const s = clamp(a.s + step, 0, a.end);
           if (s === a.s) continue;
           const off = sample(path, s, clamp(preferred, a.off - .68 * dt, a.off + .68 * dt), next);
-          if (cameraMargin(next) < Math.min(0, before) || neighbourMargin(next, i) < 0) continue;
+          const after = cameraMargin(next);
+          if (after < 0 && after <= before || neighbourMargin(next, i) < 0) continue;
+          if (retreat && step < 0) a.retreating = true;
           distance = position.distanceTo(next);
           const yaw = Math.atan2(position.x - next.x, position.z - next.z);
           a.yaw += clamp(Math.atan2(Math.sin(yaw - a.yaw), Math.cos(yaw - a.yaw)), -5 * dt, 5 * dt);
@@ -240,7 +253,7 @@ function buildCommuterCrowd(
         if (swing && foot.planted) foot.start.copy(foot.point);
         if (swing || !foot.planted) {
           const travel = stride * (.3 + (swing ? 1 - cycle : 0));
-          sample(path, a.s + travel, a.off, probe);
+          sample(path, a.s + (a.retreating ? -travel : travel), a.off, probe);
           const floorY = probe.y;
           probe.copy(position).addScaledVector(right, footRest.x).addScaledVector(forward, travel - footRest.z).setY(floorY);
           const t = swing ? clamp((cycle - stance) / (1 - stance), 0, 1) : 1;
