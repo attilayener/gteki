@@ -4371,7 +4371,7 @@ export class Explorer {
 
   private placeCatScaleCamera(dt: number, snap: boolean, yaw: number, pitch: number, distance: number, arrival: number, lens: number,
     stairRise: number | null, stairAnchor: THREE.Vector3 | undefined, closeWeight: number,
-    treadRise: (trail: number) => number): void {
+    treadRise: (trail: number) => number, treadSlope: (trail: number, subjectHeight: number) => number): void {
     const portrait = this.camera.aspect < 1;
     const arrivalPose = portrait ? CAT_SCALE.arrival.phone : CAT_SCALE.arrival.desktop;
     const ride = this.escalatorWeight;
@@ -4384,7 +4384,9 @@ export class Explorer {
     const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landing;
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
     const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
-    const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + Math.max(stairRise ?? 0, treadRise(boom))), arrivalPose.height, arrival);
+    const subjectHeight = CAT_AVATAR_HEIGHT_M / 2;
+    const treadHeight = Math.max(CAT_SCALE.levelHeight + treadRise(boom), subjectHeight + boom * treadSlope(boom, subjectHeight));
+    const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0), treadHeight), arrivalPose.height, arrival);
     const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
@@ -4476,7 +4478,8 @@ export class Explorer {
     const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
     const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
     const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, Math.hypot(toCat.x, toCat.z)), stairWeight);
-    const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(-19), ride);
+    const shaftPitch = THREE.MathUtils.degToRad(-19);
+    const shaftElevation = THREE.MathUtils.lerp(followElevation, treadHeight > followHeight ? Math.min(shaftPitch, trailElevation) : shaftPitch, ride);
     // Leave room under the cat for the pinned phone controls during the guide.
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
     const stairElevation = Math.atan2(toCat.y + 0.20, Math.hypot(toCat.x, toCat.z)) + 0.14;
@@ -4625,15 +4628,26 @@ export class Explorer {
     }
     // The tread under the lens can be higher than the cat's feet, especially where the
     // flat landing rejoins the incline. Include one tread of uphill clearance for the near plane.
-    const treadRise = (trail: number) => {
+    const treadRise = (trail: number, margin = 0.4) => {
       if (this.station?.key !== "shinjuku" || this.mode !== "guide" || !this.guide || pinned) return 0;
       const g = this.guide;
-      const behindS = g.s - trail - 0.4;
-      const ride = escalatorSpanAt(behindS, g.spans, trail + 0.4);
+      const behindS = g.s - trail - margin;
+      const ride = escalatorSpanAt(behindS, g.spans, trail + margin);
       if (!ride || g.s < ride.fromS) return 0;
       const behind = samplePolyline(g.pts, g.cum, Math.max(ride.fromS, behindS));
       const treadY = behindS <= ride.fromS ? behind.y : guideEscalatorHeight(behind, g.pts, g.steps);
       return Math.max(0, treadY - this.pos.y);
+    };
+    const treadSlope = (trail: number, subjectHeight: number) => {
+      if (treadRise(trail) === 0) return 0;
+      // A tread between the lens and the cat can cut the sightline even when the
+      // tread directly beneath the lens clears it. Check the intervening profile.
+      let slope = 0;
+      for (let distance = 0.2; distance <= trail; distance += 0.1) {
+        const rise = treadRise(distance, 0.3) - subjectHeight + this.camera.near;
+        slope = Math.max(slope, rise / distance);
+      }
+      return slope;
     };
     if (catScale) {
       const fov = lens();
@@ -4664,7 +4678,7 @@ export class Explorer {
         }
       }
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
-        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight), treadRise);
+        stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight), treadRise, treadSlope);
       return;
     }
     // Over-the-shoulder framing; the pivot itself is pulled in if a wall is closer than the shoulder offset.
@@ -4715,8 +4729,9 @@ export class Explorer {
     }
     const riseBehind = treadRise(wantedDistance);
     if (this.catAvatar && riseBehind > 0) {
-      stairAngle = Math.max(stairAngle, Math.atan2(riseBehind, wantedDistance) + THREE.MathUtils.degToRad(8));
       catCentre = this.catWorldBox().getCenter(new THREE.Vector3());
+      const slope = Math.max(riseBehind / wantedDistance, treadSlope(wantedDistance, catCentre.y - this.pos.y));
+      stairAngle = Math.max(stairAngle, Math.atan(slope) + THREE.MathUtils.degToRad(8));
     }
     if (walkDescent && !this.previewNext && this.catAvatar && this.escalatorWeight === 0 && !pinned) {
       const run = Math.hypot(this.pos.x - this.lastAvatarPos.x, this.pos.z - this.lastAvatarPos.z);

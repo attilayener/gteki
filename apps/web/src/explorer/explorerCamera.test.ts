@@ -453,6 +453,45 @@ describe("Explorer descending framing", () => {
 });
 
 describe("default cat stair framing", () => {
+  it("keeps the cat in view below the upper landing of the second Shinjuku escalator", () => {
+    // J6 default reel, s = 163.028 m: the previous tread still sits on the upper landing.
+    const pts = [new THREE.Vector3(-31.93, -23.74, -151.94), new THREE.Vector3(-22.07, -42.87, -117.78)];
+    const steps = [-1, 0];
+    const total = pts[0]!.distanceTo(pts[1]!);
+    const axis = pts[1]!.clone().sub(pts[0]!).setY(0).normalize();
+    const state = Object.assign(cameraStand(), { catAvatar: true, mode: "guide", camDistance: 2.4, pitch: 0,
+      station: { key: "shinjuku" }, firstEscalatorStep: -1 });
+    state.camera.aspect = 1.6;
+    state.yaw = Math.atan2(-axis.x, -axis.z);
+    state.guide = { s: 2.418, spans: [{ fromS: 0, toS: total, mode: "escalator", maxMps: 0.75, scales: true }] };
+    Object.assign(state.guide, { pts, cum: [0, total], steps });
+    const sample = samplePolyline(pts, [0, total], state.guide.s);
+    state.pos.set(sample.x, guideEscalatorHeight(sample, pts, steps), sample.z);
+    state.avatar.scale.y = CAT_AVATAR_HEIGHT_M / 0.5;
+    state.avatar.position.copy(state.pos).y += CAT_AVATAR_HEIGHT_M / 2;
+    state.avatar.updateMatrixWorld(true);
+
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.04, 0.35));
+    tread.position.copy(pts[0]!).addScaledVector(axis, 0.65).y -= 0.02;
+    tread.rotation.y = state.yaw;
+    tread.updateMatrixWorld(true);
+    place(state, true);
+
+    const box = new THREE.Box3().setFromObject(state.avatar);
+    const centre = box.getCenter(new THREE.Vector3());
+    const points = [centre];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      points.push(new THREE.Vector3(x, y, z).lerp(centre, 0.2));
+    }
+    const visible = points.filter(point => {
+      const toCat = point.clone().sub(state.camera.position);
+      const distance = toCat.length();
+      const ray = new THREE.Raycaster(state.camera.position, toCat.normalize(), 0, distance);
+      return !ray.intersectObject(tread).length;
+    });
+    expect(visible.length).toBeGreaterThanOrEqual(5);
+  });
+
   it.each([1.6, 412 / 839])("keeps the camera and cat sightline above the eased Shinjuku treads at aspect %s", (aspect) => {
     // Journey frames 024-029: the second descending escalator, e:ac906cd95e89401b9b11858e02f20895.
     const pts = [new THREE.Vector3(-31.93, -23.74, -151.94), new THREE.Vector3(-22.07, -42.87, -117.78)];
