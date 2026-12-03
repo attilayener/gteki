@@ -90,9 +90,9 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
       frustum.intersectsSphere(bounds.set(bounds.center.copy(point).addScaledVector(up, .85), 1.5)) };
   const up = new THREE.Vector3(0, 1, 0);
   const setView = (camera: Three.Camera) => {
+    camera.getWorldDirection(direction);
     eye.setFromMatrixPosition(camera.matrixWorld);
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    camera.getWorldDirection(direction);
     walkSign = null;
     let nearest = 18;
     for (const banner of banners) {
@@ -103,10 +103,6 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
       walkSign = banner;
     }
   };
-  // Read the display camera even when the crowd geometry itself is outside the frustum.
-  const body = legacy.group.children.find(child => child.userData.gteki_role === "ambient_crowd") as Three.Mesh;
-  const onRender = body.onBeforeRender;
-  body.onBeforeRender = function (...args) { onRender.apply(this, args); setView(args[2]); };
   modern.group.visible = false;
   return {
     ...legacy, group,
@@ -116,9 +112,10 @@ async function buildCentralCrowd(THREE: typeof Three, edges: CrowdArgs[1], toRen
       guideSign = args[3] ? sign.copy(args[3]) : null;
       if (args[4]) setView(args[4].camera);
     },
-    update(dt: number, elapsed: number, catFeet?: Three.Vector3) {
+    update(dt: number, elapsed: number, camera?: Three.Camera, catFeet?: Three.Vector3) {
       legacy.update(dt, elapsed);
       if (!group.visible) return;
+      if (camera) setView(camera);
       view.sign = guideSign ?? walkSign;
       view.cat = catFeet ?? null;
       modern.update(dt, elapsed, view);

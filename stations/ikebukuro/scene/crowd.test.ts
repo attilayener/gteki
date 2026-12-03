@@ -5,7 +5,9 @@ import { centralLanes } from "./central-crowd.ts";
 import { variants } from "../../../tools/blender/character/commuter-variants.provenance.json";
 // The ambient crowd keeps its route logic and draw budget while being drawn as articulated commuters.
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { BuildScene, SceneContext } from "@gteki/scene-api";
+import { Explorer } from "../../../apps/web/src/explorer/explorer.ts";
 import { GATE_HOLD_S, LOW_QUALITY_MAX_COUNT, QUEUE_GAP_M, QUEUE_STOP_M, buildCrowd, transformLowCrowdVertex, type Lane } from "./crowd.ts";
 import crowdLanes from "./crowd_lanes.json";
 import graph from "../gteki/graph.json";
@@ -24,6 +26,43 @@ const make = (count: number, es = edges, band?: "morning" | "midday" | "evening"
 const meshes = (c: ReturnType<typeof make>) => c.group.children as THREE.InstancedMesh[];
 const named = (c: ReturnType<typeof make>, n: string) => meshes(c).find((m) => m.name === `crowd_${n}` || (n === "torso" && m.name === "crowd_low"))!;
 const tris = (m: THREE.InstancedMesh) => m.geometry.index!.count / 3;
+
+it("forwards live cat feet and camera through the explorer's Ikebukuro preview frame update", async () => {
+  const update = vi.fn();
+  const passthrough = (ctx: SceneContext, build: BuildScene) => build(ctx);
+  // Leave the station's public preview wrapper in place and replace the geometry builders.
+  vi.doMock("./scene.ts", () => ({ buildScene: () => ({ root: new THREE.Group(), update }) }));
+  vi.doMock("./depato/pilot.ts", () => ({ buildPilotScene: passthrough }));
+  vi.doMock("./sunshine.ts", () => ({ buildSunshineScene: passthrough }));
+  vi.doMock("./rail.ts", () => ({ buildRailScene: passthrough }));
+  try {
+    const { buildScene } = await import("../gteki/scene.ts");
+    for (const quality of ["high", "low"] as const) {
+      const stationScene = await buildScene({ THREE, previewNext: true, quality } as SceneContext);
+      const noop = () => {};
+      const frame = Object.assign(Object.create(Explorer.prototype) as { step(dt: number, t: number): void }, {
+        stationScene, quality, previewNext: true, catAvatar: true, mode: "walk", arrivalBeaconTime: null,
+        routeGroup: new THREE.Group(), routeStairCat: new THREE.Vector4(), camera: new THREE.PerspectiveCamera(),
+        pos: new THREE.Vector3(4, 2, -3), lastAvatarPos: new THREE.Vector3(), avatar: new THREE.Group(),
+        yaw: 0, bodyYaw: 0, pawShadows: [], interactionController: { state: { phase: "idle" } },
+        cameraCut: { update: noop }, stepWalk: noop, placeCamera: noop, updateGreyboxLegend: noop,
+        updateStreetProbe: noop, classify: noop, updateZone: noop, street: { update: noop }, streetProbe: {},
+        updateMinimapYield: noop, stepCatTap: noop, stepPaws: noop, updateShadows: noop,
+      });
+      for (let tick = 1; tick <= 2; tick++) {
+        frame.pos.x += 1;
+        frame.camera.position.copy(frame.pos).addScalar(1);
+        frame.step(1 / 60, tick / 60);
+        expect(update).toHaveBeenLastCalledWith(1 / 60, tick / 60, frame.camera, frame.pos);
+      }
+    }
+  } finally {
+    vi.doUnmock("./scene.ts");
+    vi.doUnmock("./depato/pilot.ts");
+    vi.doUnmock("./sunshine.ts");
+    vi.doUnmock("./rail.ts");
+  }
+});
 
 it("keeps Central B1 commuters separated and out of the camera-to-cat corridor for a minute", async () => {
   const loader = new GLTFLoader();

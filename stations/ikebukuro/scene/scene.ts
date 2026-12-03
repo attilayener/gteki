@@ -746,9 +746,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
   const gateIds = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
-  const crowd: ReturnType<typeof buildCrowd> & Pick<StationScene, "blocksCatMove"> & {
-    update(dt: number, elapsed: number, catFeet?: THREE_NS.Vector3): void;
-  } = ctx.previewNext
+  const crowd = ctx.previewNext
     ? await (await import("./central-crowd.ts")).buildCentralCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, currentTimeBand(globalThis.location?.search, new Date()), gateIds, signs.layouts)
     : buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, currentTimeBand(globalThis.location?.search, new Date()), gateIds);
   root.add(crowd.group);
@@ -873,13 +871,14 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     settled: async () => { root.add(stairEnclosures); await catalogKit.settled(); await contextReady; },
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
-    ...(crowd.blocksCatMove ? { blocksCatMove: crowd.blocksCatMove } : {}),
+    ...("blocksCatMove" in crowd ? { blocksCatMove: crowd.blocksCatMove } : {}),
     update: (dt, elapsed, camera, catFeet) => {
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
       if (!stairEnclosures.parent) root.add(stairEnclosures);
       catalogKit.start();
       if (camera) catalogKit.update(camera);
-      crowd.update(dt, elapsed, catFeet);
+      if ("blocksCatMove" in crowd) crowd.update(dt, elapsed, camera, catFeet);
+      else crowd.update(dt, elapsed);
       ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
       streetAmbience?.update();
       stationSound?.update(dt, camera);

@@ -27,8 +27,8 @@ export const buildScene: BuildScene = async ctx => {
       scene.setCameraFocus?.(...args);
       avatar = args[3] ?? null;
     },
-    update(dt, elapsed, camera) {
-      scene.update?.(dt, elapsed, camera);
+    update(dt, elapsed, camera, catFeet) {
+      scene.update?.(dt, elapsed, camera, catFeet);
       if (!camera) return;
       camera.getWorldPosition(cameraPoint);
       const point = avatar ?? { x: cameraPoint.x, y: cameraPoint.y - 2, z: cameraPoint.z };
