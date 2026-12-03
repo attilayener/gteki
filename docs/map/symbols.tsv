@@ -1095,6 +1095,8 @@ yawToward	const	stations/ikebukuro/pipeline/walker_replay.ts
 AmbienceInput	interface	stations/ikebukuro/scene/ambience.ts
 createAmbience	function	stations/ikebukuro/scene/ambience.ts
 noiseBuffer	function	stations/ikebukuro/scene/ambience.ts
+applyCentralLook	function	stations/ikebukuro/scene/central-look.ts
+buildCentralLook	function	stations/ikebukuro/scene/central-look.ts
 buildTactile	function	stations/ikebukuro/scene/central-tactile.ts
 BLOCKER_REACH_M	const	stations/ikebukuro/scene/context.ts
 CONTEXT_GATE	const	stations/ikebukuro/scene/context.ts
