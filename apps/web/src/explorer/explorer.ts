@@ -1649,6 +1649,12 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
+    const resolveAssetUrl = async (uri: string) => {
+      const url = station.assetUrls.get(uri) ?? await station.lazyAssetUrls?.get(uri)?.();
+      if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+      station.assetUrls.set(uri, url);
+      return url;
+    };
     const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
@@ -1669,9 +1675,8 @@ export class Explorer {
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
-      loadGlb: (uri) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) return Promise.reject(new Error(`asset not found in station folder: ${uri}`));
+      loadGlb: async (uri) => {
+        const url = await resolveAssetUrl(uri);
         const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setResourcePath(`${ASSET_SCHEME}${stationDir(uri)}/`).register(glbPrimitivePlugin);
         const gltf = fetchGlb(loader, url).catch((err: unknown) => { throw fenceError(err); });
         if (!this.qaSceneTarget) return gltf;
@@ -1683,8 +1688,7 @@ export class Explorer {
         });
       },
       loadTexture: async (uri, opts = {}) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+        const url = await resolveAssetUrl(uri);
         const tex = await new THREE.TextureLoader(manager).loadAsync(url);
         tex.colorSpace = opts.colorSpace === "linear" ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
         tex.flipY = opts.flipY ?? true;
@@ -4410,10 +4414,14 @@ export class Explorer {
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
-    // The wide portrait release needs extra clearance above the last tread.
-    const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
-      * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
-    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landing;
+    const release = 1 - ride;
+    const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) : 0;
+    const landing = landingStart * (1 - THREE.MathUtils.smoothstep(release, 0.035, 0.38));
+    // After a descent, the trailing lens is still over the moving treads as the cat crosses the landing.
+    const liftFade = this.escalatorAxis.y < 0
+      ? THREE.MathUtils.smoothstep(release, 0.75, 1)
+      : THREE.MathUtils.smoothstep(release, 0.035, 0.38);
+    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landingStart * (1 - liftFade);
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
     const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0)), arrivalPose.height, arrival);
     const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;

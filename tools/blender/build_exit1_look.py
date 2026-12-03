@@ -1,5 +1,4 @@
 """Build the render-only Exit 1 and long escalator kits with UV1 Cycles lightmaps."""
-import ctypes as c
 import math
 import sys
 from pathlib import Path
@@ -11,6 +10,7 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_glb import CONTRACT, encode_glb, parse_glb
 from bundle_kit import Builder
+from oidn import denoise
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "stations/shinjuku/gteki/assets/look"
@@ -108,37 +108,6 @@ def area(name, p, target, width, height):
     return light
 
 
-def denoise(rgb):
-    library = Path(bpy.app.binary_path).parents[1] / "Resources/lib/libOpenImageDenoise.dylib"
-    oidn = c.CDLL(str(library))
-
-    def api(name, result, *args):
-        fn = getattr(oidn, "oidn" + name)
-        fn.restype, fn.argtypes = result, args
-        return fn
-
-    ptr, string, size = c.c_void_p, c.c_char_p, c.c_size_t
-    device = api("NewDevice", ptr, c.c_int)(1)  # OIDN_DEVICE_TYPE_CPU
-    api("SetDeviceInt", None, ptr, string, c.c_int)(device, b"numThreads", scene.render.threads)
-    api("CommitDevice", None, ptr)(device)
-    lightmap = api("NewFilter", ptr, ptr, string)(device, b"RT")
-    api("SetFilterBool", None, ptr, string, c.c_bool)(lightmap, b"hdr", True)
-    set_image = api("SetSharedFilterImage", None, ptr, string, ptr, c.c_int,
-                    size, size, size, size, size)
-    for channel in (b"color", b"output"):
-        set_image(lightmap, channel, rgb.ctypes.data, 3, SIZE, SIZE, 0, 0, 0)  # OIDN_FORMAT_FLOAT3
-    api("CommitFilter", None, ptr)(lightmap)
-    api("ExecuteFilter", None, ptr)(lightmap)
-    message = string()
-    code = api("GetDeviceError", c.c_int, ptr, c.POINTER(string))(device, c.byref(message))
-    error = message.value
-    if code:
-        raise RuntimeError(f"OpenImageDenoise: {error!r}")
-    api("ReleaseFilter", None, ptr)(lightmap)
-    api("ReleaseDevice", None, ptr)(device)
-    return rgb
-
-
 def write_exit_preview(doc, binary, path):
     # The preview uses the procedural stair flight, so ship only the visible part of the kit.
     omitted = {"gteki_exit1_tread", "gteki_exit1_nosing"}
@@ -211,7 +180,7 @@ def output(label, family, asset_id, prefix, apply_lighting):
         scene.render.bake.use_pass_direct = True
         scene.render.bake.use_pass_indirect = True
         pixels = bake("DIFFUSE")
-        rgb = denoise(np.ascontiguousarray(pixels[:, :3])) * (.55 + .45 * np.clip(ao, 0, 1))
+        rgb = denoise(np.ascontiguousarray(pixels[:, :3]), SIZE, scene.render.threads) * (.55 + .45 * np.clip(ao, 0, 1))
         # Keep highlights within the lightmap while preserving the soft light-pool tails.
         pixels[:, :3] = np.clip(rgb * 1.8 / (1 + rgb * .68), 0, 1)
         pixels[:, 3] = 1
