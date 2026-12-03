@@ -177,8 +177,8 @@ test("Shinjuku episode starts loading after first control @phone", async ({ page
 });
 
 test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page }, info) => {
-  if (info.project.name.startsWith("phone")) await page.setViewportSize({ width: 320, height: 760 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  const phone = info.project.name.startsWith("phone");
+  if (phone) await page.setViewportSize({ width: 320, height: 760 });
   await ready(page, "/?next=1", info);
   await page.waitForFunction(() => (window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner"));
   await page.evaluate(() => (window as any).__gteki.holdFrames(true));
@@ -194,6 +194,13 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
     const head = owner.getObjectByName("head").rotation.y;
     const error = chest + head - Math.atan2(toward.x, toward.z);
     const paw = e.avatar.getObjectByName("forepaw_L").getWorldPosition(e.pos.clone());
+    const bag = owner.getObjectByName("episode-bag");
+    const front = bag.children.reduce((near: any, piece: any) => piece.position.z > near.position.z ? piece : near);
+    front.geometry.computeBoundingBox();
+    const face = front.geometry.boundingBox;
+    const rim = front.localToWorld(face.max.clone().setX(0));
+    const localPaw = front.worldToLocal(paw.clone());
+    const knee = owner.getObjectByName("knee").getWorldPosition(e.pos.clone());
     const shoe = owner.getObjectByName("shoe").getWorldPosition(e.pos.clone());
     const inFrame = (point: typeof p) => point.clone().project(e.camera).toArray().every((value: number) => Math.abs(value) < 1);
     let clearance = Infinity;
@@ -212,50 +219,101 @@ test("Swat rolls the B1 tangerine out of the walking line @phone", async ({ page
       x: p.x, z: p.z, height: p.y - e.pos.y, clearance,
       wallSide: p.z > e.pos.z && Math.hypot(p.x - owner.position.x, p.z - owner.position.z) < 0.3,
       inFrame: inFrame(p),
-      contactInFrame: inFrame(p) && inFrame(paw) && inFrame(shoe),
-      pawGap: paw.distanceTo(p),
-      shoulderTurn: Math.abs(chest),
+      contactInFrame: inFrame(rim) && inFrame(paw) && inFrame(shoe),
+      rimHeight: rim.y - knee.y,
+      pawGap: face.distanceToPoint(localPaw),
+      shoulderTurn: chest,
       headError: Math.abs(Math.atan2(Math.sin(error), Math.cos(error))),
     };
   };
-  await page.evaluate(() => {
+  const offerSeconds = await page.evaluate(() => {
     const g = (window as any).__gteki;
     const e = g.scanProbe().explorer;
+    const offer = document.querySelector<HTMLButtonElement>('[data-verb="swat"]')!;
     // Start on the B1 approach, then walk the last metres through the normal guide.
     g.seekGuide(39);
-    for (let i = 0; e.guide.s < 41.82 && i < 300; i++) e.step(1 / 60, e.timer.getElapsed());
-    e.setGuidePaused(true);
+    for (let i = 0; offer.hidden && i < 300; i++) e.step(1 / 60, e.timer.getElapsed());
+    const offeredAt = e.guide.s;
+    let frames = 0;
+    while (!offer.hidden && frames < 90) {
+      e.step(1 / 60, e.timer.getElapsed());
+      frames++;
+    }
+    g.seekGuide(offeredAt);
+    e.step(0, e.timer.getElapsed());
     g.simulate(0);
+    return frames / 60;
   });
   const swat = page.locator('[data-verb="swat"]');
   await expect(swat, "Swat must appear as the cat reaches the fruit owner").toBeVisible();
+  const stillMoving = await page.evaluate(() => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const offeredAt = e.guide.s;
+    g.simulate(0.6);
+    return !e.guide.paused && e.guide.s > offeredAt;
+  });
+  expect(stillMoving, "The guide is still moving after the player has had time to react").toBe(true);
+  expect(await swat.isVisible(), "Swat still accepts a click 600 ms after it appears").toBe(true);
+  expect(offerSeconds, "Swat stays offered for at least 1.5 seconds along the guide").toBeGreaterThanOrEqual(1.5);
   const before = await page.evaluate(readFruit);
   expect(before.inBag).toBe(true);
   expect(before.inFrame).toBe(true);
+  expect(Math.abs(before.rimHeight), "The front rim is level with the owner's knee").toBeLessThan(0.05);
   await swat.click();
-  await page.evaluate(() => (window as any).__gteki.simulate(0.25));
+  await page.evaluate(() => (window as any).__gteki.simulate(0.45));
   const atStrike = await page.evaluate(readFruit);
-  await page.evaluate(() => (window as any).__gteki.simulate(0.25));
+  await page.evaluate(() => (window as any).__gteki.simulate(0.05));
   const held = await page.evaluate(readFruit);
   expect(atStrike.inBag && held.inBag, "The tangerine stays in the bag through the paw strike").toBe(true);
-  expect(held.contactInFrame, "Tangerine, paw and shoe share the follow frame").toBe(true);
-  expect(Math.max(atStrike.pawGap, held.pawGap)).toBeLessThan(0.075);
+  expect(atStrike.contactInFrame, "Basket rim, paw and shoe share the follow frame").toBe(true);
+  expect(atStrike.pawGap, "The paw reaches the outside of the basket").toBeLessThan(0.045);
   await page.evaluate(() => (window as any).__gteki.simulate(0.50));
   const rolling = await page.evaluate(readFruit);
   expect(rolling.inBag, "Swat must knock the tangerine out of the bag").toBe(false);
-  await page.evaluate(() => (window as any).__gteki.simulate(0.90));
+  const reactionOutsideFrame = (frames: number) => {
+    const g = (window as any).__gteki;
+    const e = g.scanProbe().explorer;
+    const owner = e.world.getObjectByName("episode-fruit-owner");
+    const head = owner.getObjectByName("head");
+    const shoulders = owner.getObjectByName("chest").children.filter((child: any) => child.name === "shoulder");
+    const outside = (point: typeof e.pos) => point.project(e.camera).toArray().some((value: number) => Math.abs(value) >= 1);
+    const missed = [];
+    for (let frame = 1; frame <= frames; frame++) {
+      e.step(1 / 60, e.timer.getElapsed());
+      const headClipped = head.children.some((mesh: any) => {
+        mesh.geometry.computeBoundingBox();
+        const { min, max } = mesh.geometry.boundingBox;
+        for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+          if (outside(mesh.localToWorld(e.pos.clone().set(x, y, z)))) return true;
+        }
+        return false;
+      });
+      if (headClipped || shoulders.some((shoulder: any) => outside(shoulder.getWorldPosition(e.pos.clone())))) missed.push(frame);
+    }
+    g.simulate(0);
+    return missed;
+  };
+  await page.evaluate(() => (window as any).__gteki.simulate(0.75));
+  expect(await page.evaluate(reactionOutsideFrame, 9), "Head and shoulders stay in frame from the start of the turn at 1.76 s").toEqual([]);
   const stopped = await page.evaluate(readFruit);
-  await page.evaluate(() => (window as any).__gteki.simulate(1.6));
+  if (phone) await expect(page.locator(".minimap"), "The phone minimap yields during the reaction").toBeHidden();
+  expect(await page.evaluate(reactionOutsideFrame, 60), "Head and shoulders stay in frame through the turn at 2.90 s").toEqual([]);
+  // Read the completed turn before the three-second Swat pose hands motion back to the guide.
+  await page.evaluate(() => (window as any).__gteki.simulate(5 / 60));
+  const reaction = await page.evaluate(readFruit);
+  await page.evaluate(() => (window as any).__gteki.simulate(31 / 60));
   const after = await page.evaluate(readFruit);
+  await expect(page.locator(".minimap"), "The minimap is available after the reaction").toBeVisible();
   expect(Math.hypot(stopped.x - rolling.x, stopped.z - rolling.z)).toBeGreaterThan(0.04);
   expect(Math.hypot(after.x - stopped.x, after.z - stopped.z)).toBeLessThan(0.01);
   expect(after.height).toBeCloseTo(0.047, 2);
   expect(after.clearance).toBeGreaterThan(0.18);
   expect(after.wallSide).toBe(true);
-  expect(after.inFrame).toBe(true);
-  expect(before.headError - after.headError).toBeGreaterThan(0.6);
-  expect(after.headError).toBeLessThan(0.1);
-  expect(Math.abs(after.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
+  expect(stopped.inFrame).toBe(true);
+  expect(before.headError - reaction.headError).toBeGreaterThan(0.6);
+  expect(reaction.headError).toBeLessThan(0.1);
+  expect(Math.abs(reaction.shoulderTurn - before.shoulderTurn)).toBeGreaterThan(0.15);
 });
 
 for (const url of ["/", "/?next=1", "/?open=world"])
