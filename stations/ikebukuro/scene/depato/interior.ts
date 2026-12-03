@@ -475,7 +475,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
               .sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
             const [doorLandmark,aisleLandmark]=firstSight?landmarks:[];
             if(doorLandmark){
-              tenantBlade(l.floor.tenants[doorLandmark.listing!]!.ja,x+nx*8-tx*0.65,z+nz*8-tz*0.65,facing);
+              tenantBlade(l.floor.tenants[doorLandmark.listing!]!.ja,x+nx*4-tx*0.45,z+nz*4-tz*0.45,facing);
             }
             if(aisleLandmark&&firstSight==="cosmetics"){
               tenantBlade(l.floor.tenants[aisleLandmark.listing!]!.ja,aisleLandmark.x+aisleLandmark.facing*1.3,aisleLandmark.z,0);
