@@ -4,7 +4,7 @@
 // https://sunshinecity.jp/information/floor_map/1f.html
 // Authored walk centreline and doorway offsets, aligned to the pinned PLATEAU roads/buildings
 // (53394577). Grades are simplified to join the modeled exit and the existing street backing.
-import type { BuildScene, InteractableSpec, SceneContext } from "@gteki/scene-api";
+import type { BuildScene, InteractableSpec, SceneContext, StationScene } from "@gteki/scene-api";
 import type { Edge, Node, Poi, StationBundle } from "@gteki/schema";
 import type { BufferGeometry, Mesh, MeshBasicMaterial, Object3D, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -239,7 +239,7 @@ function streetSurface(ctx: SceneContext) {
   return street;
 }
 
-export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]) {
+export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]): Promise<StationScene> {
   const { THREE } = ctx;
   let landmarks!: Object3D;
   const towerVertices: number[] = [], neighbours: number[] = [];
@@ -418,6 +418,10 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     walkable: [...scene.walkable, street, ...fountain.walkable, ...interiors.flatMap(interior => interior.walkable)],
     colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...interiors.flatMap(interior => interior.colliders)],
     cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    update(dt, elapsed, camera) {
+      scene.update?.(dt, elapsed, camera);
+      fountain.update(dt, elapsed);
+    },
     dispose() {
       disposePortalCuts(resources);
       fountain.dispose();
