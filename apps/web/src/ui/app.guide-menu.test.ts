@@ -30,3 +30,40 @@ it("keeps the phone guide paused when changing speed inside the menu", () => {
   menu.click();
   expect(explorer.guidePaused).toBe(false);
 });
+
+it("shows the entrance notice over the final 10 m of a modeled-end guide", () => {
+  const explorer = Object.assign(Object.create(Explorer.prototype), {
+    mode: "guide",
+    guide: { paused: true },
+    tier: "run",
+  }) as Explorer;
+  const app = new App(document.createElement("div"));
+  const hud = app as unknown as {
+    explorer: Explorer;
+    ui: { hud: HTMLElement };
+    s: { instructions: import("@gteki/navigation").Instruction[]; activeInstruction: number };
+    guidePace: { totalM: number; spans: [] };
+    arrived: boolean;
+    renderHud(): void;
+    onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+  };
+  const notice = "入口は北東 約302m（未整備区間）";
+  hud.explorer = explorer;
+  hud.s.instructions = [
+    { kind: "turn_left", stepIndexes: [0], distanceM: 227, vertical: null, toFloorId: "GL", text: "左へ曲がり約227m", label: null },
+    { kind: "arrive", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: "GL", text: notice, label: null, modeledEnd: true },
+  ];
+  hud.guidePace = { totalM: 227, spans: [] };
+  hud.renderHud();
+
+  const advance = (s: number) => hud.onGuideProgress({ s, stepIndex: 0, done: false });
+  const cue = () => hud.ui.hud.querySelector(".guide-card-line")?.textContent;
+  advance(216);
+  expect(cue()).not.toBe(notice);
+  advance(217);
+  expect(cue()).toBe(notice);
+  expect(hud.s.activeInstruction).toBe(0);
+  expect(hud.arrived).toBe(false);
+  advance(216);
+  expect(cue()).not.toBe(notice);
+});
