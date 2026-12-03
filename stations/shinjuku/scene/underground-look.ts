@@ -383,7 +383,7 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
             ${satinSheenGLSL}
             base *= .98 + tileGrain * .04;
           ` : ""}
-          vec3 scatter = base * ivory * (${fill[surface].toFixed(2)} + ${fixturePools ? ".22" : ".065"} * pool) + sheen * ivory;
+          vec3 scatter = base * ivory * (${fill[surface].toFixed(2)} + ${fixturePools && surface !== "ceiling" ? ".22" : ".065"} * pool) + sheen * ivory;
           ${surface === "pedestrian" ? `
             scatter += vec3(1.,.94,.84) * pow(1.-max(dot(N,V),0.),2.5) * .025;
           ` : ""}

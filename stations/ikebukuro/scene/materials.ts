@@ -622,7 +622,7 @@ function beyondMaterial(THREE: ThreeNS) {
 }
 
 export interface StationMaterials {
-  byRole: Record<string, THREE_NS.Material>;
+  byRole: Record<string, THREE_NS.Material> & { light_fixtures: THREE_NS.MeshBasicMaterial };
   setLightmap(tex: THREE_NS.Texture | null, intensity: number): void;
   dispose(): void;
 }
@@ -694,7 +694,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
   patchLit(stairs, "stairs", 0.8);
   patchLit(barriers, "column", 0.9, COLUMN_CLAD);
 
-  const byRole: Record<string, THREE_NS.Material> = {
+  const byRole: StationMaterials["byRole"] = {
     floor,
     wall,
     ceiling,
