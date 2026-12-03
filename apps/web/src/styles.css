@@ -754,5 +754,6 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app.arrival[data-mode="guide"] .greybox-legend { bottom: calc(var(--guide-corner-bottom) + 50px); right: max(16px, env(safe-area-inset-right)); }
 @media (max-width: 480px) {
   .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 54px); }
-  .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; bottom: var(--guide-corner-bottom); }
+  .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
+  .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }
