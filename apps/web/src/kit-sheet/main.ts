@@ -115,7 +115,7 @@ async function showSheet() {
   concourse.add(column, cove, lightbox);
 
   const retail = stage(ceiling);
-  const spill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.05), washMaterial(THREE, 0xffb65f, .38));
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.05), washMaterial(THREE, 0xffb65f, .52));
   spill.rotateX(-Math.PI / 2);
   spill.position.set(-1.21, .009, .55);
   cat.root.position.set(1.52, 0, .49);

@@ -72,14 +72,14 @@ def column(asset):
 def cove(asset):
     p = asset.part(bevel=.003)
     h = CEILING
-    p.box((-.75, -.31, h+.146), (.75, .31, h+.172), mat("ivory"))
+    p.box((-.75, -.31, h+.146), (.75, .31, h+.172), mat("dark"))
     wall = [(.27, h-.004), (.31, h-.004), (.31, h+.146), (.105, h+.146)]
     p.extrude_x(wall, -.75, .75, mat("ivory"))
     p.extrude_x([(-y, z) for y, z in reversed(wall)], -.75, .75, mat("ivory"))
     for a, b in ((-.75, -.716), (.716, .75)):
         p.box((a, -.27, h-.004), (b, .27, h+.146), mat("ivory"))
-    p.box((-.624, -.088, h+.104), (.624, .088, h+.146), mat("dark"))
-    p.box((-.60, -.065, h+.097), (.60, .065, h+.108), mat("opal"))
+    p.box((-.624, -.088, h+.05), (.624, .088, h+.146), mat("dark"))
+    p.box((-.60, -.065, h+.043), (.60, .065, h+.054), mat("opal"))
 
 
 def lightbox(asset):

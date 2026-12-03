@@ -51,7 +51,7 @@ async function install(
     }
     m.roughness = Math.max(m.roughness, .56);
     m.envMapIntensity = 0;
-    if (m.map && quality === "low") {
+    if (m.map && m.name.startsWith("gteki_palette")) {
       // Lift the phone palette's non-emissive swatches without losing its baked lightmap swatches.
       m.onBeforeCompile = shader => {
         shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
@@ -88,6 +88,20 @@ async function install(
   };
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
+  const spineEdges = new Map(zones.flatMap(([, zone]) => zone.edges)
+    .map(id => [id, ctx.bundle.edges.find(edge => edge.id === id)!.geometry!]));
+  const spine = [...spineEdges.values()].flatMap((line, i) => i ? line.slice(1) : line);
+  const across = (i: number) => {
+    const a = spine[i - 1]!, b = spine[i]!;
+    return new THREE.Vector2(a.y - b.y, b.x - a.x).normalize();
+  };
+  const offsetSpine = spine.map((point, i) => {
+    const incoming = across(Math.max(i, 1));
+    const outgoing = across(Math.min(i + 1, spine.length - 1));
+    const offset = incoming.clone().add(outgoing).multiplyScalar(.48 / (1 + incoming.dot(outgoing)));
+    return { x: point.x + offset.x, y: point.y + offset.y, z: point.z! };
+  });
+  let segment = 0;
   const groupStats: Record<string, { triangles: number; draws: number }> = {};
   for (const [key, zone] of zones) {
     const parts: ReturnType<typeof visibleParts> = [];
@@ -126,16 +140,18 @@ async function install(
       add(faces.face(back, true), matrix);
     }
     for (const id of zone.edges) {
-      const line = ctx.bundle.edges.find(e => e.id === id)!.geometry!;
+      const line = spineEdges.get(id)!;
       for (let i = 1; i < line.length; i++) {
-        const a = line[i - 1]!, b = line[i]!;
+        const originalA = line[i - 1]!, originalB = line[i]!;
+        const count = Math.ceil(Math.hypot(originalB.x - originalA.x, originalB.y - originalA.y) / 1.2);
+        const a = offsetSpine[segment]!, b = offsetSpine[++segment]!;
         const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
-        const count = Math.ceil(len / 1.2), step = len / count;
+        const step = len / count;
         const points = Array.from({ length: count + 1 }, (_, k) => {
           const t = k / count;
-          const x = a.x + dx * t - .48 * dy / len;
-          const y = a.y + dy * t + .48 * dx / len;
-          return at(x, y, ground(x, y, a.z! + (b.z! - a.z!) * t) + .002);
+          const x = a.x + dx * t;
+          const y = a.y + dy * t;
+          return at(x, y, ground(x, y, a.z + (b.z - a.z) * t) + .002);
         });
         for (let j = 0; j < count; j++) {
           const start = points[j]!, end = points[j + 1]!;
