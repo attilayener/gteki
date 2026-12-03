@@ -54,6 +54,7 @@ export class Minimap {
   private readonly zoomOut = document.createElement("button");
   private readonly zoomLabel = document.createElement("span");
   private metresPerPx = METRES_PER_PX;
+  private manualZoom = false;
   private hudScale = METRES_PER_PX;
   private hudContextFloors?: readonly string[];
   private readonly graph = svg("g", { class: "minimap-graph" });
@@ -353,6 +354,7 @@ export class Minimap {
   collapse(): void { this.setCollapsed(true); }
 
   private setZoom(metresPerPx: number): void {
+    this.manualZoom = true;
     this.metresPerPx = Math.max(0.25, Math.min(1, metresPerPx));
     this.floorId = undefined; // Rebuild cached geometry at the new scale.
     this.lastPose = "";
@@ -477,7 +479,8 @@ export class Minimap {
     const drawnFloorId = pick ?? playerFloorId ?? connectorFloor;
     const contextFloors = exit1 && pick === null && drawnFloorId && drawnFloorId !== EXIT_1_B1 && EXIT_1_FLOORS.includes(drawnFloorId)
       ? EXIT_1_FLOORS : undefined;
-    const scale = pose.mode === "guide" && (contextFloors || (exit1 && pick === null && drawnFloorId === EXIT_1_B1 && this.previewNext()))
+    const scale = !this.manualZoom && pose.mode === "guide"
+      && (contextFloors || (exit1 && pick === null && drawnFloorId === EXIT_1_B1 && this.previewNext()))
       ? EXIT_1_METRES_PER_PX : this.metresPerPx;
     const floorChanged = drawnFloorId !== this.floorId;
     if (floorChanged) {

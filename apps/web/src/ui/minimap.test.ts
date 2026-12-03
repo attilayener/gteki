@@ -265,6 +265,14 @@ describe("Minimap route overlay (#220 PR2)", () => {
     tick();
     expect(floor()).toBe("B1");
     expect(routeLines(map).length).toBeGreaterThan(0);
+
+    pose = { ...pose, mode: "walk" };
+    tick();
+    map.el.querySelector<HTMLButtonElement>(".minimap-zoom-in")!.click();
+    const zoomedRoute = routeLines(map)[0]!.getAttribute("points");
+    pose = guidePose(landing.x, landing.y, landing.z, 1);
+    tick();
+    expect(routeLines(map)[0]!.getAttribute("points")).toBe(zoomedRoute);
   });
 
   it("keeps the E27 departure floor and route at the Shinjuku escalator midpoint (#839)", async () => {
