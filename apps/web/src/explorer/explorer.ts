@@ -34,7 +34,7 @@ import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
 import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
-import { POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings } from "./postfx.ts";
+import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
 import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
@@ -238,7 +238,7 @@ export class Explorer {
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
-  private composerV2 = false;
+  private composerPreset: PostFxSettings | undefined;
   private fountainPlaza?: THREE.Object3D;
   private readonly plazaCamera = new THREE.Vector3();
   private readonly overviewLook = new OverviewLook();
@@ -1527,11 +1527,11 @@ export class Explorer {
     this.fountainPlaza = this.previewNext && this.station?.key === "ikebukuro"
       ? this.stationScene?.root.getObjectByName("sunshine-fountain-plaza")
       : undefined;
-    const v2 = Boolean(this.look && this.stationScene);
-    if (this.composer && this.composerV2 === v2) return;
+    const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
+    if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
-    this.composerV2 = v2;
-    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, v2 ? POSTFX_SHINJUKU_V2 : undefined));
+    this.composerPreset = preset;
+    this.composer = new PostFx(this.renderer, this.scene, this.camera, qaPostFxSettings(location.search, preset));
     // The GTAO override would render the transparent marker and shadow planes as solid geometry.
     this.composer.setOcclusionExcluded(this.routeGroup, this.avatarMarkerGroup);
     // The composer is built after the station scene is attached, so the cat's depth twins are registered here

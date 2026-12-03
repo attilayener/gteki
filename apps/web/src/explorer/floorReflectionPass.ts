@@ -21,6 +21,8 @@ export interface FloorReflectionSettings {
   /** Blur radius in half-res pixels. */
   blur: number;
   steps: number;
+  /** Add reflected light from opted-in emitter pixels in the HDR scene. */
+  emittersOnly?: boolean;
 }
 
 export const FLOOR_REFLECTION_DEFAULTS: FloorReflectionSettings = { gloss: 0.85, f0: 0.12, maxDistance: 20, fadeFar: 50, blur: 1.5, steps: 40 };
@@ -53,7 +55,7 @@ const COMMON = /* glsl */ `
     return smoothstep(0.9, 0.97, dot(n, uUpView)) * (1.0 - smoothstep(uFadeFar * 0.55, uFadeFar, length(p)));
   }`;
 
-const traceShader = (steps: number) => /* glsl */ `
+const traceShader = (steps: number, emittersOnly: boolean) => /* glsl */ `
   #define STEPS ${steps}
   ${COMMON}
   uniform sampler2D tDiffuse;
@@ -100,7 +102,9 @@ const traceShader = (steps: number) => /* glsl */ `
         // Rays heading back toward the camera find only the backs of things: fade them out.
         fade *= smoothstep(0.0, 0.25, -r.z + 0.25);
         float k = clamp(fresnel * uGloss * w * fade, 0.0, 0.7);
-        gl_FragColor = vec4(texture2D(tDiffuse, h).rgb * k, k);
+        vec4 hit = texture2D(tDiffuse, h);
+        ${emittersOnly ? "k *= clamp(hit.a - 1.0, 0.0, 1.0);" : ""}
+        gl_FragColor = vec4(hit.rgb * k, k);
         return;
       }
     }
@@ -121,7 +125,7 @@ const BLUR = /* glsl */ `
     gl_FragColor = s;
   }`;
 
-const COMPOSITE = /* glsl */ `
+const compositeShader = (emittersOnly: boolean) => /* glsl */ `
   ${COMMON}
   uniform sampler2D tDiffuse, tRefl;
   varying vec2 vUv;
@@ -131,9 +135,11 @@ const COMPOSITE = /* glsl */ `
     // Re-mask at full resolution so the half-res blur never bleeds onto columns, people or walls.
     float w = floorWeight(vUv, p, n);
     vec4 r = texture2D(tRefl, vUv);
-    float k = r.a * step(0.0001, w);
-    vec3 refl = r.a > 1e-4 ? r.rgb / r.a : vec3(0.0);
-    gl_FragColor = vec4(mix(base.rgb, refl, k), base.a);
+    ${emittersOnly ? `gl_FragColor = vec4(base.rgb + r.rgb * step(0.0001, w), base.a);` : `
+      float k = r.a * step(0.0001, w);
+      vec3 refl = r.a > 1e-4 ? r.rgb / r.a : vec3(0.0);
+      gl_FragColor = vec4(mix(base.rgb, refl, k), base.a);
+    `}
   }`;
 
 /** Needs a GTAOPass earlier in the chain for its depth and view-normal targets. */
@@ -165,7 +171,7 @@ export class FloorReflectionPass extends Pass {
     };
     const mat = (name: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ name, uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false });
-    this.trace = mat("GtekiFloorReflectionTrace", traceShader(settings.steps), {
+    this.trace = mat("GtekiFloorReflectionTrace", traceShader(settings.steps, !!settings.emittersOnly), {
       ...shared,
       tDiffuse: { value: null },
       uGloss: { value: settings.gloss },
@@ -174,7 +180,7 @@ export class FloorReflectionPass extends Pass {
       uResolution: { value: new THREE.Vector2(1, 1) },
     });
     this.blur = mat("GtekiFloorReflectionBlur", BLUR, { tInput: { value: null }, uDir: { value: new THREE.Vector2() } });
-    this.composite = mat("GtekiFloorReflectionComposite", COMPOSITE, { ...shared, tDiffuse: { value: null }, tRefl: { value: null } });
+    this.composite = mat("GtekiFloorReflectionComposite", compositeShader(!!settings.emittersOnly), { ...shared, tDiffuse: { value: null }, tRefl: { value: null } });
     const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
     this.a = new THREE.WebGLRenderTarget(1, 1, opts);
     this.b = new THREE.WebGLRenderTarget(1, 1, opts);
