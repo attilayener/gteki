@@ -287,6 +287,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let disposed = false;
   let retryRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
+  let zoneChangedSinceLoadStarted = false;
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
@@ -316,10 +317,13 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
     if (!previewNext) return initialize();
+    zoneChangedSinceLoadStarted = false;
     const loadRecordings = (retryOnFailure: boolean) => {
       void stationRecordings(audio.context).then(initialize, (error: unknown) => {
         console.error("J11 station audio failed", error);
-        if (retryOnFailure && !disposed) retryRecordings = () => loadRecordings(false);
+        if (!retryOnFailure || disposed) return;
+        if (zoneChangedSinceLoadStarted) loadRecordings(false);
+        else retryRecordings = () => loadRecordings(false);
       });
     };
     loadRecordings(true);
@@ -356,6 +360,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       acoustics?.dispose();
     },
     setAcousticZone: (next: AcousticZone) => {
+      zoneChangedSinceLoadStarted ||= zone !== next;
       zone = next;
       acoustics?.setZone(next);
       streetAmbience?.setZone(next);
