@@ -466,6 +466,30 @@ function centralMouths(THREE: ThreeNS, beyond: THREE_NS.Mesh, material: THREE_NS
   return mesh;
 }
 
+/** Distant view through the Central west jambs. The surveyed passage takes over on approach. */
+function centralWestView(THREE: ThreeNS, material: THREE_NS.Material) {
+  const left = [-55.90, -76.30], right = [-54.17, -80.825];
+  const bottom = 27.91, top = 29.81;
+  const dx = right[0]! - left[0]!, dz = right[1]! - left[1]!;
+  const span = Math.hypot(dx, dz);
+  const points: number[] = [], band: number[] = [], mouth: number[] = [];
+  for (const [x, y] of [[0, bottom], [1, bottom], [0, top], [1, top]]) {
+    points.push(left[0]! + x! * dx, y!, left[1]! + x! * dz);
+    band.push(bottom, top);
+    mouth.push((x! - .5) * span, -span / 2, dx / span, dz / span);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  geometry.setAttribute("band", new THREE.Float32BufferAttribute(band, 2));
+  geometry.setAttribute("mouth", new THREE.Float32BufferAttribute(mouth, 4));
+  geometry.setIndex([0, 1, 2, 2, 1, 3]);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "central-west-distance-view";
+  mesh.visible = false;
+  return mesh;
+}
+
 /** Clear the surveyed side faces, ceiling fragments and daylight cap inside the x39 enclosure. */
 function cutX39Shell(THREE: ThreeNS, root: THREE_NS.Object3D, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3) {
   const bounds = new THREE.Box3().setFromPoints([toRenderer(168.1, -178.31, 29.85), toRenderer(176.35, -182.55, 35.05)]);
@@ -893,8 +917,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(mouths);
   }
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env, centralLook?.ceilingLift);
-  const setCentralApproach = ctx.previewNext ? mats.centralApproach() : undefined;
-  let centralApproach: "east" | "west" | null = null;
+  const westView = ctx.previewNext ? centralWestView(THREE, mats.byRole.central_west_view!) : null;
+  const westViewDepth = westView ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : null;
+  if (westView && westViewDepth) {
+    westViewDepth.allowOverride = false;
+    westView.userData.gteki_gtao_twin = westViewDepth;
+    extra.push(westView);
+    root.add(westView);
+  }
+  const setCentralEastApproach = ctx.previewNext ? mats.centralEastApproach() : undefined;
+  let centralEastActive = false;
   const viewDirection = new THREE.Vector3();
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
@@ -979,18 +1011,22 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
-      if (setCentralApproach && camera) {
+      if (setCentralEastApproach && camera) {
         const { x, z } = camera.position;
         camera.getWorldDirection(viewDirection);
-        // Keep the original material programs outside the two long sightlines.
-        const east = .920 * x + .392 * z < -29 && Math.abs(-.392 * x + .920 * z + 52) < 13 &&
+        // Keep the original material programs outside the eastbound approach's shader blend.
+        const active = .920 * x + .392 * z < -29 && Math.abs(-.392 * x + .920 * z + 52) < 13 &&
           .920 * viewDirection.x + .392 * viewDirection.z > .3;
-        const west = x > 5 && Math.abs(-.375 * x + .927 * z + 53) < 13 &&
-          -.927 * viewDirection.x - .375 * viewDirection.z > .55;
-        const active = east ? "east" : west ? "west" : null;
-        if (active !== centralApproach) {
-          setCentralApproach(active);
-          centralApproach = active;
+        if (active !== centralEastActive) {
+          setCentralEastApproach(active);
+          centralEastActive = active;
+        }
+        if (westView) {
+          const facing = -.927 * viewDirection.x - .375 * viewDirection.z;
+          const across = Math.abs(-.375 * x + .927 * z + 53);
+          westView.material.opacity = THREE.MathUtils.smoothstep(x, 5, 24) *
+            (1 - THREE.MathUtils.smoothstep(across, 6, 13)) * THREE.MathUtils.smoothstep(facing, .55, .83);
+          westView.visible = westView.material.opacity > 0;
         }
       }
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
@@ -1048,6 +1084,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       }
       crowd.dispose();
       mats.dispose();
+      westViewDepth?.dispose();
       centralLook?.lamps.dispose();
       centralLook?.joints.dispose();
       finishes.dispose();
