@@ -2043,7 +2043,7 @@ def add_sit_haunch(path):
         return t * t * (3 - 2 * t)
 
     # Work in the held Sit pose so the sculpt targets the floor and hock directly.
-    # Bind-height and tail masks keep the plantar mesh and tail out of the sculpt.
+    # Bind-space masks separate the hind feet from the haunch and forelegs.
     side = np.abs(x)
     body = ramp(rest_height, .067, .126) * ramp(rest_back, -.048, .045) * (1 - tail)
     haunch = body * (1 - ramp(height, .084, .187)) * ramp(back, -.059, .016)
@@ -2059,6 +2059,12 @@ def add_sit_haunch(path):
         -np.minimum(np.maximum(height, 0), .174 * belly + .018 * haunch + .72 * np.maximum(height, 0) * hock),
         -.041 * haunch * lower_flank * ramp(side, .024, .060) - .008 * hock,
     ))
+    # Fold the paw and hock into the underside of the thigh. The bind-space
+    # fade leaves the broad outer thigh forming the ground contact.
+    tuck = (1 - ramp(rest_height, .052, .118)) * ramp(rest_back, .059, .098) * (1 - tail)
+    folded = np.column_stack((np.sign(x) * (.014 + .30 * side),
+                              .016 + .18 * height, .058 + .26 * (back - .027)))
+    delta += tuck[:, None] * (folded - posed - delta)
 
     # The GLB has split vertices at UV seams. Treat coincident positions as one surface
     # when moving or averaging normals, without merging the vertices or changing their UVs.
