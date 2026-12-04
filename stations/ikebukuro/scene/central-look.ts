@@ -349,7 +349,8 @@ uniform vec2 centralAxis;
 varying vec2 vCentralChart;` : ""}`)
         .replace("vWP = gtW;", `vWP = gtW;
 vCentralUVW = gtCentralCoords(gtW);
-${role === "floor" ? "vCentralChart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x))) - centralChart.xy;" : ""}`);
+${role === "floor" ? `vec2 chartEnu = vec2(gtW.x, -gtW.z);
+vCentralChart = vec2(dot(chartEnu, centralAxis), dot(chartEnu, vec2(-centralAxis.y, centralAxis.x))) - centralChart.xy;` : ""}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("varying vec3 vWP;", `varying vec3 vWP;
 varying vec3 vCentralUVW;
