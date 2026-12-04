@@ -324,6 +324,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 720px) {
   .app:is([data-mode="walk"], [data-mode="guide"]):has(.cat-verbs:not([hidden])) .minimap { left: max(16px, env(safe-area-inset-left)); right: auto; }
+  .app[data-mode="guide"]:not(.arrival):has(.cat-verbs:not([hidden])) .greybox-legend { left: auto; right: max(16px, env(safe-area-inset-right)); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud-row > button { padding: 5px 8px; font-size: 12px; }
 }
 
@@ -336,6 +337,9 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .coverage::backdrop { background: rgba(0, 0, 0, 0.5); }
 .coverage .close { position: absolute; right: 10px; top: 10px; }
 .coverage ul { font-size: 13px; padding-left: 18px; line-height: 1.6; }
+@media (width > 720px) {
+  button.coverage { padding-inline: 8px; }
+}
 .cov-routable { color: var(--ok); } .cov-excluded { color: var(--danger); } .cov-unverified { color: var(--warn); }
 
 .more { position: absolute; right: 8px; bottom: 6px; padding: 2px 10px; font-size: 14px; line-height: 1; }
@@ -358,7 +362,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .station-select { flex: 1; min-width: 0; max-width: none; }
   .banner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 8px; }
   .field-input { padding: 8px 10px; }
-  .station-select { max-width: 52vw; font-size: 13px; }
+  .station-select { max-width: 52vw; padding-inline: 4px; font-size: 12px; }
   .top-actions button { padding: 7px 9px; font-size: 12px; }
   /* The phone overview is the map: the search panel is capped at 40 % of the height (its content scrolls) so the slice
      keeps most of the screen (#838). On `.panel` itself, not `.app[data-mode="overview"]`: the first view of a session
@@ -595,7 +599,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .cold-open { position: absolute; z-index: 5; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom) + var(--credit-extra)); display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); }
 .cold-open[hidden] { display: none; }
 .cold-open-title { font-size: 13px; font-weight: 700; }
-.cold-open-search { border: 0; background: transparent; padding: 4px; }
+/* Grow the secondary button into the gap while keeping the opening card the same size. */
+.cold-open-search { margin-top: -4px; padding: 5px 3px; border-color: rgba(160, 190, 220, 0.4); }
 .cold-opening .hud, .cold-opening .panel-entry, .cold-opening .minimap, .cold-opening .hint { display: none !important; }
 @media (max-width: 600px) {
   .cold-open { left: 50%; transform: translateX(-50%); white-space: nowrap; }
@@ -611,7 +616,10 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="guide"]:not(.arrival) .hud-line { grid-column: 1; min-width: 0; max-width: 100%; }
 .app[data-mode="guide"]:not(.arrival) .hud-instruction { padding: 5px 10px; font-size: 14px; }
 .app[data-mode="guide"] .guide-actions { grid-column: 2; padding: 0; background: none; backdrop-filter: none; }
-.guide-actions > .guide-more { align-self: stretch; min-width: 32px; border-radius: 8px; background: var(--glass-strong); }
+.guide-more { min-width: 44px; min-height: 44px; }
+.guide-actions > .guide-more { align-self: stretch; border-radius: 8px; background: var(--glass-strong); }
+.app[data-mode="guide"]:not(.arrival, .escalator) .hud-instruction,
+.app[data-mode="guide"]:not(.arrival, .escalator) .guide-actions > .guide-more { min-height: 44px; align-content: center; }
 .guide-more-pause, .guide-menu-search { display: none; }
 .guide-menu {
   display: none; position: absolute; right: 0; bottom: 100%; width: max-content; max-width: min(320px, calc(100vw - 32px));
@@ -636,6 +644,9 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="guide"] .guide-card-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; min-width: 0; }
 .app[data-mode="guide"] .guide-card { display: flex; align-items: center; gap: 6px; text-align: left; }
 .app[data-mode="guide"] .guide-card[aria-expanded="true"] .guide-card-line { display: block; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+.app[data-mode="guide"] .guide-card-line:has(.guide-card-distance) { display: flex; }
+.guide-card-action { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.guide-card-distance { flex: none; white-space: nowrap; }
 .app[data-mode="guide"] .minimap { --minimap-size: 132px; }
 .app[data-mode="guide"] .minimap-floor, .app[data-mode="guide"] .minimap-label span, .app[data-mode="guide"] .minimap-route-label, .app[data-mode="guide"] .minimap-notice, .app[data-mode="guide"] .minimap-zoom, .app[data-mode="guide"] .minimap-controls { display: none; }
 .app.app[data-mode="guide"] .minimap-label { display: grid; }
@@ -683,18 +694,21 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app.escalator[data-mode="guide"] .minimap-map { width: 80px; }
 .app.escalator[data-mode="guide"] .poi-label { opacity: 0 !important; visibility: hidden; }
 .app.escalator[data-mode="guide"] .hud-line { max-width: 240px; }
-.app.escalator[data-mode="guide"] .hud-instruction { box-sizing: border-box; height: 28px; padding: 3px 10px; border-radius: 14px; font-size: 14px; white-space: nowrap; }
+.app.escalator[data-mode="guide"] .hud-instruction { box-sizing: border-box; height: 28px; padding: 3px 10px; border-radius: 14px; font-size: 14px; line-height: 20px; white-space: nowrap; }
 @media (max-width: 480px) {
   .app.arrival[data-mode="guide"] .hud { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .app.arrival[data-mode="guide"] .hud-line { grid-column: 1; }
-  .app.arrival[data-mode="guide"] .arrival-controls { grid-column: 2; padding: 0; }
+  .app.arrival[data-mode="guide"] .hud-instruction { min-height: 44px; padding-block: 2px; align-content: center; }
+  .app.arrival[data-mode="guide"] .arrival-controls { grid-column: 2; align-self: stretch; padding: 0; }
+  .app.arrival[data-mode="guide"] .arrival-controls > .guide-more { align-self: stretch; }
 }
 @media (max-width: 720px), (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (max-height: 720px) {
   .app[data-mode="guide"]:not(.arrival) .hud {
     left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
-    top: calc(var(--topbar-bottom) + 8px); bottom: auto; grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
+    bottom: calc(var(--guide-corner-bottom) + 50px); grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
   }
   .app[data-mode="guide"]:not(.arrival) :is(.hud-line, .guide-card-line) { width: auto; -webkit-line-clamp: 1; }
+  .app[data-mode="guide"]:not(.arrival, .escalator) .hud-instruction { min-height: 0; }
   .app[data-mode="guide"]:not(.arrival) .panel-entry,
   .app.arrival[data-mode="guide"] .panel-entry {
     left: max(84px, calc(var(--brand-right, 0px) + 8px)); top: calc(2px + env(safe-area-inset-top)); padding: 2px 6px; font-size: 12px;
@@ -753,7 +767,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app.arrival.arrival-bottom[data-mode="guide"] .hud { top: auto; bottom: calc(var(--guide-corner-bottom) + 80px); }
 .app.arrival[data-mode="guide"] .greybox-legend { bottom: calc(var(--guide-corner-bottom) + 50px); right: max(16px, env(safe-area-inset-right)); }
 @media (max-width: 480px) {
-  .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 54px); }
+  .app.arrival.arrival-bottom[data-mode="guide"] .hud { bottom: calc(var(--guide-corner-bottom) + 45px); }
+  .app[data-mode="guide"] .greybox-legend { bottom: max(var(--guide-corner-bottom), calc(48px + env(safe-area-inset-bottom))); }
   .app.arrival[data-mode="guide"] .greybox-legend { bottom: var(--guide-corner-bottom); }
   .app.arrival.arrival-bottom[data-mode="guide"] .greybox-legend { left: max(16px, env(safe-area-inset-left)); right: auto; }
 }

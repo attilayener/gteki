@@ -16,6 +16,7 @@ Read this first, then open the note for your area, then open exactly the files a
 One line per area: what it owns · where it lives · its note. "no note yet" means the owning lead hasn't written one.
 
 ### Repo root
+- Bounded contexts, contracts and shared file ownership · [ownership map](../architecture/bounded-contexts.md)
 - Worker rules: what Codex and other workers read first (map first, brief scope, tachi-run, times with zone, no checkout in the shared clone, no big files) · `AGENTS.md` · no note (the file is the rules)
 - Private preview deployment: local-only deployment of the private overlay to the Pages `private` branch · `scripts/deploy-private.sh`
 
@@ -41,8 +42,9 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Shinjuku: E27-derived station data (`stations/shinjuku/gteki/`), scene build (`stations/shinjuku/scene/`), importers (`stations/shinjuku/tools/`), fare/replay tests (`stations/shinjuku/test/`) · data generation and raw-data runs: [[data-stations]]; vertical kit and shared stair profile: [[shinjuku-kit]]; prepared-layout bake and explorer integration: [[web-explorer]]; other scene areas: no note yet (station lead)
 - Shinjuku rail preview (`?next=1`, 2026-11-26 JST): graph registry and approach-loaded lane scene modules in `stations/shinjuku/scene/rail-registry.ts` · [[web-explorer]]
 - Shinjuku episode preview (`?next=1`, 2026-12-01 JST): the Exit 1 commuter and mat in `stations/shinjuku/gteki/shinjuku-episode.ts` load after first control · [[web-explorer]]
+- Hero-zone lightmaps (2026-12-03 JST): approach-loaded preview GLBs and UV1 lightmaps · [streaming contract](../assets/hero-zone-streaming.md) · [[pkg-scene-api]]
 - Shinjuku V2 look (2026-11-29 JST): default presentation from Exit 1 to the Oedo platform in `stations/shinjuku/scene/exit-look.ts`, with `?look=legacy` as the opt-out · [[shinjuku-kit]]
-- StationLookV2 (2026-12-02 JST): station-coordinate fixture fill and wall contact fields, crease sampling and satin sheen in `stations/shared/station-look-v2.ts` · [[shinjuku-kit]]
+- StationLookV2 (2026-12-03 JST): station-coordinate fixture fill and wall contact fields, crease sampling and satin sheen in `stations/shared/station-look-v2.ts` · [[shinjuku-kit]]. Ikebukuro Central B1 derives its preview fill and contact from the lit GLB, fitted signs and column footprints in `stations/ikebukuro/scene/central-look.ts`.
 - Shinjuku department-store exteriors (2026-11-22 JST): `stations/shinjuku/scene/department-stores.ts`, `stations/shinjuku/data/department-stores.json`, `stations/shinjuku/tools/import-department-stores.ts`; nearest-exit evidence in `tests/e2e/specs/31-shinjuku-department-stores.spec.ts` · [[web-explorer]]. Entrance mappings remain with the data lead.
 - Ikebukuro: data (`stations/ikebukuro/gteki/`), scene (`stations/ikebukuro/scene/`), pipeline (`stations/ikebukuro/pipeline/`), lane docs (`stations/ikebukuro/docs/`), entry point `stations/ikebukuro/README.md` · data generation and receipts: [[data-stations]]; scene: no note yet (station lead)
 - Ikebukuro rail preview (2026-11-26 JST): next-only rail data and approach-loaded scene lanes · `stations/ikebukuro/scene/rail.ts` · [[ikebukuro-rail]]

@@ -120,6 +120,7 @@ export class App {
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
+  private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
   private railRide: RailRideDemo | null = null;
@@ -498,7 +499,10 @@ export class App {
     label.htmlFor = input.id;
     results.id = `gteki-${which}-listbox`;
     applyAria(input, inputAria(COMBO_CLOSED, results.id));
-    input.addEventListener("input", () => this.renderResults(which));
+    input.addEventListener("input", () => {
+      this.editingSearch[which] = true;
+      this.renderResults(which);
+    });
     input.addEventListener("focus", () => {
       if (which === "to") this.loadOtherDirectories();
       this.renderResults(which);
@@ -741,6 +745,7 @@ export class App {
     this.closeResults("to");
     this.ui.fromInput.value = this.originLabel();
     this.ui.toInput.value = this.destinationLabel();
+    this.editingSearch.from = this.editingSearch.to = false;
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
     if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
@@ -953,7 +958,16 @@ export class App {
     const barrierFree = this.s.filter === "barrier_free";
     const category = this.s.filter === "barrier_free" ? null : this.s.filter;
     const categories = category ? [category] : undefined;
-    const nearby = barrierFree ? barrierFreeResults(this.s.loaded.bundle, this.s.search, this.s.router, this.s.origin, q, this.s.lang, this.profile()) : null;
+    // The field can show a localized or decorated label that is not indexed.
+    const picked = this.editingSearch[which] ? null
+      : which === "to" ? this.s.destination : this.s.origin?.kind === "poi" ? this.s.origin.poi : null;
+    const tenant = which === "to" ? this.s.destinationTenant : null;
+    const pickedHit: SearchHit | null = picked ? {
+      poi: picked, score: 0, matched: "", routable: picked.connectorNodeIds.length > 0,
+      tenant: tenant ? { id: tenant.id, ...tenantLabel(tenant, this.s.lang) } : undefined,
+    } : null;
+    const nearby = barrierFree ? barrierFreeResults(this.s.loaded.bundle, this.s.search, this.s.router, this.s.origin, picked ? "" : q, this.s.lang, this.profile())
+      .filter((hit) => !picked || hit.poi === picked) : null;
     const groups = q || barrierFree ? null : emptySuggestions(this.s.loaded.bundle.pois, which, {
       filter: category, recentIds: readRecent(safeStorage(), this.s.entry!.key),
       limit: this.s.openNow ? this.s.loaded.bundle.pois.length : undefined,
@@ -966,7 +980,8 @@ export class App {
         : which === "from" ? this.t.suggestPopularFrom : this.t.suggestPopularTo);
       suggestionIndex += group.pois.length;
     }
-    let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (q
+    let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (pickedHit
+      ? (category && category !== pickedHit.poi.category ? [] : [pickedHit]) : q
       // Open now filters after ranking, so it ranks every candidate: a closed shop must not use up the list (#724 review).
       ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
       : (groups ?? []).flatMap((group) => group.pois.map((poi) => ({ poi, score: 0, matched: "", routable: true }))));
@@ -993,7 +1008,7 @@ export class App {
         previous = title;
       });
     }
-    if (which === "to" && q && !barrierFree) {
+    if (which === "to" && q && !pickedHit && !barrierFree) {
       for (const entry of this.s.entries) {
         if (entry.synthetic || entry.key === this.s.entry?.key) continue;
         const directory = this.directories.get(entry.key);
@@ -1012,7 +1027,8 @@ export class App {
     if (hits.length === 0) {
       // Nothing in the filtered category: say how many the other categories have, and offer to drop the filter.
       const elsewhere = q && this.s.filter
-        ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang }).filter(notClosed).slice(0, 8).length
+        ? pickedHit ? Number(notClosed(pickedHit))
+          : this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang }).filter(notClosed).slice(0, 8).length
         : 0;
       const none = el("div", "result empty", this.t.noResults);
       if (elsewhere > 0) {
@@ -1619,9 +1635,9 @@ export class App {
       return;
     }
     const t = this.t;
-    const ins = this.s.instructions[this.s.activeInstruction];
+    const ins = this.guideHudInstruction();
     if (mode === "guide" && this.arrived && ins) {
-      hud.append(this.guideBox(ins.text));
+      hud.append(this.guideBox(ins));
       const row = el("div", "hud-row arrival-controls");
       const more = el("button", "ghost guide-more", "…");
       more.setAttribute("aria-label", t.moreControls);
@@ -1652,7 +1668,7 @@ export class App {
       requestAnimationFrame(() => this.placeArrivalCard(placementRun));
       return;
     }
-    if (mode === "guide" && ins) hud.append(this.guideBox(ins.text));
+    if (mode === "guide" && ins) hud.append(this.guideBox(ins));
     if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
     let modeButtons = row;
@@ -1828,15 +1844,15 @@ export class App {
     if ((this.arrived || this.root.classList.contains("arrival"))) { this.renderHud(); return; }
     const pause = hud.querySelector<HTMLButtonElement>("button.guide-pause");
     if (this.explorer.currentMode !== "guide" || !pause) { this.renderHud(); return; }
-    const ins = this.s.instructions[this.s.activeInstruction];
+    const ins = this.guideHudInstruction();
     const cur = hud.querySelector(".hud-instruction");
     if (!ins) hud.querySelector(".hud-line")?.remove();
     else if (cur) {
       const old = hud.querySelector(".hud-line");
-      const replacement = this.guideBox(ins.text);
+      const replacement = this.guideBox(ins);
       old?.replaceWith(replacement);
     }
-    else hud.prepend(this.guideBox(ins.text));
+    else hud.prepend(this.guideBox(ins));
     pause.textContent = this.explorer.guidePaused ? this.t.resume : this.t.pause;
     this.syncGuideStep();
     this.announceInstruction();
@@ -1848,9 +1864,16 @@ export class App {
   private escalatorSpans: PaceSpan[] = [];
   private escalatorSpan: PaceSpan | undefined;
 
-  /** Announce the guide's active instruction once per change (not per progress tick); forgotten outside the guide. */
+  private guideHudInstruction(): Instruction | undefined {
+    const end = this.s.instructions.at(-1);
+    // Guide distance and route length are summed in different coordinate frames.
+    if (end?.modeledEnd && this.guideS >= this.guidePace.totalM - 10 - 1e-6) return end;
+    return this.s.instructions[this.s.activeInstruction];
+  }
+
+  /** Announce the displayed instruction once per change; forgotten outside the guide. */
   private announceInstruction(): void {
-    const ins = this.explorer.currentMode === "guide" ? this.s.instructions[this.s.activeInstruction] ?? null : null;
+    const ins = this.explorer.currentMode === "guide" ? this.guideHudInstruction() ?? null : null;
     if (ins === this.spokenInstruction) return;
     this.spokenInstruction = ins;
     if (!ins) return;
@@ -1858,9 +1881,8 @@ export class App {
   }
 
   /** The guide's current step or arrival card. */
-  private guideBox(text: string): HTMLElement {
+  private guideBox(ins: Instruction): HTMLElement {
     const box = el("div", "hud-line");
-    const ins = this.s.instructions[this.s.activeInstruction]!;
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
     if (this.escalatorSpan && !this.arrived) {
@@ -1878,9 +1900,9 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card = this.arrived && this.seibuGuide ? { line: text, detail: null }
+    const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
-      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true });
+      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
@@ -1891,7 +1913,14 @@ export class App {
       if (!card.detail && !overflow) return;
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
-      const label = el("span", "guide-card-line", card.line);
+      const label = el("span", "guide-card-line");
+      const distanceIndex = card.distance === undefined ? -1 : card.line.indexOf(card.distance);
+      const compactLabel = card.distance === undefined ? [card.line] : [
+        el("span", "guide-card-action", card.line.slice(0, distanceIndex)),
+        el("span", "guide-card-distance", card.distance),
+        el("span", "guide-card-action", card.line.slice(distanceIndex + card.distance.length)),
+      ];
+      label.append(...compactLabel);
       const icon = el("span", "guide-card-icon", "ⓘ");
       icon.setAttribute("role", "img");
       icon.setAttribute("aria-label", this.t.dataNotes);
@@ -1899,7 +1928,7 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.textContent = open ? card.detail ?? card.line : card.line;
+        label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel));
       });
       instruction.replaceWith(button);
     });
@@ -1942,7 +1971,8 @@ export class App {
     this.explorer.setArrivalBeacon(false);
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], this.s.destination?.id ?? null);
+    const destination = this.s.instructions.at(-1)?.modeledEnd ? null : this.s.destination?.id ?? null;
+    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], destination);
   }
 
   /** Per guide run: where each instruction starts (m), the first one the guide shows, and how far the guide has got. */
@@ -2022,6 +2052,7 @@ export class App {
   private onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void {
     // Guide time stops while paused and at arrival (the guide stays in guide mode there; Previous must not read that as time spent).
     this.insClock.tick(performance.now(), !this.explorer.guidePaused && !this.arrived && !p.done);
+    const previousCue = this.guideHudInstruction();
     this.guideS = p.s;
     {
       const span = this.escalatorSpans.find((s) => s.fromS <= p.s && p.s < s.toS);
@@ -2051,6 +2082,8 @@ export class App {
       this.explorer.setArrivalBeacon(this.arrived);
       this.updateGuideHud();
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === next));
+    } else if (previousCue !== this.guideHudInstruction()) {
+      this.updateGuideHud();
     }
   }
 

@@ -19,6 +19,15 @@ describe("station asset fence for GLB dependencies", () => {
     expect(resolve("blob:http://localhost/123")).toBe("blob:http://localhost/123");
   });
 
+  it("accepts a station asset URL registered after the fence was created", () => {
+    const assets = new Map(urls);
+    const resolve = fencedUrlResolver(assets);
+    const uri = "assets/hero-zones/b1/b1-lightmap.jpg";
+    const url = "http://localhost/assets/b1-lightmap-GFjPNFBN.jpg";
+    assets.set(uri, url);
+    expect(resolve(url)).toBe(url);
+  });
+
   it("refuses escapes to other stations, absolute paths, remote URLs and unknown files", () => {
     const refused: string[] = [];
     const resolve = fencedUrlResolver(urls, refused);
