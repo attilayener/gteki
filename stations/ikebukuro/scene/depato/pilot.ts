@@ -130,7 +130,17 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
           { point: [83.6, -116.4], listing: 8, facing: -1 }, // Samantha Vega
         ],
       },
-      "1F": { display: "categories", finish: "retail-tile", directory: "framed", features: [] },
+      "1F": {
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // Face the street arrival, with the route to the stair clear between the two runs.
+        features: [
+          { point: [99.3, -116.8], listing: 0, facing: 1 }, // CASETiFY STUDiO
+          { point: [98.5, -121.2], listing: 1, facing: 1 }, // POTR
+          { point: [94.5, -118.2], listing: 2, facing: 1 }, // Ground Y
+          { point: [93.9, -122.6], listing: 3, facing: 1 }, // Aíam
+          { point: [96.2, -109.5], listing: 4, facing: 1 }, // JTB
+        ],
+      },
     } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
       (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i) } });
