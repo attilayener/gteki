@@ -365,6 +365,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         tile.generateMipmaps=true;tile.anisotropy=4;tile.needsUpdate=true;textures.push(tile);
         fm.color.set(floorColor??"#ffffff");fm.map=tile;
       }
+      // Preserve the floor contrast under the shared next grade.
+      if(parcoMain||pparco||lumine)fm.color.multiplyScalar(0.7);
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
         const positions=g.getAttribute("position"), normals=g.getAttribute("normal"), colors:number[]=[];
