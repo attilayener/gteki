@@ -15,7 +15,8 @@ it("draws the next-mode cat fully opaque at the desktop and phone Walk clearance
   const gltf = await new GLTFLoader().register(() => ({
     name: "geometry-only", loadTexture: async () => new THREE.Texture(),
   })).parseAsync(asset.buffer, "");
-  const explorer = Object.assign(Object.create(Explorer.prototype) as Explorer, {
+  const explorer = Object.create(Explorer.prototype) as Explorer;
+  Object.assign(explorer, {
     previewNext: new URLSearchParams("?next=1").get("next") === "1",
     catAvatar: true, firstPerson: false, cameraFade: 1, camera: new THREE.PerspectiveCamera(),
     avatar: new THREE.Group(), qaAvatarFade: null,
