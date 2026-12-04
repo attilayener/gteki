@@ -99,7 +99,7 @@ const luminePlan = () => depatoLayout({
   entrances: [{ level: "1F", point: lumineDoor, outsideNode: lumineStreet, inward: lumineInward }],
   floorTreatments: {
     "1F": {
-      palette: { accent: "#285a83", band: "#adcbe4", floor: "limestone" },
+      palette: { accent: "#285a83", band: "#adcbe4", floor: "taupe" },
       display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
       // Two facing runs leave the west-door crosswalk and the stair approach open.
       features: [

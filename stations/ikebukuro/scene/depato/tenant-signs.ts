@@ -8,7 +8,7 @@ import type { depatoFrontages } from "./layout.ts";
 export function buildTenantSigns(
   THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: ReturnType<typeof depatoFrontages>["counters"],
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY, fragranceFasciaY = showcaseFasciaY,
-  uniform = false,
+  uniform = false, lumineFirstFloor = false,
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
   const retail = uniform || bays.some(bay => bay.kind !== undefined);
@@ -24,7 +24,7 @@ export function buildTenantSigns(
     return page;
   };
   const openFashion = (bay: typeof bays[number]) => uniform && !bay.kind && bay.display === "fashion";
-  const faces = bays.flatMap(bay => !bay.dressed && !bay.kind && !openFashion(bay)
+  const faces = bays.flatMap(bay => (lumineFirstFloor && bay.dressed) || (!bay.dressed && !bay.kind && !openFashion(bay))
     ? [{ bay, end: false }]
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
@@ -113,6 +113,11 @@ export function buildTenantSigns(
       page.ends.push(geometry);
     } else {
       const openDisplay = openFashion(bay);
+      if (lumineFirstFloor && bay.dressed) {
+        const reverse = geometry.clone().rotateY(-bay.facing * Math.PI / 2);
+        reverse.translate(bay.x - bay.facing * 0.514, signY, bay.z);
+        page.ends.push(reverse);
+      }
       if (openDisplay) {
         // These low displays are open on both sides of the counter row.
         const reverse = geometry.clone().rotateY(-bay.facing * Math.PI / 2);

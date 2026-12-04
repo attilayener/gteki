@@ -47,7 +47,7 @@ export function fasciaHeight(clear: number, showcase = false, fragrance = false)
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
-  parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [],
+  parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumineFirstFloor = false,
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
@@ -166,7 +166,7 @@ export function buildFrontageDisplay(
         box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
         box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         if (kind === "boutique" && palette) {
-          apparel(box, -0.58, span, apparelVariant(tenant!.ja), caseTones);
+          apparel(box, -0.58, span, lumineFirstFloor ? 0 : apparelVariant(tenant!.ja), caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -238,22 +238,46 @@ export function buildFrontageDisplay(
       const base = phone ? 0.57 : 0.55;
       box(0, base / 2, 0, 1.04, base, caseSpan, wall ?? "#f4e6cf");
       if (palette) {
+        const canopyDepth = lumineFirstFloor ? 0.28 : fasciaDepth;
         box(0, 0.034, 0, 1.05, 0.068, caseSpan, trim);
         box(0, 0.57, 0, 1.04, 0.035, caseSpan, trim);
         box(0.51, 0.93, 0, 0.024, 0.025, caseSpan, trim);
-        box(-0.02, signY, 0, 0.98, fasciaDepth, caseSpan, palette.band);
-        box(-0.02, signY + fasciaDepth / 2, 0, 0.986, 0.018, caseSpan, trim);
+        box(-0.02, signY, 0, 0.98, canopyDepth, caseSpan, palette.band);
+        box(-0.02, signY + canopyDepth / 2, 0, 0.986, 0.018, caseSpan, trim);
         for (const side of [-1, 1]) {
           const edge = side * (caseSpan / 2 - 0.04);
-          const top = signY - fasciaDepth / 2;
+          const top = signY - canopyDepth / 2;
           box(-0.47, top / 2 + 0.29, edge, 0.06, top - 0.58, 0.06, trim);
           box(0, 0.93, edge, 1.04, 0.025, 0.03, trim);
           box(0.51, 0.75, edge, 0.024, 0.35, 0.03, trim);
         }
-        box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
         const apples = tenantCategory === "Japanese Candied apple";
         const coffee = tenantCategory === "カフェ";
         const crepes = tenantCategory === "クレープリー";
+        if (lumineFirstFloor) {
+          box(-0.22, 0.655, 0, 0.56, 0.17, caseSpan - 0.06, "#ded7cc");
+          const items = phone ? 8 : 11;
+          for (const [dx, shelfY, height, stagger] of [[0.29, 0.59, 0.21, 0.2], [-0.17, 0.74, 0.16, -0.2]] as const) {
+            for (let j = 0; j < items; j++) {
+              const dz = (j - (items - 1) / 2 + stagger) * caseSpan / (items + 1);
+              const tone = tones[j % tones.length]!;
+              const w = caseSpan / (items + 1) * 0.78;
+              if (coffee) {
+                box(dx, shelfY + height / 2, dz, 0.17, height, w * 0.78, tone);
+                box(dx, shelfY + height, dz, 0.19, 0.03, w * 0.86, retailShell.wall);
+              } else if (crepes) {
+                box(dx, shelfY + height / 2, dz, 0.10, height, w * 0.76, tone, 1, 0.22);
+                box(dx, shelfY + height - 0.026, dz + 0.018, 0.12, 0.07, w, retailShell.wall, 1, 0.22);
+              } else {
+                box(dx, shelfY + height / 2, dz, 0.22, height, w, tone);
+                box(dx, shelfY + height - 0.043, dz, 0.222, 0.024, w + 0.002, retailShell.wall);
+                box(dx, shelfY + height + 0.012, dz, 0.15, 0.026, w * 0.74, tone);
+              }
+            }
+          }
+          return;
+        }
+        box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
         const items = phone ? 5 : 9;
         for (const [dx, shelfY] of [[0.29, 0.59], [-0.16, 0.71]] as const) {
           for (let j = 0; j < items; j++) {
