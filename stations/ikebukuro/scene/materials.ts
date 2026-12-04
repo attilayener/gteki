@@ -338,7 +338,7 @@ interface CladSpec {
 const f4 = (n: number) => n.toFixed(4);
 const v3 = (c: [number, number, number]) => `vec3(${f4(c[0])}, ${f4(c[1])}, ${f4(c[2])})`;
 
-function cladGlsl(c: CladSpec, centralWall: boolean): string {
+function cladGlsl(c: CladSpec, centralWall: boolean, eastWear: boolean): string {
   const bandUse = centralWall ? "(useF - central)" : "useF";
   const band = c.band
     ? /* glsl */ `
@@ -396,6 +396,16 @@ float gtEnvBoost = ${f4(c.panelEnv)};
   ${band}
   ${centralWall ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.28, 1.13, .86), central);\n  " : ""}diffuseColor.rgb *= 1.0 - ${seamDark} * seam;
   ${kick}
+  ${eastWear ? `
+  // The wall runs bounding the East Exit bay, at the B1 walking level.
+  if (vWP.x > 87.5 && vWP.x < 105.5 && vWP.z > -34.0 && vWP.z < -16.0
+      && abs(vWP.y - pc.y - 27.79) < 0.20) {
+    float bay = smoothstep(87.5, 89.0, vWP.x) * (1.0 - smoothstep(104.0, 105.5, vWP.x)) * useF;
+    float grime = (1.0 - smoothstep(0.08, 0.30, pc.y)) * bay * (1.0 - kickM);
+    float lowGrout = seam * bay * (1.0 - kickM) * (1.0 - smoothstep(0.95, 1.30, pc.y));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.56, 0.49, 0.41), grime) * (1.0 - 0.46 * lowGrout);
+    roughnessFactor = mix(roughnessFactor, 0.76, grime);
+  }` : ""}
 
   vec3 gU = gtGrad(normal, -vViewPosition, pc.x);
   vec3 gV = gtGrad(normal, -vViewPosition, pc.y);
@@ -433,7 +443,7 @@ float gtEnvBoost = 1.0;
 }
 `;
 
-const floorGlsl = /* glsl */ `
+const floorGlsl = (eastWear: boolean) => /* glsl */ `
 float gtEnvBoost = 1.0;
 {
   vec2 q = vWP.xz;
@@ -441,12 +451,25 @@ float gtEnvBoost = 1.0;
   float m1 = gtNoise(q * 0.07), m2 = gtNoise(q * 0.33 + 11.0), m3 = gtNoise(q * 1.9 + 3.0);
   diffuseColor.rgb *= 1.0 + 0.07 * (m1 - 0.5) + 0.05 * (m2 - 0.5) + 0.03 * (m3 - 0.5) * aaM;
   roughnessFactor = clamp(roughnessFactor * (1.0 + 0.5 * (m2 - 0.5)), 0.05, 1.0);
+  ${eastWear ? `
+  if (q.x > 87.5 && q.x < 104.5 && abs(vWP.y - 27.79) < 0.16) {
+    // Exit 35 walking line bends at e_hall (92, 27 ENU).
+    float along = q.x - 92.0;
+    float centre = 27.0 + max(-along, 0.0) * 0.429 + max(along, 0.0) * 0.194;
+    float across = abs(-q.y - centre + (m2 - 0.5) * 0.28);
+    float lane = (1.0 - smoothstep(0.88, 2.0, across))
+      * smoothstep(87.5, 90.5, q.x) * (1.0 - smoothstep(102.0, 104.5, q.x));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.65, 0.62, 0.57), lane);
+    float dull = lane * (0.74 + 0.24 * m3);
+    roughnessFactor = mix(roughnessFactor, 0.79, dull);
+    gtEnvBoost *= 1.0 - 0.58 * dull;
+  }` : ""}
 }
 `;
 
 type Kind = "floor" | "wall" | "column" | "ceiling" | "stairs";
 
-function patchLit(m: THREE_NS.MeshStandardMaterial, kind: Kind, relief: number, clad?: CladSpec, evenCeilingFill = false, centralWall = false) {
+function patchLit(m: THREE_NS.MeshStandardMaterial, kind: Kind, relief: number, clad?: CladSpec, evenCeilingFill = false, centralWall = false, eastWear = false) {
   const isClad = kind === "wall" || kind === "column";
   const gain = LIGHTMAP_BALANCE[kind === "column" ? "barriers" : kind] ?? 1;
   const isStair = kind === "stairs";
@@ -461,7 +484,7 @@ vVert = 1.0 - step(0.5, abs(normal.y));
 vPanelUv = vec2(uv.x, mix(uv.y, gtW.y - aFloorY, gtOk * vVert));` : ""}
 ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
   const fHead = GLSL_COMMON + (isClad ? "varying vec2 vPanelUv;\nvarying float vFloorOk;\nvarying float vVert;\n" : "") + (isStair ? "varying float vNose;\nvarying float vVert;\n" : "");
-  const fBody = isClad && clad ? cladGlsl(clad, centralWall) : isStair ? stairGlsl : kind === "floor" ? floorGlsl : "float gtEnvBoost = 1.0;\n";
+  const fBody = isClad && clad ? cladGlsl(clad, centralWall, eastWear) : isStair ? stairGlsl : kind === "floor" ? floorGlsl(eastWear) : "float gtEnvBoost = 1.0;\n";
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>\n${vHead}`)
@@ -471,7 +494,7 @@ ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${fBody}`)
       .replace("#include <lights_fragment_end>", glslReliefEnd(relief, gain, evenCeilingFill));
   };
-  m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}`;
+  m.customProgramCacheKey = () => `gteki-ikebukuro-${kind}-3${evenCeilingFill ? "-even-fill" : ""}${eastWear ? "-east-wear" : ""}`;
 }
 
 const WALL_CLAD: CladSpec = {
@@ -698,8 +721,8 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     ? { ...fromPack(packs.shopfront, 0.18), ...(packs.shopfront.map ? { emissiveMap: packs.shopfront.map } : {}) }
     : { map: shopMap, emissiveMap: shopMap };
   const shopRough = (r: number): THREE_NS.MeshStandardMaterialParameters => (packs.shopfront?.roughnessMap ? {} : { roughness: r });
-  patchLit(floor, "floor", 0.9);
-  patchLit(wall, "wall", 0.9, WALL_CLAD);
+  patchLit(floor, "floor", 0.9, undefined, false, false, previewNext);
+  patchLit(wall, "wall", 0.9, WALL_CLAD, false, false, previewNext);
   patchLit(ceiling, "ceiling", 0.6, undefined, evenCeilingFill);
   patchLit(stairs, "stairs", 0.8);
   patchLit(barriers, "column", 0.9, COLUMN_CLAD);
@@ -726,7 +749,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
   return {
     byRole,
     setCentralWallFinish() {
-      patchLit(wall, "wall", 0.9, WALL_CLAD, false, true);
+      patchLit(wall, "wall", 0.9, WALL_CLAD, false, true, previewNext);
     },
     setLightmap(t, intensity) {
       for (const m of lit) {
