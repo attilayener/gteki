@@ -81,9 +81,19 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # bones added and reweighted, animation clips authored.
 # The build script tools/blender/character/build_cat_fripouille.py stays Apache-2.0 code.
 [[annotations]]
-path = ["apps/web/public/avatars/cat.glb", "apps/web/public/avatars/cat.provenance.json", "assets/library/source/cat-fripouille/**"]
+path = ["assets/library/source/cat-fripouille/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# The shipped avatar uses the Fripouille credit above and Sphynx Cat by https://animalanimator.com.
+# Source: https://animalanimator.com/the-ultimate-sphinx-cat-reference-for-animal-animators/
+# Licence: https://creativecommons.org/licenses/by/4.0/
+# GTEki contributors retargeted the Sphynx Cat clips onto the Fripouille mesh.
+[[annotations]]
+path = ["apps/web/public/avatars/cat.glb", "apps/web/public/avatars/cat.provenance.json"]
+precedence = "override"
+SPDX-FileCopyrightText = ["guillaume bolis", "Sphynx Cat by https://animalanimator.com", "modifications GTEki contributors"]
 SPDX-License-Identifier = "CC-BY-4.0"
 
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------

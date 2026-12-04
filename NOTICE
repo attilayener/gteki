@@ -319,6 +319,13 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        removed), skeleton re-derived and bones renamed, ear bones added and
        reweighted, animation clips authored.
 
+   4.15 Cat protagonist gait clips (#1830) - CC-BY-4.0
+       Sphynx Cat by https://animalanimator.com
+       Source: https://animalanimator.com/the-ultimate-sphinx-cat-reference-for-animal-animators/
+       Licence: https://creativecommons.org/licenses/by/4.0/
+       Modification notice: GTEki contributors retargeted the Idle, Walk, Trot,
+       and Gallop animation clips onto the Fripouille mesh.
+
 5. NOTO SANS JP - SIL Open Font License 1.1 (OFL-1.1)
    © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
    Upstream: https://github.com/notofonts/noto-cjk/tree/Sans2.004

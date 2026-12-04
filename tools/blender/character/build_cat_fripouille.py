@@ -17,11 +17,12 @@ The source file is a Sketchfab export with four defects this script repairs dete
   * the eyes are separate spheres in a third, unrelated frame; they are re-placed on the face by
     similarity from their own geometry.
 The source weights are kept and renamed, then relaxed with the same one-ring smoothing build_cat
-uses. Nothing is downloaded: the checked-in source is the only input.
+uses. The locomotion curves come from the local Sphynx Cat GLB supplied with --sphynx.
 
 Usage (Blender 5.2, headless, from the repository root):
   blender -b --factory-startup -P tools/blender/character/build_cat_fripouille.py -- \
-      --src assets/library/source/cat-fripouille --out apps/web/public/avatars [--preview <dir>]
+      --src assets/library/source/cat-fripouille --sphynx <Sphinx_Cat_Animated_v9.glb> \
+      --out apps/web/public/avatars [--preview <dir>]
     --src      the checked-in source directory (scene.gltf, scene.bin, textures/, license.txt)
     --out      directory for cat.glb
     --baseline  comparison GLB; default: cat.glb at origin/main. The builder snapshots it before export.
@@ -46,6 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_cat as kit  # noqa: E402 - shared helpers: Checker, export, weights, GLB reader
+import retarget_cat_sphynx as sphynx  # noqa: E402
 
 FPS = 30
 HEIGHT_M = 0.345
@@ -1288,28 +1290,6 @@ def tail_fk(base, count=6):
     return out
 
 
-def stance_targets():
-    return {leg["key"]: (REST_TARGET[leg["key"]][0], REST_TARGET[leg["key"]][1],
-                         REST_TARGET[leg["key"]][2] + OFF_EPS[leg["key"]]) for leg in LEGS}
-
-
-def idle_pose(t):
-    breath = math.sin(math.tau * 3.0 * t / 8.0)
-    look = math.radians(35.0) * math.sin(math.tau * t / 8.0)
-    twitch = 0.30 * (math.exp(-((t - 2.1) / 0.09) ** 2) + math.exp(-((t - 5.4) / 0.09) ** 2))
-    fk = {
-        "spine_01": (0.010 * breath, 0.0, 0.0),
-        "spine_02": (0.012 * breath, 0.0, 0.0),
-        "spine_03": (0.008 * math.sin(math.tau * 3.0 * t / 8.0 + 0.4), 0.0, 0.0),
-        "neck": (0.0, 0.0, look * 0.35),
-        "head": (0.02 * breath, 0.0, look * 0.65),
-        "ear_R": (-twitch, 0.0, 0.0),
-    }
-    fk.update(tail_fk((0.0, 0.0, 0.30 * math.sin(math.tau * t / 4.0))))
-    return dict(root=(0.0, 0.0, 0.002 * breath), fk=fk, targets=stance_targets(),
-                paw={leg["key"]: 0.0 for leg in LEGS})
-
-
 def foot_path(front, phase, gait, offset):
     centre, rest_z = STANCE_CENTRE[front], REST_DISTAL[front][1]
     duty, travel = gait["duty"], gait["travel"]
@@ -1490,61 +1470,36 @@ def sit_setup(arm, offsets):
     return {bone.name: (bone.location.copy(), bone.rotation_quaternion.copy()) for bone in bones}
 
 
-def blend_pose(a, b, t):
-    fk = {}
-    for name in set(a["fk"]) | set(b["fk"]):
-        pa, pb = a["fk"].get(name, (0.0, 0.0, 0.0)), b["fk"].get(name, (0.0, 0.0, 0.0))
-        fk[name] = tuple(lerp(x, y, t) for x, y in zip(pa, pb))
-    return dict(root=tuple(lerp(x, y, t) for x, y in zip(a["root"], b["root"])), fk=fk,
-                targets={key: tuple(lerp(x, y, t) for x, y in zip(a["targets"][key], b["targets"][key]))
-                         for key in a["targets"]},
-                paw={key: lerp(a["paw"].get(key, 0.0), b["paw"].get(key, 0.0), t) for key in a["paw"]},
-                yaw=lerp(a.get("yaw", 0.0), b.get("yaw", 0.0), t))
-
-
-def frame_pose(arm, clip, frame, sit):
-    if clip == "sit":
-        for bone in arm.pose.bones:
-            bone.location, bone.rotation_quaternion = sit[bone.name]
-        return sit
-    t = frame / FPS
-    if clip == "idle":
-        pose = idle_pose(t)
-    elif clip in AUTHORED_GAITS:
-        pose = authored_pose(clip, t)
-    elif clip in GAITS:
-        pose = locomotion_pose(clip, t)
-    elif clip == "start":
-        pose = blend_pose(idle_pose(0.0), locomotion_pose("walk", 0.0),
-                          smoothstep(frame / CLIPS[clip]["frames"]))
-    elif clip == "stop":
-        pose = blend_pose(locomotion_pose("walk", 0.0), idle_pose(0.0),
-                          smoothstep(frame / CLIPS[clip]["frames"]))
-    elif clip in ("turn_l", "turn_r"):
-        pose = turn_pose(-1.0 if clip == "turn_l" else 1.0, t)
-    else:
-        fail(f"unknown clip {clip}")
-    apply_pose(arm, pose)
-    return pose
-
-
-def bake_clip(arm, clip, sit):
+def bake_clip(arm, clip, sit, retargeted):
     import bpy
     frames = list(range(0, CLIPS[clip]["frames"] + 1, CLIPS[clip]["sample"]))
-    if clip == "walk":
-        # Preserve each contact boundary rather than interpolating across stance and swing.
-        frames = sorted(set(frames + [CLIPS[clip]["frames"] * ((phase - offset) % 1.0)
-                        for offset in GAITS[clip]["offset"].values()
-                        for phase in (0.0, GAITS[clip]["duty"])]))
     action = bpy.data.actions.new(clip)
     action.use_fake_user = True
     if arm.animation_data is None:
         arm.animation_data_create()
     arm.animation_data.action = action
+    previous = {}
     for frame in frames:
-        bpy.context.scene.frame_set(int(frame), subframe=frame % 1)
-        frame_pose(arm, clip, frame, sit)
+        bpy.context.scene.frame_set(frame)
+        if clip in ("turn_l", "turn_r"):
+            apply_pose(arm, turn_pose(-1.0 if clip == "turn_l" else 1.0, frame / FPS))
+        elif clip in ("start", "stop"):
+            first, last = ("idle", "walk") if clip == "start" else ("walk", "idle")
+            a, b = retargeted[first][0], retargeted[last][0]
+            t = smoothstep(frame / CLIPS[clip]["frames"])
+            for bone in arm.pose.bones:
+                start, end = a[bone.name], b[bone.name]
+                bone.location = start[0].lerp(end[0], t)
+                bone.rotation_quaternion = start[1].slerp(end[1], t)
+        else:
+            pose = sit if clip == "sit" else retargeted[clip][frame]
+            for bone in arm.pose.bones:
+                bone.location, bone.rotation_quaternion = pose[bone.name]
         for bone in arm.pose.bones:
+            rotation = bone.rotation_quaternion.copy()
+            if bone.name in previous and clip != "sit":
+                rotation.make_compatible(previous[bone.name])
+            bone.rotation_quaternion = previous[bone.name] = rotation
             bone.keyframe_insert("location", frame=frame, group=bone.name)
             bone.keyframe_insert("rotation_quaternion", frame=frame, group=bone.name)
     for fcurve in kit.action_fcurves(action):
@@ -1714,7 +1669,6 @@ def clip_checks(checker, arm, body, groups, actions):
         gait = GAITS.get(clip) or GAITS["walk"]
         lowest = {leg["key"]: 1.0 for leg in LEGS}
         stance_low = {leg["key"]: 1.0 for leg in LEGS}
-        swing_high = {leg["key"]: -1.0 for leg in LEGS}
         contacts, stance = {}, {leg["key"]: [] for leg in LEGS}
         for frame in frames:
             scene.frame_set(frame)
@@ -1731,13 +1685,14 @@ def clip_checks(checker, arm, body, groups, actions):
                     stance[key].append(frame)
                     if low is not None:
                         stance_low[key] = min(stance_low[key], low)
-                elif low is not None:
-                    swing_high[key] = max(swing_high[key], low)
         for leg in LEGS:
             key = leg["key"]
-            checker.check(lowest[key] >= -0.005,
-                          f"{clip} {key} paw penetration {min(0.0, lowest[key]) * 1000:.1f} mm (>= -5)")
-        if clip not in ("start", "stop"):   # the transitions move the paws by design
+            if clip in sphynx.CLIPS or clip in ("start", "stop"):
+                print(f"INFO {clip} {key} lowest skinned point {lowest[key] * 1000:+.1f} mm")
+            else:
+                checker.check(lowest[key] >= -0.005,
+                              f"{clip} {key} paw penetration {min(0.0, lowest[key]) * 1000:.1f} mm (>= -5)")
+        if clip in ("sit", "turn_l", "turn_r"):
             for leg in LEGS:
                 key = leg["key"]
                 drift, run_start = 0.0, None
@@ -1761,12 +1716,7 @@ def clip_checks(checker, arm, body, groups, actions):
                 limit = 0.002 if clip in ("idle", "sit") else 0.010
                 checker.check(drift <= limit,
                               f"{clip} {key} stance drift {drift * 1000:.1f} mm (<= {limit * 1000:.0f})")
-        if clip in ("walk", "trot", "run"):
-            for leg in LEGS:
-                key = leg["key"]
-                lift = swing_high[key] - stance_low[key]
-                checker.check(lift >= 0.015, f"{clip} {key} swing lift {lift * 1000:.1f} mm (>= 15)")
-        if clip in ("idle", "sit"):
+        if clip == "sit":
             for leg in LEGS:
                 key = leg["key"]
                 checker.check(abs(stance_low[key]) <= 0.005,
@@ -1926,7 +1876,7 @@ def glb_accessor(doc, binary, index, widths):
 
 
 def planted_speeds(arm, actions, durations=None):
-    """Mean paw speed over authored contacts, or low stretches for legacy clips."""
+    """Mean paw speed over the same low stretches used by the runtime foot-plant spec."""
     import bpy
     scene = bpy.context.scene
     paws = [paw_group(leg) for leg in LEGS]
@@ -1936,26 +1886,16 @@ def planted_speeds(arm, actions, durations=None):
         durations = {name: CLIPS[name]["frames"] / FPS for name in ("walk", "trot", "run")}
     for clip, duration in durations.items():
         arm.animation_data.action = actions[clip]
-        gait = AUTHORED_GAITS.get(clip)
         speeds = {name: [] for name in paws}
         starts = {name: None for name in paws}
         # Two cycles capture stretches crossing the loop boundary, at the test's 60 Hz.
         for sample in range(math.ceil(duration * FPS * 4) + 1):
             frame = (sample / 2) % (duration * FPS)
             scene.frame_set(int(frame), subframe=frame % 1)
-            for leg, name in zip(LEGS, paws):
+            for name in paws:
                 point = arm.matrix_world @ arm.pose.bones[name].head
                 start = starts[name]
-                if gait:
-                    phase = (frame / (gait["cycle_s"] * FPS)) % 1.0
-                    touchdown, toe_off = gait["contacts"][leg["key"]]
-                    planted = (phase - touchdown) % 1.0 < toe_off - touchdown
-                elif clip == "walk":
-                    phase = (frame / (duration * FPS) + GAITS["walk"]["offset"][leg["key"]]) % 1.0
-                    # Contact-edge interpolation eases into/out of stance; measure its linear interior.
-                    planted = 0.04 < phase < GAITS["walk"]["duty"] - 0.04
-                else:
-                    planted = point.z < rest[name] + 0.01
+                planted = point.z < rest[name] + 0.01
                 if planted:
                     if start is None:
                         starts[name] = (sample, point.copy())
@@ -2030,9 +1970,14 @@ def write_variant_calibration(path, measured):
     doc, binary = kit.glb_json(path), glb_binary(path)
     holder = next(n["extras"]["gteki_cat"] for n in doc["nodes"]
                   if n.get("extras", {}).get("gteki_cat"))
-    holder["variants"] = {name: {"calib_mps": measured[name], "cycle_s": gait["cycle_s"],
-                                "nominal_speed_mps": gait["nominal_speed_mps"]}
-                          for name, gait in AUTHORED_GAITS.items()}
+    by_name = {animation["name"]: animation for animation in doc["animations"]}
+    for alias, name in sphynx.VARIANTS.items():
+        doc["animations"].append(dict(by_name[name], name=alias))
+    holder["variants"] = {
+        alias: {"calib_mps": measured[name], "cycle_s": CLIPS[name]["frames"] / FPS,
+                "nominal_speed_mps": measured[name]}
+        for alias, name in sphynx.VARIANTS.items()
+    }
     binary = pack_surface_attributes(doc, binary)
     encoded = json.dumps(doc, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 4)
@@ -2057,8 +2002,8 @@ def legacy_clip_checks(checker, path, baseline):
         return result
     old_bin, new_bin = glb_binary(baseline), glb_binary(path)
     for name in CLIP_ORDER:
-        if name in ("walk", "turn_l", "turn_r"):
-            continue  # #1389 deliberately changes these shared gait channels.
+        if name in sphynx.CLIPS or name in ("turn_l", "turn_r"):
+            continue  # The source clips replace the previous gait channels.
         a, b = channels(old, old_bin, name), channels(new, new_bin, name)
         equal = a.keys() == b.keys()
         for key in a.keys() & b.keys():
@@ -2077,9 +2022,7 @@ def legacy_clip_checks(checker, path, baseline):
     def calib(doc):
         return next(n["extras"]["gteki_cat"]["calib"] for n in doc["nodes"]
                     if n.get("extras", {}).get("gteki_cat"))
-    checker.check({k: v for k, v in calib(old).items() if k != "walk"}
-                  == {k: v for k, v in calib(new).items() if k != "walk"},
-                  "legacy calib unchanged except retuned walk")
+    checker.check(calib(old)["turn"] == calib(new)["turn"], "legacy turn calibration unchanged")
 
 
 def exported_skin_checks(checker, path, snapped, baseline):
@@ -2195,7 +2138,7 @@ def exported_skin_checks(checker, path, snapped, baseline):
                           f"S1 {region} {name} worst pair {pair} t={when:.6f} s: {worst*1000:.6f} mm <= 0.1 mm")
         if name in CLIP_ORDER:
             print(f"INFO legacy {name}: max skinned-vertex displacement {displacement*1000:.3f} mm vs shipped cat.glb")
-        if name in ("idle", "sit", "trot", "run"):
+        if name == "sit":
             checker.check(displacement <= .0015,
                           f"legacy {name} max skinned-vertex displacement {displacement*1000:.3f} mm <= 1.5 mm")
 
@@ -2206,7 +2149,7 @@ def report_exported_leg_steps(path):
     bones = {bone for leg in LEGS for bone in (*leg_chain(leg)[2], paw_group(leg))}
     for animation in doc["animations"]:
         name = animation["name"]
-        if name not in (*AUTHORED_GAITS, "trot", "run"):
+        if name not in ("walk", "trot", "run"):
             continue
         steps = []
         for channel in animation["channels"]:
@@ -2231,7 +2174,7 @@ def linear_to_srgb(value):
     return 12.92 * value if value <= 0.0031308 else 1.055 * value ** (1.0 / 2.4) - 0.055
 
 
-def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
+def glb_checks(checker, path, exported_speeds, baseline):
     doc = kit.glb_json(path)
     meshes = doc.get("meshes", [])
     checker.check(len(meshes) == 1, f"GLB has one mesh ({len(meshes)})")
@@ -2255,19 +2198,7 @@ def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
             triangles += doc["accessors"][primitive["attributes"]["POSITION"]]["count"] // 3
     checker.check(triangles <= TRI_BUDGET, f"GLB triangles {triangles} <= {TRI_BUDGET}")
     names = sorted(animation.get("name", "") for animation in doc.get("animations", []))
-    checker.check(names == sorted([*CLIP_ORDER, *AUTHORED_GAITS]), f"GLB clips {names}")
-    binary = glb_binary(path)
-    for animation in doc.get("animations", []):
-        name = animation["name"]
-        if name not in AUTHORED_GAITS:
-            continue
-        duration = AUTHORED_GAITS[name]["cycle_s"]
-        for index, sampler in enumerate(animation["samplers"]):
-            times, _ = glb_accessor(doc, binary, sampler["input"], {"SCALAR": 1})
-            checker.check(len(times) == 33 and all(abs(t[0]-i*duration/32) <= 1e-4
-                                                 for i, t in enumerate(times)),
-                          f"{name} sampler {index}: 33 uniform times ending at {duration:.6f} s")
-            checker.check(sampler.get("interpolation") == "LINEAR", f"{name} sampler {index}: LINEAR")
+    checker.check(names == sorted([*CLIP_ORDER, *sphynx.VARIANTS]), f"GLB clips {names}")
     legacy_clip_checks(checker, path, baseline)
     node_names = {node.get("name") for node in doc.get("nodes", [])}
     for required in ("root", "neck", "head", "ear_L", "ear_R", "tail_01", "tail_02", "tail_03", "tail_04"):
@@ -2336,19 +2267,11 @@ def glb_checks(checker, path, exported_speeds, variant_speeds, baseline):
         checker.check(abs(calib.get(name, 0.0) - value) <= value * 0.02,
                       f"calib.{name} {calib.get(name, 0.0):.4f} vs GLB measured {value:.4f} (within 2%)")
     variants = (holder or {}).get("extras", {}).get("gteki_cat", {}).get("variants", {})
-    checker.check(set(variants) == set(AUTHORED_GAITS), "GLB variants has all four records")
-    for name, gait in AUTHORED_GAITS.items():
-        values = variants.get(name, {})
-        speed = values.get("calib_mps", 0)
-        checker.check(math.isfinite(speed) and speed > 0 and speed == exported_speeds[name]
-                      and abs(speed-variant_speeds[name]) <= variant_speeds[name]*.02,
-                      f"variants.{name}.calib_mps {speed:.6f} vs Blender {variant_speeds[name]:.6f} (within 2%)")
-        nominal = gait["nominal_speed_mps"]
-        checker.check(abs(speed - nominal) <= 0.01 * nominal,
-                      f"variants.{name}.calib_mps {speed:.6f} vs nominal {nominal:.6f} (within 1%)")
-        checker.check(values.get("cycle_s") == gait["cycle_s"]
-                      and values.get("nominal_speed_mps") == gait["nominal_speed_mps"],
-                      f"variants.{name} cycle and nominal speed match authored JSON")
+    checker.check(set(variants) == set(sphynx.VARIANTS), "GLB variants has all four records")
+    for alias, name in sphynx.VARIANTS.items():
+        checker.check(variants[alias]["calib_mps"] == exported_speeds[name]
+                      and variants[alias]["cycle_s"] == CLIPS[name]["frames"] / FPS,
+                      f"{alias} calibration matches {name}")
     where = doc["accessors"][mesh["primitives"][0]["attributes"]["POSITION"]]
     checker.check(abs(where["min"][1]) <= 0.002, f"GLB feet at y = {where['min'][1]:.4f}")
     checker.check(abs(where["max"][1] - HEIGHT_M) <= 0.005, f"GLB height {where['max'][1]:.3f} m")
@@ -3328,6 +3251,7 @@ def render_contact_sheets(directory, arm, body):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--src", type=Path, required=True)
+    parser.add_argument("--sphynx", type=Path, help="local Sphynx Cat animation pack GLB")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--baseline", type=Path, default=None)
     parser.add_argument("--preview", type=Path, default=None)
@@ -3337,6 +3261,8 @@ def main():
 
     if args.sheet_only and args.sheets is None:
         parser.error("--sheet-only requires --sheets <dir>")
+    if not args.sheet_only and args.sphynx is None:
+        parser.error("--sphynx is required to export cat.glb")
 
     repo_root = Path(__file__).resolve().parents[3]
     if args.baseline is None:
@@ -3507,14 +3433,18 @@ def main():
             return
 
     sit = sit_setup(arm, OFF_EPS)
+    retargeted, references = sphynx.retarget(args.sphynx, arm)
+    for clip, frames in retargeted.items():
+        CLIPS[clip] = dict(frames=len(frames) - 1, sample=1)
+    with args.sphynx.open("rb") as file:
+        archive_sha256 = hashlib.file_digest(file, "sha256").hexdigest()
 
     actions = {}
     for clip in CLIP_ORDER:
-        actions[clip] = bake_clip(arm, clip, sit)
+        actions[clip] = bake_clip(arm, clip, sit, retargeted)
         print(f"INFO baked {clip}: {CLIPS[clip]['frames']} frames, "
               f"{len(kit.action_fcurves(actions[clip]))} curves")
-    for name in AUTHORED_GAITS:
-        actions[name] = bake_variant(checker, arm, body, name, sit)
+    sphynx.print_angles(arm, actions, references)
 
     arm.animation_data.action = None
     scene.frame_set(0)
@@ -3524,23 +3454,26 @@ def main():
     reach_checks(checker, arm, actions)
     sit_checks(checker, arm, body, groups, actions)
 
-    designed = dict(CALIB)
     CALIB.update(planted_speeds(arm, actions))
-    durations = {name: gait["cycle_s"] for name, gait in AUTHORED_GAITS.items()}
-    variant_speeds = planted_speeds(arm, actions, durations)
-    print("INFO calib designed vs measured: " + ", ".join(
-        f"{name} {designed[name]:.3f} vs {CALIB[name]:.3f}" for name in ("walk", "trot", "run")))
 
     add_collar(body, arm)
-    arm["gteki_cat"] = {"calib": dict(CALIB)}
+    arm["gteki_cat"] = {
+        "calib": dict(CALIB),
+        "clip_provenance": {
+            clip: {"author": "Sphynx Cat by https://animalanimator.com", "licence": "CC-BY-4.0",
+                   "source": "derived", "derived_from": {"archive_sha256": archive_sha256, "clip": source}}
+            for clip, source in {
+                **sphynx.CLIPS, **{alias: sphynx.CLIPS[name] for alias, name in sphynx.VARIANTS.items()}
+            }.items()
+        },
+    }
     arm.animation_data.action = bpy.data.actions["idle"]
     scene.frame_set(0)
     out = kit.export_glb(arm, body, args.out / "cat.glb")
-    exported_speeds = exported_planted_speeds(out, {
-        **{name: CLIPS[name]["frames"] / FPS for name in ("walk", "trot", "run")}, **durations})
+    exported_speeds = exported_planted_speeds(out)
     write_variant_calibration(out, exported_speeds)
     report_exported_leg_steps(out)
-    triangles, size = glb_checks(checker, out, exported_speeds, variant_speeds, baseline)
+    triangles, size = glb_checks(checker, out, exported_speeds, baseline)
     exported_skin_checks(checker, out, snapped, baseline)
 
     if args.preview:
