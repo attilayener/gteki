@@ -221,12 +221,22 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   });
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
   const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
+  // The PARCO footprint overlaps the Northeast B1 station storefronts and passage.
+  // Keep that strip of the station shell from the shop backs to the guide path.
+  const passageOrigin = new THREE.Vector3(74.796, 28.45, -108.898);
+  const along = (p: import("three").Vector3) => 0.919 * (p.x - passageOrigin.x) + 0.395 * (p.z - passageOrigin.z);
+  const depth = (p: import("three").Vector3) => 0.395 * (p.x - passageOrigin.x) - 0.919 * (p.z - passageOrigin.z);
+  const passage = [
+    (p: import("three").Vector3) => along(p) + 3.1, (p: import("three").Vector3) => 9.8 - along(p),
+    (p: import("three").Vector3) => depth(p) + 0.35, (p: import("three").Vector3) => 6.25 - depth(p),
+    (p: import("three").Vector3) => p.y - 28.35, (p: import("three").Vector3) => 32.1 - p.y,
+  ];
   const rolloutRooms = stationRollout.flatMap(p => {
     const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
     // A street-only tie opens the street shell and leaves the station concourses intact.
     const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
     const minY = p.height(firstCutFloor) - 0.1, maxY = p.height("1F") + 4.1;
-    return THREE.ShapeUtils.triangulateShape(points,[]).map(indices=>{
+    return THREE.ShapeUtils.triangulateShape(points,[]).flatMap(indices=>{
       const tri=indices.map(i=>points[i]!);
       const cut=volume(Math.min(...tri.map(v=>v.x))-0.01,Math.max(...tri.map(v=>v.x))+0.01,
         Math.min(...tri.map(v=>v.y))-0.01,Math.max(...tri.map(v=>v.y))+0.01,minY,maxY);
@@ -235,7 +245,14 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       cut.planes=[v=>v.y-minY,v=>maxY-v.y,...tri.map((a,i)=>{
         const b=tri[(i+1)%3]!;return (v:import("three").Vector3)=>sign*cross(a,b,v.x,v.z);
       })];
-      return cut;
+      if (p.input.store.id !== "ikebukuro-parco" ||
+        cut.bounds.max.x < 71.7 || cut.bounds.min.x > 86.4 ||
+        cut.bounds.max.z < -115.9 || cut.bounds.min.z > -104.6) return [cut];
+      return passage.map((plane, i) => ({
+        ...cut,
+        key: {},
+        planes: [...cut.planes, ...passage.slice(0, i), (v: import("three").Vector3) => -plane(v)],
+      }));
     });
   });
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
