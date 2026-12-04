@@ -67,6 +67,8 @@ export interface DepatoInput {
     replaceStock?: boolean;
     features: { point: PlanPoint; listing: number; facing?: number; goods?: GoodsTones }[];
     tables?: PlanPoint[];
+    racks?: PlanPoint[];
+    figures?: PlanPoint[];
     wallMarker?: PlanPoint;
   }>;
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview

@@ -121,6 +121,9 @@ const pparcoTreatment = {
   palette: { accent: "#513567", band: "#c4afd7", floor: "warm-grey" },
   display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
 } as const;
+const pparcoBasementRacks: PlanPoint[] = [
+  [79.5, -205.4], [80.8, -215.2], [82.1, -219.1], [85.9, -217.2], [91.9, -207.6], [92, -217.8],
+];
 
 const rolloutPlans = () => rolloutData.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
@@ -170,11 +173,14 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
         features: [
           { point: [81.4, -210.4], listing: 0, facing: 1, goods: ["#bd6452", "#e6c576", "#668da0"] }, // まんだらけ那由多
         ],
+        racks: pparcoBasementRacks,
+        tables: [[81.9, -205.9], [83.4, -208], [87, -206], [83, -214.7], [92.9, -220.7]],
       },
       B1: {
         ...pparcoTreatment,
         features: [{ point: [81.4, -210.4], listing: 0, facing: 1 }], // 2nd STREET
-        tables: [[81.9, -205.9], [84, -202.8], [87, -206]],
+        racks: pparcoBasementRacks,
+        tables: [[81.9, -205.9], [84, -202.8], [87, -206], [83, -214.7], [92.9, -220.7]],
       },
       "1F": {
         ...pparcoTreatment,
@@ -186,9 +192,13 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
           { point: [81.4, -209.6], listing: 3, facing: 1, goods: ["#e3a0c2", "#e9d7a9", "#8655a0"] }, // atmos pink
           { point: [90.4, -209.1], listing: 4, facing: -1, goods: ["#eac369", "#d7d8d2", "#a8853a"] }, // AVALANCHE GOLD&JEWELRY
         ],
-        // One table by the entrance and staggered merchandise displays along the long rear aisle.
+        // Keep the first display by the entrance and flank the west bypass and rear aisle.
         tables: [[86.2, -201.2], [81.8, -218.4], [93.7, -219.8], [86.2, -230.8],
-          [95, -233.7], [91.1, -240.8], [96.8, -245.7], [96.3, -252.6]],
+          [95, -233.7], [91.1, -240.8], [96.8, -245.7], [96.3, -252.6], [85.7, -220.6], [88.9, -235.7]],
+        racks: [[82.1, -215], [82.75, -221.5], [85.85, -217.4], [85.9, -223.6],
+          [86.4, -228.5], [87.8, -233.7], [92.9, -233.1], [89.3, -237.7], [94.8, -237.7],
+          [91.7, -243.1], [95.8, -242.8], [93.75, -247.4], [97.8, -249.1], [97.5, -255.7]],
+        figures: [[82.5, -217], [85.85, -225.55], [88.55, -232], [95.5, -240.3]],
       },
     } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>

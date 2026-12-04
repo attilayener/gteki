@@ -35,6 +35,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   root.userData.gteki_gtao_depth_twins=depthTwins;
   const style=retailStyle(plan.input.store.id);
   const parcoMain=plan.input.store.id==="ikebukuro-parco";
+  const pparco=plan.input.store.id==="ikebukuro-pparco";
   // Flank the cross-aisle beyond the directory.
   const parcoB1Tables:PlanPoint[]=[[82.15,-100.35],[86.1,-99.15]];
   const storePalette=plan.input.palette;
@@ -175,15 +176,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         for(const side of [-1,1])physical(cube(x-facing*0.5,y+1.17,z+side*(span/2-0.135),2.02,2.34,0.11),colliders);
       }else physical(cube(x,y+(kind==="fragrance"?0.55:0.475),z,1.1,kind==="fragrance"?1.1:0.95,span),colliders);
     }
-    const tables=plan.input.floorTreatments?.[floor.level]?.tables??(parcoMain&&floor.level==="B1"?parcoB1Tables:[]);
+    const treatment=plan.input.floorTreatments?.[floor.level];
+    const tables=treatment?.tables??(parcoMain&&floor.level==="B1"?parcoB1Tables:[]);
+    const racks=treatment?.racks??[], figures=treatment?.figures??[];
     for(const [x,z] of tables){
       physical(cube(x,y+0.32,z,0.85,0.64,1.25),colliders);
     }
+    for(const [x,z] of racks)physical(cube(x,y+0.905,z,0.68,1.81,2.50),colliders);
+    for(const [x,z] of figures)physical(cube(x,y+0.85,z,0.94,1.70,1.02),colliders);
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
     }
     if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,tables};
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,tables,racks,figures};
   });
   function directoryStand(y:number,z:number) {
     return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
@@ -388,7 +393,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         instance(group,downlight,glow,discs);
       }
       if(l.counters.length){
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables);
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables,l.racks,l.figures);
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
@@ -633,6 +638,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           }
           body.rotateY(yaw);body.translate(backX,l.y+0.98,backZ);
           directorySlot.page.pieces.push(body);
+          if(pparco)quad(directorySlot,x-Math.sin(yaw)*0.1,l.y+1.35,z-Math.cos(yaw)*0.1,yaw+Math.PI,width-0.11,height);
         }else frames.push(cube(backX,l.y+0.98,backZ,width,1.96,0.085,yaw));
       };
       const entry=plan.input.entrances.find(e=>e.level===l.floor.level&&e.inward);
@@ -661,7 +667,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }else{
         const signY=l.y+(firstSight?2.17:keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
         const signWidth=firstSight?2.35:3.4,signZ=plan.stair.to+(seibuB2?6:5);
-        const acrossAisle=plan.input.store.id==="ikebukuro-pparco"&&l.floor.level==="1F";
+        const acrossAisle=pparco&&l.floor.level==="1F";
         board(plan.aisleX,signY,signZ,headerSlot,acrossAisle?Math.PI/2:0,signWidth,0.45);
         accents.push(cube(plan.aisleX,signY+0.26,signZ,acrossAisle?0.075:signWidth,0.08,acrossAisle?signWidth:0.075));
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);

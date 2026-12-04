@@ -47,7 +47,7 @@ export function fasciaHeight(clear: number, showcase = false, fragrance = false)
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
-  parcoMain = false, tables: PlanPoint[] = [],
+  parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [],
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
@@ -57,68 +57,73 @@ export function buildFrontageDisplay(
   const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number; tilt: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
   const fasciaY = fasciaHeight(clear);
+  const placeBox = (x: number, z: number, facing = 1) =>
+    (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1, tilt = 0) =>
+      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt });
+  const apparelVariant = (tenant: string) => {
+    let hash = 0;
+    // Stable by sourced name, independent of roster position.
+    for (const letter of tenant) hash = (Math.imul(hash, 31) + letter.codePointAt(0)!) >>> 0;
+    return hash % 3;
+  };
+  const apparel = (box: ReturnType<typeof placeBox>, dx: number, span: number, variant: number, caseTones?: readonly string[]) => {
+    const spread = Math.min(1, span / 3);
+    switch (variant) {
+      case 0: {
+        box(dx, 1.79, 0, 0.045, 0.034, 2.5 * spread, trim);
+        for (const side of [-1, 1]) box(dx, 0.89, side * 1.22 * spread, 0.045, 1.78, 0.045, trim);
+        const tones = caseTones ?? ["#efb9cf", "#bdbde7", "#b9ddcf"];
+        for (const [j, [dz, skirt]] of ([[-0.78, 0.59], [0, 0], [0.78, 0.67]] as const).entries()) {
+          const color = tones[j]!;
+          box(dx, 1.53, dz * spread, 0.10, 0.27, 0.32 * spread, color);
+          box(dx, 1.34, dz * spread, 0.10, 0.16, 0.23 * spread, color);
+          for (const side of [-1, 1]) {
+            box(dx, 1.48, (dz + side * 0.18) * spread, 0.085, skirt ? 0.15 : 0.32, 0.12 * spread, color, 1, -side * 0.44);
+            if (skirt) box(dx, 1.22 - skirt / 2, (dz + side * 0.11) * spread, 0.10, skirt, 0.27 * spread, color, 1, -side * 0.20);
+          }
+          if (skirt) box(dx, 1.22 - skirt / 2, dz * spread, 0.10, skirt, 0.29 * spread, color);
+        }
+        break;
+      }
+      case 1: {
+        box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, caseTones ? "#b7b2ad" : trim);
+        for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, caseTones ? "#b7b2ad" : trim);
+        if (caseTones) box(dx - 0.24, 1.015, 0, 0.44, 0.22, 2.24 * spread, "#b7b2ad");
+        for (const [j, color] of (caseTones ?? ["#344568", "#537ca6", "#7692b9"]).entries()) {
+          const dz = (j - 1) * 0.74;
+          for (const [row, rise] of caseTones ? [[-0.24, 0.22], [0.22, 0]] as const : [[0, 0]] as const) {
+            for (let layer = 0; layer < 3; layer++) {
+              box(dx + row + layer * 0.025, 0.945 + rise + layer * 0.083, dz * spread, (caseTones ? 0.4 : 0.67) - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
+            }
+          }
+        }
+        break;
+      }
+      case 2: {
+        const dz = 0.48 * spread;
+        const [jacket, sleeve, trousers] = caseTones ?? ["#b85a36", "#ce744c", "#65423a"] as const;
+        box(dx, 0.055, dz, 0.93, 0.11, 1.02 * spread, trim);
+        box(dx, 1.57, dz, 0.23, 0.24, 0.21, "#e9ded3");
+        box(dx, 1.26, dz, 0.33, 0.31, 0.42, jacket);
+        box(dx, 1.04, dz, 0.30, 0.14, 0.28, jacket);
+        box(dx, 0.92, dz, 0.32, 0.13, 0.37, jacket);
+        for (const side of [-1, 1]) {
+          box(dx, 1.12, dz + side * 0.25, 0.24, 0.47, 0.12, sleeve, 1, -side * 0.19);
+          box(dx, 0.49, dz + side * 0.105, 0.25, 0.76, 0.17, trousers);
+        }
+        break;
+      }
+    }
+  };
   bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
     const span = (showcaseWidth ?? width) - 0.16;
     const fasciaSpan = Math.min(palette ? 3.35 : 1.8, span);
     const fasciaDepth = palette ? 0.52 : 0.31;
-    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1, tilt = 0) =>
-      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt });
+    const box = placeBox(x, z, facing);
     const bag = (dx: number, dy: number, dz: number, color: string, handle: string) => {
       box(dx, dy, dz, 0.22, 0.24, 0.31, color);
       for (const side of [-1, 1]) box(dx + 0.03, dy + 0.15, dz + side * 0.068, 0.04, 0.09, 0.025, handle);
       box(dx + 0.03, dy + 0.195, dz, 0.04, 0.025, 0.15, handle);
-    };
-    const apparel = (dx: number, tenant: string) => {
-      let hash = 0;
-      for (const letter of tenant) hash = (Math.imul(hash, 31) + letter.codePointAt(0)!) >>> 0;
-      // Stable by sourced name, independent of roster position. The clothes are illustrative.
-      const spread = Math.min(1, span / 3);
-      switch (hash % 3) {
-        case 0: {
-          box(dx, 1.79, 0, 0.045, 0.034, 2.5 * spread, trim);
-          for (const side of [-1, 1]) box(dx, 0.89, side * 1.22 * spread, 0.045, 1.78, 0.045, trim);
-          const tones = caseTones ?? ["#efb9cf", "#bdbde7", "#b9ddcf"];
-          for (const [j, [dz, skirt]] of ([[-0.78, 0.59], [0, 0], [0.78, 0.67]] as const).entries()) {
-            const color = tones[j]!;
-            box(dx, 1.53, dz * spread, 0.10, 0.27, 0.32 * spread, color);
-            box(dx, 1.34, dz * spread, 0.10, 0.16, 0.23 * spread, color);
-            for (const side of [-1, 1]) {
-              box(dx, 1.48, (dz + side * 0.18) * spread, 0.085, skirt ? 0.15 : 0.32, 0.12 * spread, color, 1, -side * 0.44);
-              if (skirt) box(dx, 1.22 - skirt / 2, (dz + side * 0.11) * spread, 0.10, skirt, 0.27 * spread, color, 1, -side * 0.20);
-            }
-            if (skirt) box(dx, 1.22 - skirt / 2, dz * spread, 0.10, skirt, 0.29 * spread, color);
-          }
-          break;
-        }
-        case 1: {
-          box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, caseTones ? "#b7b2ad" : trim);
-          for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, caseTones ? "#b7b2ad" : trim);
-          if (caseTones) box(dx - 0.24, 1.015, 0, 0.44, 0.22, 2.24 * spread, "#b7b2ad");
-          for (const [j, color] of (caseTones ?? ["#344568", "#537ca6", "#7692b9"]).entries()) {
-            const dz = (j - 1) * 0.74;
-            for (const [row, rise] of caseTones ? [[-0.24, 0.22], [0.22, 0]] as const : [[0, 0]] as const) {
-              for (let layer = 0; layer < 3; layer++) {
-                box(dx + row + layer * 0.025, 0.945 + rise + layer * 0.083, dz * spread, (caseTones ? 0.4 : 0.67) - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
-              }
-            }
-          }
-          break;
-        }
-        case 2: {
-          const dz = 0.48 * spread;
-          const [jacket, sleeve, trousers] = caseTones ?? ["#b85a36", "#ce744c", "#65423a"] as const;
-          box(dx, 0.055, dz, 0.93, 0.11, 1.02 * spread, trim);
-          box(dx, 1.57, dz, 0.23, 0.24, 0.21, "#e9ded3");
-          box(dx, 1.26, dz, 0.33, 0.31, 0.42, jacket);
-          box(dx, 1.04, dz, 0.30, 0.14, 0.28, jacket);
-          box(dx, 0.92, dz, 0.32, 0.13, 0.37, jacket);
-          for (const side of [-1, 1]) {
-            box(dx, 1.12, dz + side * 0.25, 0.24, 0.47, 0.12, sleeve, 1, -side * 0.19);
-            box(dx, 0.49, dz + side * 0.105, 0.25, 0.76, 0.17, trousers);
-          }
-          break;
-        }
-      }
     };
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const tenantCategory = tenant?.category ?? "";
@@ -161,7 +166,7 @@ export function buildFrontageDisplay(
         box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
         box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         if (kind === "boutique" && palette) {
-          apparel(-0.58, tenant!.ja);
+          apparel(box, -0.58, span, apparelVariant(tenant!.ja), caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -300,7 +305,7 @@ export function buildFrontageDisplay(
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
     if (palette && fashion) {
       if (parcoMain && floor.level === "B1") box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, retailShell.wall);
-      apparel(0, tenant!.ja);
+      apparel(box, 0, span, apparelVariant(tenant!.ja), caseTones);
       box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.band);
       box(0, fasciaY, fasciaSpan / 2 - 0.035, 0.94, fasciaDepth, 0.07, palette.band);
       for (const side of [-1, 1]) {
@@ -372,6 +377,15 @@ export function buildFrontageDisplay(
       box(0.16, 1.02, span * 0.17, 0.27, 0.14, 0.27, "#d5a977");
     }
   });
+  for (const [i, [x, z]] of racks.entries()) {
+    const box = placeBox(x, z);
+    apparel(box, 0, 3, 0, goodsFamilies[i % goodsFamilies.length]!);
+    for (const side of [-1, 1]) box(0, 0.035, side * 1.22, 0.68, 0.07, 0.06, trim);
+  }
+  for (const [i, [x, z]] of figures.entries()) {
+    const facing = i % 2 ? -1 : 1;
+    apparel(placeBox(x, z - 0.48, facing), 0, 3, 2, goodsFamilies[(i + 2) % goodsFamilies.length]!);
+  }
   for (const [i, [x, z]] of tables.entries()) {
     const piece = (dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
       boxes.push({ x, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt: 0 });
