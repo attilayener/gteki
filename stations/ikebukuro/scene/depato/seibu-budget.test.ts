@@ -30,6 +30,7 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
     expect(continuation.length, `stock counters beyond the dressed rows on side ${side}`).toBeGreaterThan(1);
     expect(continuation.every(bay => bay.dressed), `aisle-facing counters on side ${side}`).toBe(true);
   }
+  expect(counters.filter(bay => !bay.dressed), "old fascias visible across the B1 aisles").toHaveLength(0);
   const { root, setAvatar, update, dispose } = buildDepatoInterior(ctx, plan);
   const camera = new THREE.PerspectiveCamera();
   const b1 = plan.height("B1"), first = plan.height("1F");

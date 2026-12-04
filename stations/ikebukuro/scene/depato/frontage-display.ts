@@ -66,9 +66,12 @@ export function buildFrontageDisplay(
       const tenant = listing === undefined ? undefined : floor.tenants[listing]!;
       const family = goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
       const tones = tenant ? showcaseGoods[tenant.ja] ?? family : family;
-      box(0, 0.275, 0, 1.04, 0.55, caseSpan, "#f4e6cf");
-      box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#ffdf9a");
-      box(0.51, 0.93, 0, 0.024, 0.02, caseSpan, "#ead8ba");
+      const base = phone ? 0.57 : 0.55;
+      box(0, base / 2, 0, 1.04, base, caseSpan, "#f4e6cf");
+      if (!phone) {
+        box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#ffdf9a");
+        box(0.51, 0.93, 0, 0.024, 0.02, caseSpan, "#ead8ba");
+      }
       box(-0.02, signY, 0, 0.98, 0.29, caseSpan, "#f7eddb");
       box(-0.02, signY - 0.144, 0, 0.96, 0.012, caseSpan - 0.02, "#ffedc2");
       box(-0.02, signY + 0.139, 0, 0.986, 0.018, caseSpan + 0.006, trim);

@@ -191,7 +191,7 @@ export function depatoFrontages(
   counters = [...featured, ...counters.map((counter, i) => ({
     ...counter,
     listing: listings[i],
-    dressed: showcase !== undefined && (i < placed || Math.abs(counter.x - bank.x) < 3),
+    dressed: showcase !== undefined,
   }))];
   const gap = tenants.length - placed - featured.length;
   const reasons = [
