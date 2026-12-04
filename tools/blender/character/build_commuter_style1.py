@@ -3,7 +3,7 @@
 
 Blender 5.2: -b --factory-startup -t 2 -P build_commuter_style1.py -- \
     --src /path/to/UAL1_Standard.glb --out /path/to/commuter-style1.glb \
-    [--proof /path/to/proof-directory]
+    [--proof /path/to/proof-directory] [--walk-render]
 """
 import argparse
 from hashlib import sha256
@@ -20,12 +20,12 @@ SOURCE_HASH = "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997"
 CLIPS = {"Walk_Loop", "Idle_Loop"}
 SCALE = 0.91
 PALETTE = {
-    "coat": (174, 146, 115), "lapel": (182, 155, 125), "belt": (157, 128, 98),
+    "coat": (174, 146, 115), "lapel": (184, 156, 125),
     "knit": (225, 218, 198), "pants": (57, 57, 58), "shoe": (67, 46, 36),
     "sole": (44, 34, 30), "tote": (58, 47, 42), "strap": (70, 56, 49),
     "hair": (47, 34, 29), "lock": (54, 40, 33), "skin": (233, 179, 154),
 }
-CHIN, CROWN = 1.565, 1.816
+CHIN, CROWN = 1.565, 1.819
 FACE_Z_MIN, FACE_Z_MAX = 1.553, 1.803
 FACE_X = 0.109
 
@@ -49,27 +49,30 @@ def atlas():
         a = np.clip(opacity, 0, 1)[..., None]
         face = (1 - a) * face + a * np.array(color)
 
-    paint((213, 128, 120), 0.28 * np.exp(-((abs(xx) - .050) / .019) ** 2 - ((zz - 1.644) / .015) ** 2))
+    paint((215, 132, 120), .30 * np.exp(-((abs(xx) - .056) / .022) ** 2 - ((zz - 1.647) / .019) ** 2))
     for side in (-1, 1):
         x = xx * side
-        dx = (x - .033) / .014
+        dx = (x - .040) / .016
         arch = np.clip(1 - dx ** 2, 0, 1)
-        eye = 1.682 + .0025 * dx
-        upper = eye + .0051 * arch
-        lower = eye - .0033 * arch
-        paint((245, 225, 213), np.minimum((zz - lower) / .0013, (upper - zz) / .0012))
-        iris = 1 - ((x - .031) / .0051) ** 2 - ((zz - 1.683) / .0052) ** 2
-        paint((69, 42, 32), (iris > 0) & (zz < upper) & (zz > lower))
-        paint((36, 25, 22), ((x - .031) ** 2 + (zz - 1.683) ** 2 < .0027 ** 2) & (zz < upper))
-        paint((250, 233, 221), ((x - .0297) ** 2 + (zz - 1.685) ** 2 < .00135 ** 2) & (zz < upper))
-        paint((62, 40, 34), (abs(dx) < 1) * np.exp(-((zz - upper) / .00155) ** 2))
-        brow = 1.703 + .005 * (1 - ((x - .034) / .015) ** 2) + .001 * dx
-        paint((87, 59, 47), .9 * np.exp(-((zz - brow) / .00185) ** 2) * np.clip((1.15 - abs(dx)) * 3, 0, 1))
-        paint((161, 101, 88), .58 * np.exp(-((x - .008) / .0027) ** 2 - ((zz - 1.633) / .0018) ** 2))
-    mouth = 1.608 + 7.5 * xx ** 2
-    ends = np.clip(1 - (xx / .019) ** 4, 0, 1)
-    paint((187, 117, 104), .70 * ends * np.exp(-((zz - mouth + .0014) / .0045) ** 2))
-    paint((143, 79, 71), .73 * ends * np.exp(-((zz - mouth) / .0011) ** 2))
+        eye = 1.680 + .0014 * dx
+        upper = eye + .0067 * arch
+        lower = eye - .0046 * arch
+        eye_opening = np.minimum((zz - lower) / .0014, (upper - zz) / .0012)
+        paint((177, 109, 89), .40 * np.exp(-((zz - upper - .002) / .004) ** 2) * arch)
+        paint((252, 230, 217), eye_opening)
+        iris = ((x - .039) / .0065) ** 2 + ((zz - 1.682) / .0066) ** 2
+        paint((62, 39, 31), np.minimum((1 - iris) * 2, eye_opening))
+        paint((31, 21, 18), np.minimum(1.6 - iris * 5, eye_opening))
+        paint((254, 237, 222), ((x - .0375) ** 2 + (zz - 1.685) ** 2 < .00155 ** 2) & (zz < upper))
+        paint((65, 38, 28), .95 * np.exp(-((zz - upper) / .00235) ** 2) * np.clip((1.05 - abs(dx)) * 5, 0, 1))
+        brow = 1.705 + .0057 * arch - .001 * dx
+        paint((81, 53, 41), .95 * np.exp(-((zz - brow) / .00225) ** 2) * np.clip((1.12 - abs(dx)) * 3.5, 0, 1))
+        paint((159, 100, 87), .53 * np.exp(-((x - .009) / .003) ** 2 - ((zz - 1.632) / .0021) ** 2))
+    mouth = 1.610 + 5.0 * xx ** 2 - .0010 * np.exp(-(xx / .005) ** 2)
+    ends = np.clip(1 - (xx / .027) ** 4, 0, 1)
+    paint((190, 111, 98), .70 * ends * np.exp(-((zz - mouth + .0013) / .0049) ** 2))
+    paint((128, 72, 61), .65 * ends * np.exp(-((zz - mouth) / .0017) ** 2))
+    paint((240, 163, 143), .45 * np.exp(-(xx / .014) ** 2 - ((zz - mouth + .0047) / .0020) ** 2))
     pixels[:256, :256, :3] = face / 255
     # Reload the PNG as a file-backed image for glTF export.
     with TemporaryDirectory() as temp:
@@ -198,8 +201,8 @@ def tailor_coat(body, rig, source):
     profiles = [(.565, .196, .170, .070), (.581, .196, .163, .070), (.64, .198, .151, .064),
                 (.74, .197, .151, .052), (.84, .200, .154, .044), (.88, .207, .162, .042),
                 (.95, .211, .166, .040), (.98, .205, .162, .039),
-                (1.03, .162, .118, .039), (1.13, .166, .119, .046), (1.25, .181, .127, .064),
-                (1.37, .202, .129, .082), (1.425, .209, .105, .082),
+                (1.03, .177, .124, .047), (1.13, .166, .119, .055), (1.25, .181, .127, .068),
+                (1.37, .188, .126, .080), (1.425, .192, .105, .082),
                 (1.46, .158, .089, .066), (1.508, .068, .057, .042)]
 
     def panel(z, rx, depth, gap, inset=0):
@@ -215,9 +218,9 @@ def tailor_coat(body, rig, source):
         lip = [(x + sign * .007, y + .006, z) for x, y, z in edge]
         body.loft(list(zip(edge, lip)), coat_weight, "lapel", closed=False, cap=False, flip=sign == 1)
         points = [(sign * x, y, z) for x, y, z in
-                  ((.049, -.049, 1.505), (.127, -.081, 1.459), (.153, -.089, 1.424),
-                   (.095, -.119, 1.402), (.129, -.121, 1.378), (.063, -.139, 1.249),
-                   (.041, -.115, 1.052), (.073, -.123, 1.283), (.085, -.122, 1.361))]
+                  ((.049, -.049, 1.505), (.113, -.081, 1.457), (.139, -.092, 1.421),
+                   (.087, -.119, 1.402), (.118, -.129, 1.372), (.069, -.141, 1.250),
+                   (.047, -.121, 1.055), (.075, -.132, 1.279), (.083, -.128, 1.363))]
         faces = [(0, 1, 2, 3), (0, 3, 8), (3, 4, 8), (4, 5, 7, 8), (5, 6, 7)]
         body.add(points, [f[::-1] for f in faces] if sign > 0 else faces, spine_weight, "lapel")
         # The source T-pose puts the wrists at shoulder height. Preserve the
@@ -225,15 +228,20 @@ def tailor_coat(body, rig, source):
         bones = rig.data.bones
         shoulder, elbow, wrist = (bones[f"{name}_{side}"].head_local for name in ("upperarm", "lowerarm", "hand"))
         axis = (wrist - shoulder).normalized()
-        sleeve_rows = [(-.047, .065, .069), (.075, .072, .075), (.21, .056, .060),
+        sleeve_rows = [(-.077, .012, .015), (-.059, .041, .043), (-.030, .057, .060),
+                       (.014, .065, .066), (.073, .065, .068), (.21, .056, .060),
                        (.265, .055, .059), (.31, .051, .055), (.43, .042, .048),
-                       (.516, .038, .043), (.549, .034, .039)]
+                       (.516, .039, .044), (.557, .039, .043)]
         sleeve = [[(shoulder.x + axis.x * d, shoulder.y + ry * cos(t), shoulder.z + rz * sin(t))
                    for t in (2 * pi * j / 12 for j in range(12))] for d, ry, rz in sleeve_rows]
 
         def arm_weight(p, _):
-            return joint_blend((p[0] - shoulder.x) * sign, [(0, f"upperarm_{side}"),
-                               (.22, f"upperarm_{side}"), ((elbow - shoulder).length + .056, f"lowerarm_{side}")])
+            distance = (p[0] - shoulder.x) * sign
+            if distance < .014:
+                return joint_blend(distance, [(-.077, "spine_03"), (-.035, f"clavicle_{side}"),
+                                              (.014, f"upperarm_{side}")])
+            return joint_blend(distance, [(.22, f"upperarm_{side}"),
+                                           ((elbow - shoulder).length + .056, f"lowerarm_{side}")])
 
         body.loft(sleeve, arm_weight, "coat", flip=sign < 0)
         cuff = [[(x, shoulder.y + (y - shoulder.y) * 1.045, shoulder.z + (z - shoulder.z) * 1.045)
@@ -241,18 +249,13 @@ def tailor_coat(body, rig, source):
         body.loft(cuff, arm_weight, "lapel", cap=False, flip=sign < 0)
         source_hand(body, source, side)
 
-    # Waist belt fastened behind the coat, with the opening left loose.
-    belt = []
-    for z in (1.010, 1.045):
-        belt.append(panel(z, .168, .125, .042))
-    body.loft(belt, spine_weight, "belt", closed=False, cap=False)
-
 
 def source_hand(body, source, side):
     sign = 1 if side == "l" else -1
     mesh = source.data
-    # Keep the actual UAL hand, including thumb and knuckle assignments.
-    faces = [p.vertices[:] for p in mesh.polygons if all(mesh.vertices[v].co.x * sign > .727 for v in p.vertices)]
+    # Keep both UAL surfaces. The knuckles in M_Joints bridge the finger
+    # shells in M_Main when the original finger joints bend.
+    faces = [p.vertices[:] for p in mesh.polygons if all(mesh.vertices[v].co.x * sign > .72 for v in p.vertices)]
     used = sorted({v for f in faces for v in f})
     new_index = {v: i for i, v in enumerate(used)}
     groups = {g.index: g.name for g in source.vertex_groups}
@@ -304,13 +307,14 @@ def head(body):
         radius = sqrt(max(.009, 1 - q ** 2))
         for t in angles:
             front = cos(t)
-            x = .091 * radius * signed_pow(sin(t), .86)
+            cheeks = 1 + .055 * exp(-((z - 1.650) / .031) ** 2)
+            x = .094 * radius * cheeks * signed_pow(sin(t), .86)
             y = .001 - .091 * radius * signed_pow(front, .69 if front > 0 else 1)
             if front > 0:
                 nose = .020 * exp(-((x / .015) ** 2 + ((z - 1.638) / .012) ** 2))
                 bridge = .010 * exp(-((x / .011) ** 2 + ((z - 1.658) / .024) ** 2))
                 muzzle = .006 * exp(-((x / .029) ** 2 + ((z - 1.609) / .014) ** 2))
-                socket = .005 * exp(-(((abs(x) - .034) / .019) ** 2 + ((z - 1.683) / .011) ** 2))
+                socket = .003 * exp(-(((abs(x) - .040) / .019) ** 2 + ((z - 1.683) / .011) ** 2))
                 y -= nose + bridge + muzzle - socket
             if t == angles[0]:
                 rings.append([])
@@ -330,27 +334,32 @@ def head(body):
                    ((1.630, .005, .008), (1.648, .012, .012), (1.676, .010, .011), (1.688, .004, .006))],
                   "Head", "skin")
 
-    # Side-parted bob. The two strands split at the crown and curve inward at
-    # the tips. The rear is one continuous surface with shallow clump relief.
-    hair_rows = [(1.535, .083, .078, .97), (1.545, .100, .092, 1.11), (1.566, .105, .098, 1.12),
-                 (1.604, .104, .100, 1.10), (1.645, .102, .102, 1.08), (1.689, .100, .101, 1.01),
-                 (1.720, .098, .099, .79), (1.743, .091, .093, .51), (1.769, .076, .082, .10),
-                 (1.790, .058, .065, .034), (1.808, .032, .039, .10), (CROWN, .007, .015, .05)]
+    # The ends tuck under at the shoulders. Low rows leave the face open;
+    # the upper rows join along a shallow, hair-coloured centre part.
+    hair_rows = [(1.505, .086, .077, 1.04), (1.514, .104, .098, 1.10),
+                 (1.541, .115, .109, 1.06), (1.578, .116, .114, 1.02),
+                 (1.620, .113, .112, .92), (1.663, .112, .111, .87),
+                 (1.701, .109, .109, .82), (1.727, .105, .107, .67),
+                 (1.749, .100, .105, .43), (1.767, .090, .096, .105),
+                 (1.779, .080, .086, .026), (1.795, .062, .068, .021),
+                 (1.810, .042, .048, .025), (CROWN, .010, .018, .053)]
     bob = []
     for i, (z, rx, ry, opening) in enumerate(hair_rows):
         row = []
         for j in range(23):
             t = opening + (2 * pi - 2 * opening) * j / 22
-            wave = cos(t * 10 + i * .25) * .0019
-            root = .017 * (i / 11) ** 3
-            row.append((root + (rx + wave) * sin(t), .002 - (ry + wave) * cos(t),
-                        z + (.003 * cos(t * 7) if i < 3 else 0)))
+            wave = cos(t * 10 + i * .24) * .0016
+            row.append((.001 + (rx + wave) * sin(t), .003 - (ry + wave) * cos(t),
+                        z + (.004 * cos(t * 6) if i < 3 else 0)))
         bob.append(row)
     body.loft(bob, "Head", "hair", closed=False, cap=False)
     for j in (0, -1):
-        edge = [r[j] for r in bob]
-        inside = [(x * .90, y + .012, z - .003) for x, y, z in edge]
+        edge = [r[j] for r in bob[:11]]
+        inside = [(x * .95, y + .009, z - .003) for x, y, z in edge]
         body.loft(list(zip(edge, inside)), "Head", "lock", closed=False, cap=False, flip=j == 0)
+    part = [[r[-1], ((r[0][0] + r[-1][0]) / 2, r[0][1] + .0014, r[0][2]), r[0]]
+            for r in bob[10:]]
+    body.loft(part, "Head", "lock", closed=False, cap=False)
     body.loft([[(x * .88, y * .82, z + .006) for x, y, z in bob[0]], bob[0]],
               "Head", "hair", closed=False, cap=False)
     body.add(bob[-1], [tuple(range(len(bob[-1])))], "Head", "hair")
@@ -369,21 +378,6 @@ def tote():
     bag.loft([[(x - .013, y, z), (x + .013, y, z)] for x, y, z in path],
              "spine_03", "strap", closed=False, cap=False)
     return bag
-
-
-def meet_triangle_budget(obj):
-    # Preserve the fitted panels while collapsing the dense source fingers.
-    bpy.context.view_layer.objects.active = obj
-    hands = obj.vertex_groups.new(name="Finger reduction")
-    hands.add([v.index for v in obj.data.vertices if abs(v.co.x) > .73], 1, "REPLACE")
-    modifier = obj.modifiers.new("Triangle budget", "DECIMATE")
-    modifier.vertex_group = hands.name
-    modifier.vertex_group_factor = .15
-    modifier.ratio = 3800 / sum(len(p.vertices) - 2 for p in obj.data.polygons)
-    bpy.ops.object.modifier_move_up(modifier=modifier.name)
-    bpy.ops.object.modifier_apply(modifier=modifier.name)
-    obj.vertex_groups.remove(obj.vertex_groups["Finger reduction"])
-    obj.data.validate(verbose=True)
 
 
 def frame_camera(camera, target, angle, distance, height):
@@ -462,7 +456,7 @@ def proof(directory, glb, walk_render):
     scene.render.resolution_x, scene.render.resolution_y = 300, 300
     lens.ortho_scale = 2.05
     frame_camera(camera, (0, .15, .84), pi * .39, 3, .98)
-    for frame in range(1, 33, 2):
+    for frame in (1, 9, 17):
         scene.frame_set(frame)
         scene.render.filepath = str(directory / f"walk-{frame:02}.png")
         bpy.ops.render.render(write_still=True)
@@ -493,7 +487,7 @@ def main():
     body = body.mesh("Commuter", rig, material)
     bag = tote().mesh("Rigid shoulder tote", rig, material)
     bpy.data.objects.remove(source, do_unlink=True)
-    meet_triangle_budget(body)
+    body.data.validate(verbose=True)
     rig.scale = (SCALE,) * 3
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (rig, body, bag):
