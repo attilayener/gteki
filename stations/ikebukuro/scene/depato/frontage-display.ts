@@ -27,14 +27,11 @@ const styles: Record<string, Style> = {
   "ikebukuro-pparco": ["#675898", "#e6e1ea", "#49405d"],
 };
 
-const showcaseGoods: Record<string, readonly [string, string, string]> = {
-  デメル: ["#633b2b", "#875238", "#a36c4d"],
-  ドンク: ["#b96d27", "#d69643", "#ebb760"],
-  花一会: ["#567148", "#769454", "#a5b474"],
-  "ピエール・エルメ・パリ": ["#974964", "#c16a87", "#de99ad"],
-};
 const goodsFamilies = [
-  showcaseGoods.デメル!, showcaseGoods.ドンク!, showcaseGoods.花一会!, showcaseGoods["ピエール・エルメ・パリ"]!,
+  ["#633b2b", "#875238", "#a36c4d"],
+  ["#b96d27", "#d69643", "#ebb760"],
+  ["#567148", "#769454", "#a5b474"],
+  ["#974964", "#c16a87", "#de99ad"],
   ["#79536e", "#a57398", "#c59aba"],
   ["#89514c", "#bb7464", "#d99d84"],
 ] as const;
@@ -56,11 +53,16 @@ export function buildFrontageDisplay(
   const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
   const fasciaY = fasciaHeight(clear);
-  const span = width - 0.16;
-  const fasciaSpan = Math.min(1.8, span);
-  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
+    const span = (showcaseWidth ?? width) - 0.16;
+    const fasciaSpan = Math.min(1.8, span);
     const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness });
+    const bag = (dx: number, dy: number, dz: number, color: string, handle: string) => {
+      box(dx, dy, dz, 0.22, 0.24, 0.31, color);
+      for (const side of [-1, 1]) box(dx + 0.03, dy + 0.15, dz + side * 0.068, 0.04, 0.09, 0.025, handle);
+      box(dx + 0.03, dy + 0.195, dz, 0.04, 0.025, 0.15, handle);
+    };
     if (kind) {
       const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fffaf0", panelBrightness = 1.1;
       if (kind === "fragrance") {
@@ -97,26 +99,29 @@ export function buildFrontageDisplay(
         box(0.34, signY, 0, 0.28, 0.31, span, lit, panelBrightness);
         box(-0.06, signY - 0.164, 0, 0.65, 0.018, span - 0.22, lit);
         box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, lit, panelBrightness);
-        box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
-        for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
-          box(-0.58, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
-          box(-0.58, 1.64, dz, 0.10, 0.12, 0.49, color);
-          for (const side of [-1, 1]) box(-0.59, 1.43, dz + side * 0.218, 0.085, 0.42, 0.095, color);
-        }
-        box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
-        for (const dz of [1.08, 1.52]) {
-          box(-0.92, 0.99, dz, 0.22, 0.24, 0.31, "#654738");
-          for (const side of [-1, 1]) box(-0.89, 1.14, dz + side * 0.068, 0.04, 0.09, 0.025, brass);
-          box(-0.89, 1.185, dz, 0.04, 0.025, 0.15, brass);
+        if (kind === "boutique") {
+          box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
+          for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
+            box(-0.58, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
+            box(-0.58, 1.64, dz, 0.10, 0.12, 0.49, color);
+            for (const side of [-1, 1]) box(-0.59, 1.43, dz + side * 0.218, 0.085, 0.42, 0.095, color);
+          }
+          box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
+          for (const dz of [1.08, 1.52]) bag(-0.92, 0.99, dz, "#654738", brass);
+        } else {
+          for (const shelf of [0.62, 1.26]) {
+            box(-0.94, shelf, 0, 0.7, 0.065, span - 0.5, brass);
+            for (const [dz, color] of [[-1.05, "#654738"], [0, "#68536c"], [1.05, "#aa7953"]] as const) {
+              bag(-0.86, shelf + 0.1525, dz, color, brass);
+            }
+          }
         }
       }
       return;
     }
     if (dressed) {
-      const caseSpan = (showcaseWidth ?? width) - 0.16, signY = fasciaHeight(clear, true);
-      const tenant = listing === undefined ? undefined : floor.tenants[listing]!;
-      const family = goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
-      const tones = tenant ? showcaseGoods[tenant.ja] ?? family : family;
+      const caseSpan = span, signY = fasciaHeight(clear, true);
+      const tones = caseTones ?? goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
       const base = phone ? 0.57 : 0.55;
       box(0, base / 2, 0, 1.04, base, caseSpan, "#f4e6cf");
       if (!phone) {
@@ -145,10 +150,10 @@ export function buildFrontageDisplay(
     }
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const category = `${tenant?.category ?? ""} ${tenant?.zone_text ?? ""} ${floor.category}`;
-    const food = /food|sweets|食品|菓子|弁当|惣菜|青果|和洋酒|生鮮/i.test(category);
-    const dining = !food && /restaurants|レストラン|飲食/i.test(category);
-    const fashion = !food && !dining && illustrated !== "cosmetics" &&
-      (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category));
+    const food = display === undefined ? /food|sweets|食品|菓子|弁当|惣菜|青果|和洋酒|生鮮/i.test(category) : display === "food";
+    const dining = display === undefined ? !food && /restaurants|レストラン|飲食/i.test(category) : display === "dining";
+    const fashion = display === undefined ? !food && !dining && illustrated !== "cosmetics" &&
+      (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
     box(0, 0.45, 0, 1.04, 0.9, span, counter);
     box(0, 0.925, 0, 1.08, 0.05, span, trim);
     box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
@@ -174,7 +179,18 @@ export function buildFrontageDisplay(
         box(-0.37, 2.53, 0, 0.14, 0.14, portal, accent);
         for (const side of [-1, 1]) box(-0.37, 1.3, side * (portal / 2 - 0.07), 0.14, 2.6, 0.14, counter);
       }
-    } else {
+    } else if (display === "accessories" || display === "beauty") {
+      box(-0.42, 1.43, 0, 0.05, 0.88, fasciaSpan * 0.87, "#fff2dc");
+      for (const side of [-1, 1]) {
+        const dz = side * fasciaSpan * 0.23;
+        const tone = goods[(i + side + goods.length) % goods.length]!;
+        if (display === "accessories") bag(0.09, 1.08, dz, tone, trim);
+        else {
+          box(0.07, 1.06, dz, 0.13, 0.22, 0.14, tone);
+          box(0.07, 1.19, dz, 0.08, 0.04, 0.08, trim);
+        }
+      }
+    } else if (display !== "neutral") {
       box(-0.44, 1.47, 0, 0.05, 0.88, fasciaSpan * 0.75, illustrated === "concourse" ? "#c4e1da" : "#e2f4ef");
       box(-0.405, 1.48, 0, 0.026, 0.62, fasciaSpan * 0.47, "#a1b9bd");
       box(0.14, 1.06, -span * 0.19, 0.19, 0.22, 0.19, goods[i % goods.length]!);

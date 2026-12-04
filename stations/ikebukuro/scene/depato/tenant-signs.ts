@@ -32,7 +32,7 @@ export function buildTenantSigns(
     const showcase = bay.dressed || bay.kind !== undefined;
     const signY = fragrance ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
-    const endSpan = fragrance ? 0.79 : bay.kind === "boutique" ? 1.5 : 0.92;
+    const endSpan = fragrance ? 0.79 : bay.kind ? 1.5 : 0.92;
     const maxWidth = Math.floor((end ? endSpan : showcase ? span : Math.min(1.8, span)) * pxPerMetre);
     const padding = showcase ? 4 : 16;
     let page = pages.at(-1) ?? newPage();
@@ -105,13 +105,13 @@ export function buildTenantSigns(
     }
     if (end) {
       geometry.rotateY(Math.PI);
-      const dx = fragrance ? 0.03 : bay.kind === "boutique" ? -0.63 : -0.02;
+      const dx = fragrance ? 0.03 : bay.kind ? -0.63 : -0.02;
       const dz = fragrance ? span / 2 - 0.191 : -span / 2 - 0.004;
       geometry.translate(bay.x + bay.facing * dx, signY, bay.z + dz);
       page.ends.push(geometry);
     } else {
       geometry.rotateY(bay.facing * Math.PI / 2);
-      const dx = fragrance ? -0.388 : bay.kind === "boutique" ? 0.484 : 0.475;
+      const dx = fragrance ? -0.388 : bay.kind ? 0.484 : 0.475;
       geometry.translate(bay.x + bay.facing * dx, signY, bay.z);
       page.pieces.push(geometry);
       page.listings.push(bay.listing);

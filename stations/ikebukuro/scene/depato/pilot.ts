@@ -29,50 +29,42 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
-const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
-const seibuRetailBays = () => {
-  // Keep the reference's first sights, then use the directory order within each category.
-  const fragrance = ["バイレード", "ブルガリ", "ディプティック"];
-  const boutique = ["ザ・ロウ"];
-  for (const { ja, category } of seibuFirstFloor.tenants) {
-    const names = category === "コスメ＆ビューティー" ? fragrance : boutique;
-    if (!names.includes(ja)) names.push(ja);
-  }
-  const rows = [
-    { z: 113.5, start: 23.85, kinds: ["fragrance", "fragrance", "boutique", "fragrance"] },
-    { z: 120, start: 19.95, kinds: ["fragrance", "fragrance", null, "boutique", "fragrance", "boutique"] },
-    { z: 126.75, start: 31.65, kinds: ["fragrance", "fragrance", "boutique"] },
-    { z: 133.25, start: 23.85, kinds: ["fragrance", "fragrance"] },
-  ] as const;
-  return rows.flatMap(({ z, start, kinds }, row) => {
-    let x = start;
-    return kinds.flatMap((kind, column) => {
-      const facing: -1 | 1 = x < 25.8 ? 1 : -1;
-      // The arrival stagger reveals the first portal. The door opens into the gap between rows 2 and 3.
-      const point: PlanPoint = [x, z + (row === 0 && column === 1 ? 2.1 : 0)];
-      x += kind === "boutique" ? 4.9 : 3.9; // deeper boutique backs leave the same 2.8 m side aisle
-      if (!kind) return []; // keep the arrival stagger clear of the next row
-      const tenant = (kind === "fragrance" ? fragrance : boutique).shift()!;
-      return [{ point, facing, kind, tenant }];
-    });
-  });
-};
+// Keep the accepted 1F stagger and 2.8 m side aisles. Numbers identify listings on this floor.
+const seibuRetailRows = [
+  { z: 113.5, start: 23.85, bays: [[9], [10, 3.9, 2.1], [4, 4.9], [8]] },
+  { z: 120, start: 19.95, bays: [[0], [1], [null], [3, 4.9], [2], [7, 4.9]] },
+  { z: 126.75, start: 31.65, bays: [[5], [6], [12, 4.9]] },
+  { z: 133.25, start: 23.85, bays: [[11], [13]] },
+] as const;
 
 const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
-  mainAisleShowcases: {
-    level: "B1", width: 4,
-    bays: [
-      { point: [24.6055, 131], tenant: "デメル" },
-      { point: [29.2055, 131], tenant: "ドンク" },
-      { point: [24.6055, 138], tenant: "花一会" },
-      { point: [29.2055, 138], tenant: "ピエール・エルメ・パリ" },
-    ],
-    wallMarker: [26.9055, 167.03],
+  floorTreatments: {
+    B1: {
+      display: "showcases", finish: "food-hall", directory: "framed",
+      features: [
+        { point: [24.6055, 131], listing: 57, goods: ["#633b2b", "#875238", "#a36c4d"] },
+        { point: [29.2055, 131], listing: 62, goods: ["#b96d27", "#d69643", "#ebb760"] },
+        { point: [24.6055, 138], listing: 66, goods: ["#567148", "#769454", "#a5b474"] },
+        { point: [29.2055, 138], listing: 72, goods: ["#974964", "#c16a87", "#de99ad"] },
+      ],
+      wallMarker: [26.9055, 167.03],
+    },
+    "1F": {
+      display: "categories", finish: "retail-tile", replaceStock: true,
+      features: seibuRetailRows.flatMap(({ z, start, bays }) => {
+        let x: number = start;
+        return bays.flatMap(([listing, spacing = 3.9, stagger = 0]) => {
+          const point: PlanPoint = [x, z + stagger];
+          const facing = x < 25.8 ? 1 : -1;
+          x += spacing;
+          return listing === null ? [] : [{ point, listing, facing }];
+        });
+      }),
+    },
   },
-  retailBays: { level: "1F", bays: seibuRetailBays() },
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
 });
 
@@ -112,9 +104,18 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const footprint = row.footprint as PlanPoint[];
   const tobu = row.id === tobuId;
+  const parco = row.id === "ikebukuro-parco";
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
+    ...(parco ? { floorTreatments: { B1: {
+      display: "categories" as const, finish: "retail-tile" as const, directory: "framed" as const,
+      // First sight from the station door. The two wider bays leave the public passage between them.
+      features: [
+        { point: [77.2, -108.1] as PlanPoint, listing: 1, facing: -1 }, // SNIDEL
+        { point: [83.6, -116.4] as PlanPoint, listing: 8, facing: -1 }, // Samantha Vega
+      ],
+    } } } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
       (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i) } });
   // Keep accepted counter positions when a station entrance tie is skipped.
@@ -131,7 +132,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   }
   // n_h__n_c spans (66,-113)–(71.5,-116.5). Reserve its bounds plus
   // 0.5m walker clearance and the shared counter's 0.55m/2m half extents.
-  if (row.id === "ikebukuro-parco") layout.counters = layout.counters.filter(([x,z]) =>
+  if (parco) layout.counters = layout.counters.filter(([x,z]) =>
     x < 64.95 || x > 72.55 || z < -119 || z > -110.5);
   return layout;
 });
