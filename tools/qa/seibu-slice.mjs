@@ -108,7 +108,8 @@ try {
         })),
         exited.then(([code]) => { throw new Error(`Vite exited ${code}`); }),
       ]);
-      ego(`await (${capture})(${JSON.stringify({ revision, sha, url, output, taskName })});`);
+      ego(`const capture = ${capture};
+        await capture(${JSON.stringify({ revision, sha, url, output, taskName })});`);
     } finally {
       if (server.exitCode === null && server.signalCode === null) process.kill(-server.pid, "SIGTERM");
       await exited;
