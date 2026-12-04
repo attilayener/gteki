@@ -1520,7 +1520,8 @@ def bake_variant(checker, arm, body, name, sit):
         seconds = i * duration / 32
         frame = seconds * FPS
         bpy.context.scene.frame_set(int(frame), subframe=frame % 1)
-        pose = frame_pose(arm, name, frame, sit)
+        pose = authored_pose(name, seconds)
+        apply_authored_pose(arm, pose)
         solved.append(pose_matrices(arm))
         samples.append((i / 32, pose["ik"]))
         for bone in arm.pose.bones:
@@ -1888,6 +1889,7 @@ def planted_speeds(arm, actions, durations=None):
         arm.animation_data.action = actions[clip]
         speeds = {name: [] for name in paws}
         starts = {name: None for name in paws}
+        previous = {}
         # Two cycles capture stretches crossing the loop boundary, at the test's 60 Hz.
         for sample in range(math.ceil(duration * FPS * 4) + 1):
             frame = (sample / 2) % (duration * FPS)
@@ -1905,8 +1907,6 @@ def planted_speeds(arm, actions, durations=None):
                         speeds[name].append(math.hypot(end.x - start[1].x, end.y - start[1].y)
                                             / ((sample - 1 - start[0]) / (FPS * 2)))
                     starts[name] = None
-                if sample == 0 and name == paws[0]:
-                    previous = {}
                 previous[name] = point.copy()
         result[clip] = sum(sum(values) / len(values) for values in speeds.values()) / len(paws)
     return result

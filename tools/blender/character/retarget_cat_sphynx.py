@@ -148,6 +148,7 @@ def skeleton_pose(bones, relative, rotations, travel):
 def fit_leg(relative, chain, positions, oriented, rotations, goal):
     """Minimise changes to the imported joint rotations while matching its scaled toe."""
     import numpy as np
+    from mathutils import Quaternion, Vector
 
     root, *segments, paw = chain
     start = positions[root]
