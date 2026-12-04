@@ -404,7 +404,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
     plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear;
   const entranceDistance = ({x,y,z}:NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e=>Math.hypot(x-e.point[0],z-e.point[1],y-plan.height(e.level))));
-  return {root,connectorRoot,walkable,colliders,cameraBlockers,interactables,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
+  // The pilot supplies Tobu's collision meshes at station load.
+  return {root,connectorRoot,walkable,colliders,cameraBlockers,labelOccluders:[],interactables,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
     update(camera:T.Camera,dt=0,elapsed=0,active=true){
       if(!active){if(loaded)unload();return;}
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};
