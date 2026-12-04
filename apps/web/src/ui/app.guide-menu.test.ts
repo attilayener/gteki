@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
+import { createRouter, describeRoute, routePolyline } from "@gteki/navigation";
+import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { expect, it, vi } from "vitest";
+import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
+import { depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
 import { Explorer } from "../explorer/explorer.ts";
-import { labelState } from "../explorer/labelVisibility.ts";
+import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
 import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
@@ -11,6 +16,46 @@ it("hides the destination world label during a truncated guide", () => {
   const truncated = { ...label, modeledEnd: true };
   expect(labelState(truncated)).toBe("hidden");
   expect(labelState(label)).toBe("shown");
+});
+
+it("hides only the destination world label on a truncated Isetan preview guide", () => {
+  const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
+  const origin = bundle.pois.find(p => p.id === "shop-sjk-isetan-mens")!;
+  const destination = bundle.pois.find(p => p.id === "shop-sjk-isetan-honkan")!;
+  const route = createRouter(bundle).route(origin.connectorNodeIds, destination.connectorNodeIds);
+  if (!route.ok) throw new Error(route.message);
+  const instructions = describeRoute(bundle, route, "ja", destination, origin);
+  const polyline = routePolyline(bundle, route);
+
+  const visibility = (previewNext: boolean) => {
+    const camera = new PerspectiveCamera(50, 16 / 9, 0.05, 1000);
+    camera.position.set(464, 200, -539);
+    camera.lookAt(464, 0, -540);
+    const poiGroup = new Group();
+    // Headless Explorer setup: use the real guide and label updates without WebGL.
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      previewNext, camera, poiGroup, station: { key: "shinjuku" },
+      mode: "walk", pos: new Vector3(), lastAvatarPos: new Vector3(), identityPlaced: true,
+      routeGroup: new Group(), orbit: {}, avatar: new Group(), input: {}, events: {}, overviewLook: { set() {} },
+      arrivalBeaconTime: null, poiLabels: [], occluders: [], identityBoards: [], quality: "low",
+      labelAt: new Vector3(), labelCamPos: new Vector3(), labelCamQuat: new Quaternion(),
+      labelSweep: new OcclusionSweep(), viewSize: { w: 1280, h: 720 },
+    }) as Explorer;
+    const app = new App(document.createElement("div")) as unknown as {
+      explorer: Explorer;
+      s: { instructions: typeof instructions; polyline: typeof polyline; route: typeof route; destination: typeof destination };
+      startGuide(): void;
+    };
+    app.explorer = explorer;
+    Object.assign(app.s, { instructions, polyline, route, destination });
+    explorer.showPois({ ...bundle, pois: [origin, destination] }, p => p.id, [origin.id, destination.id]);
+    app.startGuide();
+    (explorer as unknown as { updateLabels(dt: number): void }).updateLabels(1 / 60);
+    return Object.fromEntries((poiGroup.children as CSS2DObject[]).map(obj => [obj.element.dataset.poi, obj.visible]));
+  };
+
+  expect(visibility(false)).toEqual({ [origin.id]: true, [destination.id]: true });
+  expect(visibility(true)).toEqual({ [origin.id]: true, [destination.id]: false });
 });
 
 it("keeps the phone guide paused when changing speed inside the menu", () => {

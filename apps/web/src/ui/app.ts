@@ -1971,8 +1971,10 @@ export class App {
     this.explorer.setArrivalBeacon(false);
     this.guideMoreOpen = false;
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
-    const destination = this.s.instructions.at(-1)?.modeledEnd ? null : this.s.destination?.id ?? null;
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [], destination);
+    const destination = this.s.destination?.id ?? null;
+    const modeledEnd = this.s.instructions.at(-1)?.modeledEnd;
+    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [],
+      modeledEnd ? null : destination, modeledEnd ? destination : null);
   }
 
   /** Per guide run: where each instruction starts (m), the first one the guide shows, and how far the guide has got. */
