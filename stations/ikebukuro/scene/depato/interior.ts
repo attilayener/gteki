@@ -577,7 +577,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
         }).filter(p=>p.geometry.every(p=>plan.contains([p.x,-p.y])));
         if(paths.length){
-          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
+          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),Math.min(8,paths.length),envMap!,lanes);
           group.add(crowd.group);
         }
       }
