@@ -19,7 +19,7 @@ from mathutils import Matrix, Vector
 SOURCE_HASH = "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997"
 CLIPS = {"Walk_Loop", "Idle_Loop"}
 SCALE = 0.91
-WALK_STEP = .65
+WALK_SPEED_MPS = .975
 PALETTE = {
     "coat": (174, 146, 115), "lapel": (184, 156, 125),
     "knit": (225, 218, 198), "pants": (57, 57, 58), "shoe": (67, 46, 36),
@@ -436,13 +436,12 @@ def pose(rig, clip):
     rig.data.pose_position = "POSE"
 
 
-def retarget(rig):
-    """Bake the UAL loops onto the commuter's neutral posture and contact path."""
+def retarget_idle(rig):
+    """Bake the commuter's standing posture without replacing the UAL walk."""
     animation = rig.animation_data
     scene = bpy.context.scene
     bones = rig.pose.bones
     rest = {bone.name: bone.bone.matrix_local for bone in bones}
-    cycle_distance = 2 * WALK_STEP / SCALE
 
     def aim(name, origin, direction):
         bone = rest[name]
@@ -459,94 +458,69 @@ def retarget(rig):
         bone.keyframe_insert("location", frame=frame)
         bone.keyframe_insert("rotation_quaternion", frame=frame)
 
-    for clip in ("Walk_Loop", "Idle_Loop"):
-        pose(rig, clip)
-        strip = animation.nla_tracks[clip].strips[0]
-        end = int(strip.frame_end)
-        walking = clip == "Walk_Loop"
-        samples = []
-        for sample in range(1, end):
-            scene.frame_set(sample)
-            sway = bones["pelvis"].head.x
-            arms = [(bones[f"lowerarm_{side}"].head - bones[f"upperarm_{side}"].head).normalized().y
-                    for side in "lr"]
-            lift = [bones[f"foot_{side}"].head.z for side in "lr"]
-            samples.append((sway, arms, lift))
-        animation.action = None
-        for bone in bones:
-            bone.matrix_basis = Matrix.Identity(4)
-        for frame, (sway, arms, lift) in enumerate([*samples, samples[0]], 1):
-            phase = (frame - 1) / (end - 1)
-            shift = Vector((sway * .32, -.015 if walking else 0, -.003))
-            legs = []
-            for i, side in enumerate("lr"):
-                thigh, calf, foot = (f"{joint}_{side}" for joint in ("thigh", "calf", "foot"))
-                hip, knee, ankle = (rest[j].translation for j in (thigh, calf, foot))
-                a, b = (knee - hip).length, (ankle - knee).length
-                p = (phase + i / 2) % 1
-                travel, pitch, height = 0, 0, 0
-                pivot_y = -.168
-                if walking:
-                    # Heel, flat sole and toe each have a fixed world contact.
-                    travel = cycle_distance * (p - .25)
-                    if p < .60:
-                        pitch = -.20 * clamp(1 - p / .08) + .47 * clamp((p - .38) / .22) ** 2
-                        if p < .08:
-                            pivot_y = .049
-                    else:
-                        swing = (p - .60) / .40
-                        ease = swing - sin(2 * pi * swing) / (2 * pi)
-                        travel -= cycle_distance * ease
-                        pitch = .47 - .67 * ease
-                        height = sin(pi * swing) ** 2 * (.055 + .42 * max(0, lift[i] - ankle.z))
-                        pivot_y = -.168 + .217 * ease
-                pivot = Vector((ankle.x, pivot_y, .006))
-                rotation = Matrix.Rotation(pitch, 4, "X")
-                target = pivot + rotation @ (ankle - pivot) + Vector((0, travel, height - .006))
-                horizontal = (target.xy - (hip + shift).xy).length_squared
-                shift.z = min(shift.z, target.z + sqrt((a + b - .0015) ** 2 - horizontal) - hip.z)
-                legs.append((thigh, calf, foot, hip, a, b, target, rotation))
+    pose(rig, "Idle_Loop")
+    strip = animation.nla_tracks["Idle_Loop"].strips[0]
+    end = int(strip.frame_end)
+    sway = []
+    for sample in range(1, end):
+        scene.frame_set(sample)
+        sway.append(bones["pelvis"].head.x)
+    animation.action = None
+    for bone in bones:
+        bone.matrix_basis = Matrix.Identity(4)
 
-            pelvis = rest["pelvis"].copy()
-            pelvis.translation += shift
-            set_pose("pelvis", pelvis, rest["root"])
-            upright = (Matrix.Translation(pelvis.translation) @ Matrix.Rotation(-.103, 4, "X")
-                       @ Matrix.Translation(-rest["pelvis"].translation))
-            set_pose("spine_01", upright @ rest["spine_01"], pelvis)
-            for thigh, calf, foot, hip, a, b, target, rotation in legs:
-                hip = hip + shift
-                line = target - hip
-                distance = line.length
-                axis = line.normalized()
-                forward = Vector((0, -1, 0))
-                bend = (forward - axis * forward.dot(axis)).normalized()
-                along = (a * a - b * b + distance * distance) / (2 * distance)
-                knee = hip + axis * along + bend * sqrt(a * a - along * along)
-                upper = aim(thigh, hip, knee - hip)
-                lower = aim(calf, knee, target - knee)
-                shoe = rotation @ rest[foot]
-                shoe.translation = target
-                set_pose(thigh, upper, pelvis)
-                set_pose(calf, lower, upper)
-                set_pose(foot, shoe, lower)
+    for frame, pelvis_x in enumerate([*sway, sway[0]], 1):
+        shift = Vector((pelvis_x * .32, 0, -.003))
+        legs = []
+        for side in "lr":
+            thigh, calf, foot = (f"{joint}_{side}" for joint in ("thigh", "calf", "foot"))
+            hip, knee, ankle = (rest[j].translation for j in (thigh, calf, foot))
+            a, b = (knee - hip).length, (ankle - knee).length
+            pivot = Vector((ankle.x, -.168, .006))
+            target = pivot + (ankle - pivot) + Vector((0, 0, -.006))
+            horizontal = (target.xy - (hip + shift).xy).length_squared
+            shift.z = min(shift.z, target.z + sqrt((a + b - .0015) ** 2 - horizontal) - hip.z)
+            legs.append((thigh, calf, foot, hip, a, b, target))
 
-            for i, (side, sign) in enumerate((("l", 1), ("r", -1))):
-                clavicle, upperarm, lowerarm = (f"{joint}_{side}" for joint in ("clavicle", "upperarm", "lowerarm"))
-                swing = arms[i] * (.06 if side == "l" else .39) if walking else 0
-                upper = aim(upperarm, upright @ rest[upperarm].translation,
-                            Vector((.14 * sign, -.23 + swing if side == "l" else -.13 + swing, -1)))
-                elbow = upper @ (rest[upperarm].inverted() @ rest[lowerarm].translation)
-                lower = aim(lowerarm, elbow, Vector((.06 * sign, -.40 + swing if side == "l" else -.24 + swing, -1)))
-                set_pose(upperarm, upper, upright @ rest[clavicle])
-                set_pose(lowerarm, lower, upper)
+        pelvis = rest["pelvis"].copy()
+        pelvis.translation += shift
+        set_pose("pelvis", pelvis, rest["root"])
+        upright = (Matrix.Translation(pelvis.translation) @ Matrix.Rotation(-.103, 4, "X")
+                   @ Matrix.Translation(-rest["pelvis"].translation))
+        set_pose("spine_01", upright @ rest["spine_01"], pelvis)
+        for thigh, calf, foot, hip, a, b, target in legs:
+            hip = hip + shift
+            line = target - hip
+            distance = line.length
+            axis = line.normalized()
+            forward = Vector((0, -1, 0))
+            bend = (forward - axis * forward.dot(axis)).normalized()
+            along = (a * a - b * b + distance * distance) / (2 * distance)
+            knee = hip + axis * along + bend * sqrt(a * a - along * along)
+            upper = aim(thigh, hip, knee - hip)
+            lower = aim(calf, knee, target - knee)
+            shoe = rest[foot].copy()
+            shoe.translation = target
+            set_pose(thigh, upper, pelvis)
+            set_pose(calf, lower, upper)
+            set_pose(foot, shoe, lower)
 
-        action, slot = animation.action, animation.action_slot
-        animation.action = None
-        strip.action, strip.action_slot = action, slot
-        strip.action_frame_start = 1
-        strip.action_frame_end = end
-        strip.frame_start = 1
-        strip.frame_end = end
+        for side, sign in (("l", 1), ("r", -1)):
+            clavicle, upperarm, lowerarm = (f"{joint}_{side}" for joint in ("clavicle", "upperarm", "lowerarm"))
+            upper = aim(upperarm, upright @ rest[upperarm].translation,
+                        Vector((.14 * sign, -.23 if side == "l" else -.13, -1)))
+            elbow = upper @ (rest[upperarm].inverted() @ rest[lowerarm].translation)
+            lower = aim(lowerarm, elbow, Vector((.06 * sign, -.40 if side == "l" else -.24, -1)))
+            set_pose(upperarm, upper, upright @ rest[clavicle])
+            set_pose(lowerarm, lower, upper)
+
+    action, slot = animation.action, animation.action_slot
+    animation.action = None
+    strip.action, strip.action_slot = action, slot
+    strip.action_frame_start = 1
+    strip.action_frame_end = end
+    strip.frame_start = 1
+    strip.frame_end = end
     animation.use_nla = True
 
 
@@ -635,7 +609,7 @@ def main():
     for track in list(tracks):
         if track.name not in CLIPS:
             tracks.remove(track)
-    retarget(rig)
+    retarget_idle(rig)
     material = atlas()
     body = Garment()
     tailor_coat(body, rig)
@@ -646,8 +620,10 @@ def main():
     bpy.data.objects.remove(source, do_unlink=True)
     body.data.validate(verbose=True)
     rig.scale = (SCALE,) * 3
-    walk = tracks["Walk_Loop"].strips[0]
-    rig["walkSpeedMps"] = 2 * WALK_STEP * bpy.context.scene.render.fps / (walk.frame_end - walk.frame_start)
+    # The 0.91-scale clip moves a planted foot about 0.89 m/s at native
+    # cadence. Fit its 32 frames to 29 to match the 0.975 m/s station lane.
+    tracks["Walk_Loop"].strips[0].scale = 29 / 32
+    rig["walkSpeedMps"] = WALK_SPEED_MPS
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (rig, body, bag):
         obj.select_set(True)
