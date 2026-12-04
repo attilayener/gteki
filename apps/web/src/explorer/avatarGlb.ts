@@ -32,6 +32,7 @@ export interface GlbAvatarOptions {
   heightM?: number;
   /** Four-legged protagonist: gait clip policy and floor-hugging draw order (see `catClips`). */
   cat?: boolean;
+  previewNext?: boolean;
   catGait?: CatGaitChoice;
   catLight?: { rim: { value: THREE.Color }; fur: { value: number } };
 }
@@ -108,16 +109,15 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     gltf.scene.traverse((object) => {
       if (!isDrawable(object)) return;
       object.castShadow = true;
-      // The cat walks the station floor under the always-on-top route band (renderOrder 21):
-      // draw it later so that band never covers it.
-      if (opts.cat) object.renderOrder = 30;
+      // The legacy cat draws after the always-on-top route band (renderOrder 21).
+      if (opts.cat && !opts.previewNext) object.renderOrder = 30;
       if (object instanceof THREE.SkinnedMesh) object.frustumCulled = false;
       const clone = (source: THREE.Material): THREE.Material => {
         let material = clones.get(source);
         if (!material) {
           material = source.userData.gteki_toon ? toonClone(source) : source.clone();
           if (opts.cat) {
-            material.transparent = true;
+            material.transparent = !opts.previewNext;
             material.depthWrite = true;
           }
           clones.set(source, material);

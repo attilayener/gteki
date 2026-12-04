@@ -61,7 +61,7 @@ export interface AvatarSelection extends AvatarRig {
 }
 
 /** The human rig is shown while loading and on GLB failure; cat mode (the default) starts empty instead. */
-export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; catGait?: CatGaitChoice; catLight?: GlbAvatarOptions["catLight"]; onCatFallback?: () => void }): AvatarSelection {
+export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string; loader?: AvatarGlbLoader; kind?: AvatarKind; previewNext?: boolean; catGait?: CatGaitChoice; catLight?: GlbAvatarOptions["catLight"]; onCatFallback?: () => void }): AvatarSelection {
   const cat = opts.kind === "cat";
   let current = cat ? emptyRig() : createAvatar({ quality: opts.quality });
   let generation = 0;
