@@ -331,7 +331,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       // Place the Tobu sign in the diagonal walk off the up escalator, below the HUD.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
       for(const bank of directoryBanks){
-        if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
+        if(tobu && l.floor.level==="B1")board(bank.x,l.y+l.clear-0.48,bounds.back-0.5,label,Math.PI,3.4,0.45,false);
+        else if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
         else board(bank.x,l.y+l.clear-(seibuB2?0.83:0.48),bank.to+(seibuB2?6:5),label,0,3.4,0.45);
       }
       if(l.incoming){

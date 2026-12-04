@@ -48,6 +48,20 @@ it("keeps Tobu B1 preview geometry off every public B1 graph node", () => {
         .map(([kind]) => `${node.id}: ${kind}`);
     });
     expect(overlaps).toEqual([]);
+
+    // Vertical rays miss the upright sign planes, so check the board atlas mesh's footprint.
+    const boardBounds = new THREE.Box3();
+    interior.root.traverse(object => {
+      if (!(object instanceof THREE.Mesh) || !(object.material.map instanceof THREE.CanvasTexture)) return;
+      const bounds = new THREE.Box3().setFromBufferAttribute(object.geometry.getAttribute("position"));
+      if (bounds.min.y > plan.height("B1") && bounds.max.y < top) boardBounds.union(bounds);
+    });
+    const hall = plan.plate("B1").bounds;
+    expect(boardBounds.isEmpty()).toBe(false);
+    expect(boardBounds.min.x).toBeGreaterThanOrEqual(hall.left);
+    expect(boardBounds.max.x).toBeLessThanOrEqual(hall.right);
+    expect(boardBounds.min.z).toBeGreaterThanOrEqual(hall.front);
+    expect(boardBounds.max.z).toBeLessThanOrEqual(hall.back);
   } finally {
     interior.dispose();
     vi.unstubAllGlobals();
