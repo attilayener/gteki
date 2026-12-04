@@ -203,6 +203,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       }
     }
   }, [1 / 2.4, 1 / 2.4]);
+  // Desktop grades the whole frame, while the low tier displays this unlit material directly.
+  paving.color.setHex(ctx.quality === "low" ? 0xeaecef : 0xb5b5b5);
   paving.map!.anisotropy = 16;
   const floor = plate(footprint, 0, paving, rim);
   floor.name = "fountain-plaza-B1-floor";
