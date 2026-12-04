@@ -131,10 +131,18 @@ workstreams:
       - id: J7
         requirement: "The ride reads as a ride: camera on the escalator axis (D2), ceiling intact"
         judge: "person on the reel; script: axis angle"
-        status: FAIL
+        status: PASS
         context: escalators
-        status_detail: "FAIL (AD person verdict 2026-12-03 05:10 JST at d96f19dbe): the ride reads as a ride (on-axis, treads, cat aboard, ceiling intact; B4→B7 clean, #1488), but on the B1→B4 S2 shaft the balustrade glass renders as screen-door dither covering up to half the frame for the whole ride (#1832)."
+        status_detail: "PASS (AD person verdict 2026-12-04 05:34 JST on the main journey reel at efc0d1c8d, E2E smoke run 47178415081, desktop + phone): B1→B4 balustrade glass is a smooth pane (dither fixed by #1834, pinned by #1847); both rides on-axis with the cat centred, treads visible, cat aboard in every ride frame, ceiling intact. SwiftShader low tier, default mode only; the script part is tracked in #1888."
+        verified_at: 2026-12-04 05:34 JST
+        verified_sha: efc0d1c8d
         evidence:
+          - label: "PR #1834"
+            url: https://github.com/nurockplayer/gteki/pull/1834
+          - label: "PR #1847"
+            url: https://github.com/nurockplayer/gteki/pull/1847
+          - label: Reel run 47178415081
+            url: https://github.com/nurockplayer/gteki/actions/runs/47178415081
           - label: "PR #1488"
             url: https://github.com/nurockplayer/gteki/pull/1488
           - label: "Issue #1832"
@@ -178,9 +186,16 @@ workstreams:
       - id: J10
         requirement: "It looks like a Tokyo subway: hero frames H1–H4 accepted against the targets"
         judge: art director, then Owner
-        status: NOT JUDGED
+        status: FAIL
         context: whole walk
-        status_detail: not judged
+        status_detail: "FAIL (AD verdicts 2026-12-04 08:52 and 09:02 JST on main 1fae0658d): default hero capture was 24/24 frames; S1 m1 vs H1 passes, but H2 m3 has a beige ceiling, flat floor and no wall dado, H3 m5 has flat cream walls, beige troffers and no riders, H4 m6 lacks the dim-shaft/bright-landing contrast, and S3 m7 lacks the dark lower wall, sheen, grey ceiling and train; the shared default defect is even underground lighting without gradients, pools, contact shadow or sheen (#1827/#1841 look flip). On `?next=1`, reviewed 24/24 frames, the grey ceiling and light are closer, but m2 is filled by the translucent cat (#1915, cat at the walk start), m3 has flat pale floor, out-of-frame overhead Ōedo sign and a commuter on the tactile strip (#1907), m5 has treads filling the lower half, one-value walls, no riders and a small grey cat (#1911), m6 is filled by black newel casings (#1904), and m7 has blotchy white floor patches, a flat pink pillar and no waiting people (#1905, #1913); low-camera hero targets: S1=m1 vs H1, S2=m5 vs H3 with treads ≤ lower third, S3=m7 with waiting people, H2=m3 with Ōedo sign and nobody on strip within 3 m, H4≈3 m before m6 (d≈198 m), and m2 is a breakage check. An earlier lazy-chunk capture had only 12/24 next frames because `exit1_preview` failed."
+        verified_at: 2026-12-04 09:02 JST
+        verified_sha: 1fae0658d
+        evidence:
+          - label: "AD default verdict, 2026-12-04 08:52 JST"
+            url: https://github.com/nurockplayer/gteki/issues/1244#issuecomment-7396096343
+          - label: "AD ?next=1 verdict, 2026-12-04 09:02 JST"
+            url: https://github.com/nurockplayer/gteki/issues/1244#issuecomment-7396298585
       - id: J11
         requirement: "It sounds like one: ambience that changes with depth, escalator, distant train"
         judge: "script: audio state; person"
