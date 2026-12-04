@@ -142,8 +142,75 @@ export interface LoadedColumnKit {
 
 type Host = Pick<SceneContext, "assetUrl" | "loadGlb">;
 
+function eastColumnFinish(THREE: ThreeNS, env: THREE_NS.Texture, spec: ColumnPieceSpec) {
+  const faceWidth = 256, height = 512;
+  const canvas = () => {
+    const surface = document.createElement("canvas");
+    surface.width = faceWidth * 4;
+    surface.height = height;
+    return surface.getContext("2d")!;
+  };
+  const colour = canvas(), roughness = canvas();
+  colour.fillStyle = "#fff3dd";
+  colour.fillRect(0, 0, colour.canvas.width, height);
+  roughness.fillStyle = "#909090";
+  roughness.fillRect(0, 0, roughness.canvas.width, height);
+
+  // Pale, mipmapped grout keeps the cream field continuous down the approach.
+  colour.strokeStyle = "#e5d9c3";
+  colour.lineWidth = 2;
+  colour.beginPath();
+  for (let row = 1; row < 9; row++) {
+    const y = Math.round(height * row / 9);
+    colour.moveTo(0, y);
+    colour.lineTo(colour.canvas.width, y);
+  }
+  for (let face = 0; face < 4; face++) {
+    for (let joint = 1; joint < 3; joint++) {
+      const x = face * faceWidth + Math.round(faceWidth * joint / 3);
+      colour.moveTo(x, 0);
+      colour.lineTo(x, height);
+    }
+  }
+  colour.stroke();
+
+  // x and y are atlas pixels, with y measured up from the floor.
+  for (const [x, y, width, rise] of [
+    [28, 24, 34, 5], [209, 48, 19, -7], [266, 19, 38, 8], [455, 34, 26, -4],
+    [522, 44, 30, -8], [695, 22, 36, 6], [804, 33, 37, 8], [965, 59, 19, -6],
+  ] as const) {
+    for (const [ctx, fill] of [[colour, "#cbbda5"], [roughness, "#eeeeee"]] as const) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(x, height - y);
+      ctx.quadraticCurveTo(x + width / 2, height - y - rise - 4, x + width, height - y - rise);
+      ctx.quadraticCurveTo(x + width / 2, height - y - rise + 3, x, height - y);
+      ctx.fill();
+      ctx.fillRect(x - 4, height - y + 5, 3, 2);
+      ctx.fillRect(x + 4, height - y + 11, 2, 3);
+    }
+  }
+  const map = new THREE.CanvasTexture(colour.canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(roughness.canvas);
+  map.anisotropy = roughnessMap.anisotropy = 4;
+  const material = new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1, envMap: env, envMapIntensity: KIT_ENV_INTENSITY });
+  const geometry = new THREE.BoxGeometry(spec.body_m, spec.height_m, spec.body_m);
+  geometry.translate(0, spec.height_m / 2, 0);
+  geometry.clearGroups();
+  const uv = geometry.getAttribute("uv");
+  // BoxGeometry has four vertices per face, ordered +X, -X, +Y, -Y, +Z, -Z.
+  for (const [face, strip] of [0, 1, -1, -1, 2, 3].entries()) {
+    for (let i = face * 4; i < face * 4 + 4; i++) {
+      if (strip === -1) uv.setXY(i, 1 / 24, 0.95);
+      else uv.setX(i, (strip + uv.getX(i)) / 4);
+    }
+  }
+  return { part: { geometry, material, matrix: new THREE.Matrix4() }, textures: [map, roughnessMap] };
+}
+
 /** Loads the column pieces for this tier. Never throws: a piece that cannot be used drops its own columns only. */
-export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest, columns: readonly Column[], low: boolean): Promise<LoadedColumnKit> {
+export async function loadColumnKit(THREE: ThreeNS, host: Host & Pick<SceneContext, "previewNext">, kit: KitManifest, columns: readonly Column[], low: boolean): Promise<LoadedColumnKit> {
   const specs = columnPieces(kit);
   const needed = new Set(columns.filter((c) => c.kit && specs[c.kit]).map((c) => c.kit!));
   const assets = new Map<string, PieceAsset>();
@@ -170,6 +237,16 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest
       const stats: ColumnStats = { modules: placements.length, tiles: 0, drawCallsAllTiles: 0, trianglesAllTiles: 0, trianglesWorstTile: 0 };
       if (!placements.length) return { group, stats };
       const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: (p.yawDeg * Math.PI) / 180, p }));
+      const worn = (p: ColumnPlacement) => host.previewNext && (p.column === "col_272" || p.column === "col_275");
+      const east = placements.find(worn);
+      const batches = [...assets.keys()].sort().map((id) => ({
+        id, parts: assets.get(id)!.parts, includes: (p: ColumnPlacement) => p.piece === id && !worn(p),
+      }));
+      if (east) {
+        const { part, textures } = eastColumnFinish(THREE, env, specs[east.piece]!);
+        owned.push(part.geometry, part.material, ...textures);
+        batches.push({ id: "east_wear", parts: [part], includes: (p) => !!worn(p) });
+      }
       const lit = new Map<THREE_NS.Material, THREE_NS.Material>();
       const litOf = (src: THREE_NS.Material) => {
         let m = lit.get(src);
@@ -192,11 +269,11 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest
       for (const [key, idx] of [...tiles].sort(([a], [b]) => (a < b ? -1 : 1))) {
         stats.tiles++;
         let tileTris = 0;
-        for (const id of [...assets.keys()].sort()) {
-          const mine = idx.filter((wi) => world[wi]!.p.piece === id);
+        for (const { id, parts, includes } of batches) {
+          const mine = idx.filter((wi) => includes(world[wi]!.p));
           if (!mine.length) continue;
-          for (const part of assets.get(id)!.parts) {
-            const im = new THREE.InstancedMesh(part.geometry, litOf(part.material), mine.length);
+          for (const part of parts) {
+            const im = new THREE.InstancedMesh(part.geometry, id === "east_wear" ? part.material : litOf(part.material), mine.length);
             owned.push(im); // its instance-matrix buffer is freed only by its own dispose()
             im.name = `kit_column:${id}:${key}`;
             im.userData = { gteki_role: "kit_column" };
