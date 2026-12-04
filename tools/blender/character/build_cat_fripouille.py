@@ -24,7 +24,7 @@ Usage (Blender 5.2, headless, from the repository root):
       --src assets/library/source/cat-fripouille --out apps/web/public/avatars [--preview <dir>]
     --src      the checked-in source directory (scene.gltf, scene.bin, textures/, license.txt)
     --out      directory for cat.glb
-    --baseline  comparison GLB; default: cat.glb at HEAD. The builder snapshots it before export.
+    --baseline  comparison GLB; default: cat.glb at origin/main. The builder snapshots it before export.
     --preview  render bind poses and clip phases into this directory (outside the repository)
     --sheets   render authored A/B side/rear rows and report.md into this directory
     --sheet-only  build the rig and sheets, then exit before clip baking/export
@@ -3340,7 +3340,7 @@ def main():
 
     repo_root = Path(__file__).resolve().parents[3]
     if args.baseline is None:
-        source = "HEAD:apps/web/public/avatars/cat.glb"
+        source = "origin/main:apps/web/public/avatars/cat.glb"
         try:
             blob = subprocess.run(["git", "-C", str(repo_root), "show", source],
                                   check=True, capture_output=True).stdout
