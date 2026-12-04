@@ -89,7 +89,19 @@ async function capture({ sha, url, output, taskName }) {
         document.head.append(style);
       });
       const image = `candidate-${device}-${hud}.png`;
-      await page.screenshot({ path: `${output}/${image}` });
+      if (mobile) {
+        // Ego's screenshot wrapper exports CSS pixels. Capture the device pixels directly.
+        const { data } = await page.cdp("Page.captureScreenshot", { format: "png", fromSurface: true });
+        const png = Buffer.from(data, "base64");
+        // The PNG IHDR stores its dimensions at these offsets.
+        const pixelWidth = png.readUInt32BE(16), pixelHeight = png.readUInt32BE(20);
+        if (pixelWidth !== width * deviceScaleFactor || pixelHeight !== height * deviceScaleFactor) {
+          throw new Error(`Unexpected phone capture dimensions: ${pixelWidth}x${pixelHeight}`);
+        }
+        await writeFile(`${output}/${image}`, png);
+      } else {
+        await page.screenshot({ path: `${output}/${image}` });
+      }
       frames.push({ image, width, height, deviceScaleFactor, hud, ...pose });
     }
   }
