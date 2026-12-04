@@ -295,13 +295,43 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const firstSight=l.floor.level==="1F"?signature:undefined;
       const showcase=plan.input.mainAisleShowcases?.level===l.floor.level?plan.input.mainAisleShowcases:undefined;
       const retailHall=plan.input.retailBays?.level===l.floor.level;
+      const seibuB1=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B1";
       const fm=basic(retailHall?"#fff9ef":firstSight==="arcade"?"#fffaf3":firstSight==="observatory"?"#575356":firstSight==="concourse"?"#efe2c6":"#d6cfc2");
+      const worldFloorUV=(geometry:T.BufferGeometry)=>{
+        const positions=geometry.getAttribute("position");
+        geometry.setAttribute("uv",new THREE.Float32BufferAttribute(Array.from({length:positions.count},(_,i)=>[positions.getX(i),positions.getZ(i)]).flat(),2));
+      };
       if(fullStore||fullIsetan||sunshine||luminePreview){
         fm.lightMap=pool;fm.lightMapIntensity=3.3;
       }else{
         fm.map=pool;
-        const floorPositions=l.floorG.getAttribute("position");
-        l.floorG.setAttribute("uv",new THREE.Float32BufferAttribute(Array.from({length:floorPositions.count},(_,i)=>[floorPositions.getX(i),floorPositions.getZ(i)]).flat(),2));
+        worldFloorUV(l.floorG);
+      }
+      if(seibuB1){
+        // Bake the tile joints and warm aisle into the existing floor draw. Repeat along the hall.
+        const {left,right}=plan.bounds, span=right-left, width=2048, height=176;
+        const data=new Uint8Array(width*height*4);
+        const aisleLeft=plan.aisleX-2;
+        const groutDistance=(coordinate:number,tile:number)=>Math.abs(coordinate-Math.round(coordinate/tile)*tile);
+        for(let x=0;x<width;x++){
+          const worldX=left+(x+0.5)*span/width, across=worldX-aisleLeft;
+          const stone=across>=0&&across<4?[211,185,151]:[181,179,174];
+          const poolX=groutDistance(worldX,4.4)*64/4.4;
+          for(let z=0;z<height;z++){
+            const worldZ=(z+0.5)*4.4/height, poolZ=groutDistance(worldZ,4.4)*64/4.4;
+            const joint=groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018;
+            const shade=(0.70+0.30*Math.exp(-(poolX**2+poolZ**2)/170))*(joint?0.74:1);
+            const at=(z*width+x)*4;
+            data[at]=stone[0]!*shade;data[at+1]=stone[1]!*shade;data[at+2]=stone[2]!*shade;data[at+3]=255;
+          }
+        }
+        const tile=new THREE.DataTexture(data,width,height);
+        tile.colorSpace=THREE.SRGBColorSpace;
+        tile.wrapT=THREE.RepeatWrapping;
+        tile.repeat.set(1/span,1/4.4);tile.offset.x=-left/span;
+        tile.magFilter=THREE.LinearFilter;tile.minFilter=THREE.LinearMipmapLinearFilter;
+        tile.generateMipmaps=true;tile.anisotropy=4;tile.needsUpdate=true;textures.push(tile);
+        fm.color.set("#ffffff");fm.map=tile;
       }
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
@@ -327,7 +357,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const floorMesh=matte(new THREE.Mesh(l.floorG,fm)),shellMesh=new THREE.Mesh(shellG,shellMat);
       floorMesh.name=`retail-floor-${l.floor.level}`;shellMesh.name=`retail-shell-${l.floor.level}`;
       const shellGroup=new THREE.Group();shellGroups.push(shellGroup);shellGroup.add(floorMesh,shellMesh);root.add(shellGroup);
-      const pad=cube(plan.aisleX,l.y-0.035,plan.stair.to+1,5,0.07,2);retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
+      const pad=cube(plan.aisleX,l.y-0.035,plan.stair.to+1,5,0.07,2);
+      if(seibuB1)worldFloorUV(pad);
+      retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
       const discs:{x:number;y:number;z:number}[]=[];
       if(!l.rooftop)for(let z=Math.ceil(plan.bounds.front/4.4)*4.4;z<plan.bounds.back;z+=4.4)for(let x=Math.ceil(plan.bounds.left/4.4)*4.4;x<plan.bounds.right;x+=4.4){
         if((!l.deck || x<l.deck.edgeX) && (!sunshine || (Math.abs(x-plan.aisleX)<16 && z>plan.stair.from-12 && z<plan.stair.to+16)) && plan.contains([x,z]) && !(Math.abs(x-plan.stair.x)<2.3 && z>plan.stair.from && z<plan.stair.to))discs.push({x,y:l.y+l.clear-0.025,z});
@@ -546,10 +578,28 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         for(const side of [-1,1])frames.push(cube(lift.x+side*1.05,l.y+0.7,markerZ,0.04,1.4,0.04));
       }
       // Keep the complete directory within a single phone reading frame.
+      const bodyX=544, bodyWidth=128, bodyHeight=160, edge=4;
+      if(seibuB1 && directoryPaint){
+        directoryPaint.fillStyle="#49413a";
+        directoryPaint.fillRect(bodyX,0,bodyWidth,bodyHeight);
+        directoryPaint.fillStyle="#e7ddcc";
+        directoryPaint.fillRect(bodyX+edge,edge,bodyWidth-2*edge,bodyHeight-2*edge);
+      }
       const directory=(x:number,z:number,yaw:number)=>{
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
-        quad(directorySlot,x,l.y+1.35,z,yaw,width,height);
-        frames.push(cube(x-Math.sin(yaw)*0.055,l.y+0.98,z-Math.cos(yaw)*0.055,width,1.96,0.085,yaw));
+        quad(directorySlot,x,l.y+1.35,z,yaw,seibuB1?width-0.11:width,height);
+        const backX=x-Math.sin(yaw)*0.055, backZ=z-Math.cos(yaw)*0.055;
+        if(seibuB1){
+          const body=new THREE.BoxGeometry(width,1.96,0.085).toNonIndexed();
+          const uv=body.getAttribute("uv"), normal=body.getAttribute("normal");
+          for(let i=0;i<uv.count;i++){
+            const panel=Math.abs(normal.getZ(i))===1;
+            uv.setXY(i,(bodyX+1+(panel?uv.getX(i)*(bodyWidth-2):0))/atlasPx,
+              1-(1+(panel?(1-uv.getY(i))*(bodyHeight-2):0))/atlasPx);
+          }
+          body.rotateY(yaw);body.translate(backX,l.y+0.98,backZ);
+          directorySlot.page.pieces.push(body);
+        }else frames.push(cube(backX,l.y+0.98,backZ,width,1.96,0.085,yaw));
       };
       const entry=plan.input.entrances.find(e=>e.level===l.floor.level&&e.inward);
       if(firstSight==="attractions"&&entry?.inward){
