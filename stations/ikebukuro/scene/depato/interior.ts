@@ -34,6 +34,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const depthTwins:{mesh:T.Mesh;twin:T.Material;original:T.Material}[]=[];
   root.userData.gteki_gtao_depth_twins=depthTwins;
   const style=retailStyle(plan.input.store.id);
+  const parcoMain=plan.input.store.id==="ikebukuro-parco";
+  // Flank the cross-aisle beyond the directory.
+  const parcoB1Tables:PlanPoint[]=[[82.15,-100.35],[86.1,-99.15]];
   const storePalette=plan.input.palette;
   const [storeAccent,,,signature,landmarkNames]=style;
   const accent=storePalette?.frame??storeAccent;
@@ -171,6 +174,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         physical(cube(x-facing*1.49,y+1.17,z,0.16,2.34,span-0.16),colliders);
         for(const side of [-1,1])physical(cube(x-facing*0.5,y+1.17,z+side*(span/2-0.135),2.02,2.34,0.11),colliders);
       }else physical(cube(x,y+(kind==="fragrance"?0.55:0.475),z,1.1,kind==="fragrance"?1.1:0.95,span),colliders);
+    }
+    if(parcoMain&&floor.level==="B1")for(const [x,z] of parcoB1Tables){
+      physical(cube(x,y+0.32,z,0.85,0.64,1.25),colliders);
     }
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
@@ -329,7 +335,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           for(let z=0;z<height;z++){
             const worldZ=(z+0.5)*4.4/height, poolZ=groutDistance(worldZ,4.4)*64/4.4;
             const grout=retailHall
-              ? 1-0.14*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
+              ? 1-(parcoMain?0.26:0.14)*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
               : groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018 ? 0.74 : 1;
             const shade=(0.70+0.30*Math.exp(-(poolX**2+poolZ**2)/170))*grout;
             const at=(z*width+x)*4;
@@ -380,7 +386,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         instance(group,downlight,glow,discs);
       }
       if(l.counters.length){
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette);
+        const tables=parcoMain&&l.floor.level==="B1"?parcoB1Tables:[];
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,tables);
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];

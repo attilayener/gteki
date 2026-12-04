@@ -108,7 +108,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
-    ...(parco ? { palette: { wall: "#fcfcfc", frame: "#34363d", floor: "#e2e5e8" }, floorTreatments: {
+    ...(parco ? { palette: { wall: "#fcfcfc", frame: "#34363d", floor: "#a7a9ab" }, floorTreatments: {
       B2: {
         display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
         // The two sweets cases share a frontage opposite the escalator landing.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
-import type { depatoFrontages, DepatoLayout } from "./layout.ts";
+import type { depatoFrontages, DepatoLayout, PlanPoint } from "./layout.ts";
 
 type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
@@ -47,6 +47,7 @@ export function fasciaHeight(clear: number, showcase = false, fragrance = false)
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
+  parcoMain = false, tables: PlanPoint[] = [],
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.frame ?? legacyTrim;
@@ -127,9 +128,10 @@ export function buildFrontageDisplay(
           box(0.51, 0.905, dz, 0.03, 0.315, 0.03, brass);
         }
         // A lit back with a short return at the far end faces visitors coming from the landing.
-        box(-0.47, 1.465, 0, 0.12, 1.47, span, brass);
+        box(-0.47, 1.465, 0, 0.12, 1.47, span, parcoMain ? ivory : brass);
         box(-0.401, 1.59, 0, 0.02, 1.15, span - 0.14, lit, panelBrightness);
-        box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, brass);
+        box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, parcoMain ? ivory : brass);
+        if (parcoMain) box(0.47, 1.465, span / 2 - 0.09, 0.10, 1.47, 0.16, brass);
         box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit, panelBrightness);
         const bottles = phone ? 6 : 9;
         const tones = ["#ad7748", "#406567", "#934e49", "#bda46c"];
@@ -145,8 +147,8 @@ export function buildFrontageDisplay(
         box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, palette?.wall ?? "#eed7ad");
         for (const side of [-1, 1]) {
           const dz = side * (span / 2 - 0.055);
-          box(-0.54, 1.17, dz, 1.94, 2.34, 0.11, palette?.frame ?? "#b9a186");
-          box(0.39, 1.17, dz, 0.20, 2.34, 0.11, brass);
+          box(-0.54, 1.17, dz, parcoMain ? 1.86 : 1.94, 2.34, 0.11, parcoMain ? ivory : palette?.frame ?? "#b9a186");
+          box(parcoMain ? 0.44 : 0.39, 1.17, dz, parcoMain ? 0.10 : 0.20, 2.34, 0.11, brass);
         }
         box(0.34, signY, 0, 0.28, fasciaDepth, span, lit, panelBrightness);
         box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
@@ -260,6 +262,7 @@ export function buildFrontageDisplay(
     const fashion = display === undefined ? !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
     if (palette && fashion) {
+      if (parcoMain && floor.level === "B1") box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, palette.wall);
       apparel(0, tenant!.ja);
       box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.wall);
       box(0, fasciaY, fasciaSpan / 2 - 0.035, 0.94, fasciaDepth, 0.07, palette.wall);
@@ -270,7 +273,9 @@ export function buildFrontageDisplay(
     }
     box(0, 0.45, 0, 1.04, 0.9, span, counter);
     box(0, 0.925, 0, 1.08, 0.05, span, trim);
-    box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
+    if (!parcoMain || food) {
+      box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
+    }
     box(0.43, fasciaY, 0, 0.08, palette ? fasciaDepth : 0.46, fasciaSpan, palette?.wall ?? (illustrated === "arcade" ? accent : trim));
     const column = Math.min(span / 2 - 0.07, fasciaSpan / 2);
     for (const dz of [-column, column]) {
@@ -330,6 +335,16 @@ export function buildFrontageDisplay(
       box(0.16, 1.02, span * 0.17, 0.27, 0.14, 0.27, "#d5a977");
     }
   });
+  for (const [i, [x, z]] of tables.entries()) {
+    const piece = (dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
+      boxes.push({ x, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt: 0 });
+    piece(0.30, 0, 0.56, 0.60, 0.83, "#d8d5d0");
+    piece(0.62, 0, 0.85, 0.04, 1.25, "#99958f");
+    const tones = i === 0 ? ["#b46c81", "#819878", "#dbb897"] : ["#52749a", "#ad7f6a", "#c4a8c3"];
+    for (const [j, color] of tones.entries()) for (const layer of [0, 1, 2]) {
+      piece(0.665 + layer * 0.05, (j - 1) * 0.36, 0.53 - layer * 0.04, 0.05, 0.30 - layer * 0.02, color, 0.82 + layer * 0.09);
+    }
+  }
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const normal = geometry.getAttribute("normal");
   const shade = Array.from({ length: normal.count }, (_, i) => {
