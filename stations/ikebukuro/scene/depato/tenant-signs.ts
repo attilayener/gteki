@@ -8,7 +8,7 @@ import type { depatoFrontages } from "./layout.ts";
 export function buildTenantSigns(
   THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: ReturnType<typeof depatoFrontages>["counters"],
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY, fragranceFasciaY = showcaseFasciaY,
-  uniform = false, lumineFirstFloor = false,
+  uniform = false, lumine = false,
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
   const retail = uniform || bays.some(bay => bay.kind !== undefined);
@@ -24,7 +24,7 @@ export function buildTenantSigns(
     return page;
   };
   const openFashion = (bay: typeof bays[number]) => uniform && !bay.kind && bay.display === "fashion";
-  const faces = bays.flatMap(bay => (lumineFirstFloor && bay.dressed) || (!bay.dressed && !bay.kind && !openFashion(bay))
+  const faces = bays.flatMap(bay => lumine || (!bay.dressed && !bay.kind && !openFashion(bay))
     ? [{ bay, end: false }]
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
@@ -34,8 +34,10 @@ export function buildTenantSigns(
     const showcase = bay.dressed || bay.kind !== undefined;
     const signY = fragrance ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
+    const name = tenants[bay.listing]!;
+    const arrivalFascia = lumine && name.en === "IL BISONTE";
     const endSpan = fragrance ? 0.79 : bay.kind ? 1.5 : 0.92;
-    const maxWidth = Math.floor((end ? endSpan : showcase ? span : Math.min(uniform ? 3.35 : 1.8, span)) * pxPerMetre);
+    const maxWidth = Math.floor((end || arrivalFascia ? endSpan : showcase ? span : Math.min(uniform ? 3.35 : 1.8, span)) * pxPerMetre);
     const padding = uniform || showcase ? 4 : 16;
     let page = pages.at(-1) ?? newPage();
     let paint = page.canvas?.getContext("2d");
@@ -44,7 +46,6 @@ export function buildTenantSigns(
       paint.font = font(px);
       return paint.measureText(text).width / rasterScale;
     };
-    const name = tenants[bay.listing]!;
     const endPrimary = bay.kind ? 28 : 37;
     const wrapEnd = end && measure(name.ja, endPrimary) > maxWidth - padding;
     const primary = uniform ? 40 : end ? (wrapEnd ? 22 : endPrimary) : bay.kind ? 32 : showcase ? 46 : 28;
@@ -113,7 +114,7 @@ export function buildTenantSigns(
       page.ends.push(geometry);
     } else {
       const openDisplay = openFashion(bay);
-      if (lumineFirstFloor && bay.dressed) {
+      if (lumine && bay.dressed) {
         const reverse = geometry.clone().rotateY(-bay.facing * Math.PI / 2);
         reverse.translate(bay.x - bay.facing * 0.514, signY, bay.z);
         page.ends.push(reverse);
@@ -124,9 +125,14 @@ export function buildTenantSigns(
         reverse.translate(bay.x - bay.facing * 0.044, signY, bay.z);
         page.pieces.push(reverse);
       }
-      geometry.rotateY(bay.facing * Math.PI / 2);
-      const dx = openDisplay ? 0.044 : fragrance ? -0.388 : bay.kind ? 0.484 : 0.475;
-      geometry.translate(bay.x + bay.facing * dx, signY, bay.z);
+      if (arrivalFascia) {
+        geometry.rotateY(-3 * Math.PI / 4);
+        geometry.translate(bay.x - 0.95, signY, bay.z - span / 2 - 0.55);
+      } else {
+        geometry.rotateY(bay.facing * Math.PI / 2);
+        const dx = openDisplay ? 0.044 : fragrance ? -0.388 : bay.kind ? 0.484 : 0.475;
+        geometry.translate(bay.x + bay.facing * dx, signY, bay.z);
+      }
       page.pieces.push(geometry);
       page.listings.push(bay.listing);
     }

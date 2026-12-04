@@ -47,19 +47,19 @@ export function fasciaHeight(clear: number, showcase = false, fragrance = false)
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
-  parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumineFirstFloor = false,
+  parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumine = false, seating: PlanPoint[] = [],
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
   const wall = palette && retailShell.wall;
   const accent = palette?.accent ?? legacyAccent, counter = wall ?? legacyCounter;
   const illustrated = floor.level === "1F" ? signature : undefined;
-  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number; tilt: number }[] = [];
+  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number; tilt: number; yaw?: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
   const fasciaY = fasciaHeight(clear);
   const placeBox = (x: number, z: number, facing = 1) =>
-    (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1, tilt = 0) =>
-      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt });
+    (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1, tilt = 0, yaw?: number) =>
+      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt, yaw });
   const apparelVariant = (tenant: string) => {
     let hash = 0;
     // Stable by sourced name, independent of roster position.
@@ -146,7 +146,7 @@ export function buildFrontageDisplay(
         if (palette) box(0.47, 1.465, span / 2 - 0.09, 0.10, 1.47, 0.16, brass);
         box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit, panelBrightness);
         const bottles = phone ? 6 : 9;
-        const tones = ["#ad7748", "#406567", "#934e49", "#bda46c"];
+        const tones = (lumine && caseTones) || ["#ad7748", "#406567", "#934e49", "#bda46c"];
         for (let j = 0; j < bottles; j++) {
           const dz = (j / (bottles - 1) - 0.5) * span * 0.83;
           const tall = j % 2 === 0;
@@ -162,11 +162,17 @@ export function buildFrontageDisplay(
           box(-0.54, 1.17, dz, palette ? 1.86 : 1.94, 2.34, 0.11, wall ?? "#b9a186");
           box(palette ? 0.44 : 0.39, 1.17, dz, palette ? 0.10 : 0.20, 2.34, 0.11, brass);
         }
-        box(0.34, signY, 0, 0.28, fasciaDepth, span, band, panelBrightness);
+        const arrivalFascia = lumine && tenant!.en === "IL BISONTE";
+        box(0.34, signY, 0, 0.28, fasciaDepth, span, arrivalFascia ? ivory : band, panelBrightness);
         box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
-        box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
+        if (arrivalFascia) {
+          box(-0.92, signY, -span / 2 - 0.23, 0.12, 0.07, 0.48, ivory);
+          box(-0.92, signY, -span / 2 - 0.52, 1.58, 0.31, 0.08, band, 1, 0, -3 * Math.PI / 4);
+        } else if (!lumine) {
+          box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
+        }
         if (kind === "boutique" && palette) {
-          apparel(box, lumineFirstFloor ? -0.18 : -0.58, span, lumineFirstFloor ? 0 : apparelVariant(tenant!.ja), caseTones);
+          apparel(box, lumine ? -0.18 : -0.58, span, lumine ? 0 : apparelVariant(tenant!.ja), caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -191,7 +197,7 @@ export function buildFrontageDisplay(
               }
             }
           }
-        } else if (caseTones && /^(Jewelry|ジュエリー・アクセサリー)$/u.test(tenantCategory)) {
+        } else if (caseTones && /^(Jewelry|ジュエリー・アクセサリー|時計)$/u.test(tenantCategory)) {
           const caseSpan = span - 0.5;
           box(-0.44, 0.27, 0, 1.18, 0.54, caseSpan, ivory);
           box(-0.44, 0.54, 0, 1.18, 0.025, caseSpan, "#b7b2ad");
@@ -203,12 +209,33 @@ export function buildFrontageDisplay(
           }
           for (const [j, tone] of caseTones.entries()) {
             const dz = (j - 1) * 0.97;
+            if (tenantCategory === "時計") {
+              box(-0.44, 0.585, dz, 0.57, 0.07, 0.74, "#454049");
+              for (const offset of [-0.23, 0, 0.23]) {
+                box(-0.45, 0.645, dz + offset, 0.35, 0.065, 0.10, tone);
+                box(-0.45, 0.688, dz + offset, 0.14, 0.04, 0.14, "#ddd6c8");
+              }
+              continue;
+            }
             box(-0.69, 0.58, dz, 0.34, 0.06, 0.68, "#26252b");
             box(-0.70, 0.745, dz, 0.11, 0.27, 0.39, "#26252b");
             box(-0.63, 0.655, dz, 0.035, 0.035, 0.24, tone);
             for (const side of [-1, 1]) box(-0.63, 0.745, dz + side * 0.115, 0.035, 0.19, 0.04, tone, 1, side * 0.25);
             box(-0.12, 0.62, dz, 0.52, 0.13, 0.78, "#26252b");
             for (const offset of [-0.24, 0, 0.24]) box(-0.03, 0.725, dz + offset, 0.12, 0.08, 0.12, tone);
+          }
+        } else if (caseTones && tenantCategory === "フラワー") {
+          for (const [row, shelf] of [0.43, 0.89].entries()) {
+            box(-0.94 + row * 0.55, shelf, 0, 0.55, 0.06, span - 0.45, "#b7b2ad");
+            for (let slot = 0; slot < 6; slot++) {
+              const dx = -0.94 + row * 0.55, dz = (slot - 2.5) * 0.49;
+              const stem = 0.26 + (slot % 3) * 0.08;
+              box(dx, shelf + 0.125, dz, 0.27, 0.19, 0.29, "#cdc3b2");
+              for (const side of [-1, 1]) {
+                box(dx, shelf + stem / 2 + 0.19, dz + side * 0.046, 0.025, stem, 0.025, "#788760", 1, side * 0.23);
+                box(dx, shelf + stem + 0.18, dz + side * 0.08, 0.14, 0.11, 0.14, caseTones[(slot + row) % 3]!);
+              }
+            }
           }
         } else if (caseTones && tenantCategory === "Toy／Japanese POP culture goods") {
           for (const shelf of [0.45, 1.01, 1.57]) {
@@ -238,7 +265,7 @@ export function buildFrontageDisplay(
       const base = phone ? 0.57 : 0.55;
       box(0, base / 2, 0, 1.04, base, caseSpan, wall ?? "#f4e6cf");
       if (palette) {
-        const canopyDepth = lumineFirstFloor ? 0.28 : fasciaDepth;
+        const canopyDepth = lumine ? 0.28 : fasciaDepth;
         box(0, 0.034, 0, 1.05, 0.068, caseSpan, trim);
         box(0, 0.57, 0, 1.04, 0.035, caseSpan, trim);
         box(0.51, 0.93, 0, 0.024, 0.025, caseSpan, trim);
@@ -254,7 +281,9 @@ export function buildFrontageDisplay(
         const apples = tenantCategory === "Japanese Candied apple";
         const coffee = tenantCategory === "カフェ";
         const crepes = tenantCategory === "クレープリー";
-        if (lumineFirstFloor) {
+        if (lumine) {
+          box(-0.46, 1.39, 1.2, 0.12, 0.57, 0.92, "#ded7cc");
+          box(-0.39, 1.39, 1.2, 0.025, 0.47, 0.82, "#b5b1aa");
           box(-0.22, 0.727, 0, 0.56, 0.026, caseSpan - 0.06, "#ded7cc");
           for (const side of [-1, 1]) {
             box(-0.22, 0.654, side * (caseSpan / 2 - 0.09), 0.38, 0.12, 0.04, "#ded7cc");
@@ -406,7 +435,7 @@ export function buildFrontageDisplay(
   });
   for (const [i, [x, z]] of racks.entries()) {
     const box = placeBox(x, z);
-    apparel(box, 0, 3, 0, goodsFamilies[i % goodsFamilies.length]!);
+    apparel(box, 0, 3, 0, lumine ? ["#a5adb3", "#b9a796", "#c3b9b0"] : goodsFamilies[i % goodsFamilies.length]!);
     for (const side of [-1, 1]) box(0, 0.035, side * 1.22, 0.68, 0.07, 0.06, trim);
   }
   for (const [i, [x, z]] of figures.entries()) {
@@ -418,9 +447,23 @@ export function buildFrontageDisplay(
       boxes.push({ x, y: y + dy, z: z + dz, w, h, d, color, brightness, tilt: 0 });
     piece(0.30, 0, 0.56, 0.60, 0.83, "#d8d5d0");
     piece(0.62, 0, 0.85, 0.04, 1.25, "#99958f");
-    const tones = i === 0 ? ["#b46c81", "#819878", "#dbb897"] : ["#52749a", "#ad7f6a", "#c4a8c3"];
+    const tones = lumine ? ["#9daab4", "#b19f91", "#c6b7a5"] :
+      i === 0 ? ["#b46c81", "#819878", "#dbb897"] : ["#52749a", "#ad7f6a", "#c4a8c3"];
     for (const [j, color] of tones.entries()) for (const layer of [0, 1, 2]) {
       piece(0.665 + layer * 0.05, (j - 1) * 0.36, 0.53 - layer * 0.04, 0.05, 0.30 - layer * 0.02, color, 0.82 + layer * 0.09);
+    }
+  }
+  for (const [x, z] of seating) {
+    const box = placeBox(x, z);
+    box(0, 0.70, 0, 0.65, 0.04, 0.65, "#b7a695");
+    box(0, 0.34, 0, 0.08, 0.68, 0.08, "#969491");
+    box(0, 0.025, 0, 0.38, 0.05, 0.38, "#969491");
+    for (const side of [-1, 1]) {
+      box(0, 0.43, side * 0.55, 0.37, 0.045, 0.35, "#b3a090");
+      box(0, 0.64, side * 0.72, 0.37, 0.32, 0.04, "#afa59a");
+      for (const dx of [-0.145, 0.145]) for (const dz of [0.41, 0.69]) {
+        box(dx, 0.21, side * dz, 0.035, 0.42, 0.035, "#969491");
+      }
     }
   }
   const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -433,8 +476,9 @@ export function buildFrontageDisplay(
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const mesh = new THREE.InstancedMesh(geometry, material, boxes.length);
   const matrix = new THREE.Matrix4(), color = new THREE.Color(), size = new THREE.Vector3();
-  boxes.forEach(({ x, y, z, w, h, d, color: hex, brightness, tilt }, i) => {
-    mesh.setMatrixAt(i, matrix.makeRotationX(tilt).scale(size.set(w, h, d)).setPosition(x, y, z));
+  boxes.forEach(({ x, y, z, w, h, d, color: hex, brightness, tilt, yaw }, i) => {
+    mesh.setMatrixAt(i, (yaw === undefined ? matrix.makeRotationX(tilt) : matrix.makeRotationY(yaw))
+      .scale(size.set(w, h, d)).setPosition(x, y, z));
     mesh.setColorAt(i, color.set(hex).multiplyScalar(brightness));
   });
   mesh.computeBoundingSphere();

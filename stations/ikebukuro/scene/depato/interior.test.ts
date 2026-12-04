@@ -59,41 +59,52 @@ it("builds tenant board atlases for every department-store preview", () => {
   }
 }, 30_000);
 
-it("keeps Lumine 1F phone-low within budget with every sourced fascia and clear public nodes", () => {
+it("keeps Lumine standing and riding phone-low within budget with every sourced fascia and clear public nodes", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const bundle = previewBundle(station.bundle);
   const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "lumine-ikebukuro")!;
-  const source = floorData.stores.find(store => store.id === plan.input.store.id)!.floors.find(floor => floor.level === "1F")!;
+  const source = floorData.stores.find(store => store.id === plan.input.store.id)!;
   const { root, setAvatar, update, colliders, dispose } = buildDepatoInterior(ctx, plan);
-  const height = plan.height("1F");
+  const camera = new THREE.PerspectiveCamera();
+  const { x, from, to } = plan.stair;
+  const [doorX, doorZ] = plan.input.entrances[0]!.point;
   try {
-    const [x, z] = plan.input.entrances[0]!.point;
-    setAvatar({ x, y: height, z });
-    update(new THREE.PerspectiveCamera());
-    let triangles = 0, draws = 0;
-    const listings: number[] = [];
-    root.traverseVisible(object => {
-      if (!(object instanceof THREE.Mesh)) return;
-      const geometry = object.geometry;
-      triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3 *
-        (object instanceof THREE.InstancedMesh ? object.count : 1);
-      draws++;
-      if (object.name === "retail-tenant-signs-1F" && object.getObjectByName("retail-tenant-end-signs-1F")) {
-        listings.push(...object.userData.listings);
-      }
-    });
-    console.info(`Lumine 1F phone-low: ${triangles} triangles / ${draws} draws / ${listings.length} of ${source.tenants.length} names`);
-    expect(listings.sort((a, b) => a - b)).toEqual(source.tenants.map((_, i) => i));
-    expect(triangles).toBeLessThanOrEqual(22_000);
-    expect(draws).toBeLessThanOrEqual(23);
+    for (const { state, level, avatar, maxTriangles, maxDraws } of [
+      { state: "B1 standing", level: "B1", avatar: { x: x + 0.95, y: plan.height("B1"), z: to + 1 }, maxTriangles: 32_000, maxDraws: 26 },
+      { state: "1F standing", level: "1F", avatar: { x: doorX, y: plan.height("1F"), z: doorZ }, maxTriangles: 22_000, maxDraws: 23 },
+      { state: "B1 to 1F ride", level: "B1", avatar: { x: x - 0.95, y: (plan.height("B1") + plan.height("1F")) / 2, z: (from + to) / 2 }, maxTriangles: 40_000, maxDraws: 29 },
+    ]) {
+      const sourced = source.floors.find(floor => floor.level === level)!.tenants;
+      setAvatar(avatar);
+      update(camera);
+      let triangles = 0, draws = 0;
+      const listings: number[] = [];
+      root.traverseVisible(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const geometry = object.geometry;
+        triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3 *
+          (object instanceof THREE.InstancedMesh ? object.count : 1);
+        draws++;
+        if (object.name === `retail-tenant-signs-${level}` &&
+            (level === "B1" ? object.material instanceof THREE.MeshBasicMaterial && object.material.transparent :
+              object.getObjectByName("retail-tenant-end-signs-1F"))) {
+          listings.push(...object.userData.listings);
+        }
+      });
+      console.info(`Lumine ${state} phone-low: ${triangles} triangles / ${draws} draws / ${listings.length} of ${sourced.length} names`);
+      expect(listings.sort((a, b) => a - b), state).toEqual(sourced.map((_, i) => i));
+      expect(triangles, state).toBeLessThanOrEqual(maxTriangles);
+      expect(draws, state).toBeLessThanOrEqual(maxDraws);
+    }
 
     const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0), 0, 2.45);
     const publicIds = new Set(station.bundle.nodes.map(node => node.id));
     for (const { id, position } of bundle.nodes) {
       if (!publicIds.has(id) && !id.startsWith("depato-lumine")) continue;
-      if (position.z == null || Math.abs(position.z - height) >= 1 || !plan.contains([position.x, -position.y])) continue;
+      if (position.z == null || !plan.floors.some(floor => Math.abs(position.z! - plan.height(floor.level)) < 1) ||
+          !plan.contains([position.x, -position.y])) continue;
       ray.ray.origin.set(position.x, position.z + 2.5, -position.y);
       expect(ray.intersectObjects(colliders, false), id).toHaveLength(0);
     }

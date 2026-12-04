@@ -69,6 +69,7 @@ export interface DepatoInput {
     tables?: PlanPoint[];
     racks?: PlanPoint[];
     figures?: PlanPoint[];
+    seating?: PlanPoint[];
     wallMarker?: PlanPoint;
   }>;
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
@@ -158,8 +159,9 @@ export function depatoFrontages(
   const showcases = treatment?.display === "showcases";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
   const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods }) => {
-    const category = tenants[listing]!.category;
-    const display = listingDisplay(category);
+    const category = tenants[listing]!.category ?? "";
+    const display = plan.input.store.id === "lumine-ikebukuro" && (category === "フラワー" || category === "時計") ? "accessories" :
+      plan.input.store.id === "lumine-ikebukuro" && (category === "コスメショップ" || category === "フレグランス") ? "beauty" : listingDisplay(category);
     const kind = showcases ? undefined : display === "beauty" ? "fragrance" : display === "fashion" ? "boutique" :
       display === "accessories" ? "accessories" : undefined;
     return { x, z, facing, listing, kind, display, goods, dressed: usesCase(display) || Boolean(palette && category === "カフェ"), showcaseWidth: 4 };

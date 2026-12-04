@@ -86,6 +86,10 @@ const lumineWaypoints = [
   [-211, 32.02, 55], [-216, 31.74, 69], [-222, 31.61, 82],
 ] as const;
 const lumineApproachIds = lumineWaypoints.map((_, i) => `depato-lumine-approach-${i}`);
+const lumineTreatment = {
+  palette: { accent: "#285a83", band: "#adcbe4", floor: "taupe" },
+  display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+} as const;
 const luminePlan = () => depatoLayout({
   store: { ...lumineStore, floors: lumineStore.floors.filter(f => f.level === "B1" || f.level === "1F") },
   footprint: [
@@ -98,9 +102,34 @@ const luminePlan = () => depatoLayout({
   circulation: { aisleX: -190, from: 96, to: 108 },
   entrances: [{ level: "1F", point: lumineDoor, outsideNode: lumineStreet, inward: lumineInward }],
   floorTreatments: {
+    B1: {
+      ...lumineTreatment,
+      // Facing runs on either side of the public escalator and its bypass.
+      features: [
+        { point: [-207, 88], listing: 0, facing: 1, goods: ["#abb5c0", "#ead9c4", "#776f90"] },
+        { point: [-207, 92.4], listing: 1, facing: 1, goods: ["#bc998d", "#dde2cd", "#585f72"] },
+        { point: [-207, 96.8], listing: 2, facing: 1, goods: ["#615c6b", "#ddcfbc", "#a58b71"] },
+        { point: [-207, 101.2], listing: 3, facing: 1, goods: ["#c184a0", "#eadae4", "#a996c5"] },
+        { point: [-200, 88], listing: 4, facing: -1, goods: ["#9f825b", "#dbd6c0", "#747d5c"] },
+        { point: [-200, 92.4], listing: 5, facing: -1, goods: ["#dce7e6", "#e8e4db", "#aaa5ac"] },
+        { point: [-200, 96.8], listing: 6, facing: -1, goods: ["#cdbc9e", "#ded6c4", "#71543e"] },
+        { point: [-200, 101.2], listing: 7, facing: -1, goods: ["#8fa18c", "#c58970", "#d6b47c"] },
+        { point: [-200, 105.6], listing: 8, facing: -1, goods: ["#d8c2a2", "#9c6d48", "#e5ddcb"] },
+        { point: [-181, 88], listing: 9, facing: 1 },
+        { point: [-181, 92.4], listing: 10, facing: 1, goods: ["#aad1dc", "#e9d0b8", "#e0adbb"] },
+        { point: [-181, 96.8], listing: 11, facing: 1, goods: ["#a16b46", "#744933", "#b78543"] },
+        { point: [-181, 101.2], listing: 12, facing: 1, goods: ["#bb9b82", "#f0e1ce", "#8b695e"] },
+        { point: [-174, 88], listing: 13, facing: -1, goods: ["#c7ac66", "#b8bdc1", "#9c805d"] },
+        { point: [-174, 92.4], listing: 14, facing: -1, goods: ["#6f7c60", "#ba8e75", "#c3a6bd"] },
+        { point: [-174, 96.8], listing: 15, facing: -1, goods: ["#d49ca9", "#5e5062", "#c7a066"] },
+        { point: [-174, 101.2], listing: 16, facing: -1, goods: ["#dab879", "#c8a8c2", "#94b0a2"] },
+        { point: [-181, 105.6], listing: 17, facing: -1, goods: ["#d2a36e", "#c48099", "#ddd1a9"] },
+      ],
+      tables: [[-203.4, 107], [-177.5, 109.5]],
+      racks: [[-204.8, 110.3], [-176, 104.8]],
+    },
     "1F": {
-      palette: { accent: "#285a83", band: "#adcbe4", floor: "taupe" },
-      display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+      ...lumineTreatment,
       // Two facing runs leave the west-door crosswalk and the stair approach open.
       features: [
         { point: [-197.8, 87], listing: 0, facing: -1, goods: ["#c89655", "#ddae68", "#e9c786"] }, // gelato pique cafe creperie
@@ -112,6 +141,9 @@ const luminePlan = () => depatoLayout({
         { point: [-197.8, 105.5], listing: 6, facing: -1, goods: ["#dde4b4", "#956b3f", "#8b4c49"] }, // BEAMS
         { point: [-205, 105.5], listing: 7, facing: 1, goods: ["#e8c779", "#c1c5ca", "#c99079"] }, // ete
       ],
+      seating: [[-203.35, 85.55], [-203.35, 88.15], [-199.45, 85.55], [-199.45, 88.15]],
+      tables: [[-199.4, 109.6], [-204, 109.6], [-176, 98.5]],
+      racks: [[-197.5, 111.7], [-205.5, 111.7], [-179, 94.5], [-179, 103]],
     },
   },
 });
