@@ -708,6 +708,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
     bottom: calc(var(--guide-corner-bottom) + 50px); grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
   }
   .app[data-mode="guide"]:not(.arrival) :is(.hud-line, .guide-card-line) { width: auto; -webkit-line-clamp: 1; }
+  .app.next[data-mode="guide"] .guide-card-action { white-space: pre-wrap; overflow-wrap: anywhere; }
   .app[data-mode="guide"]:not(.arrival, .escalator) .hud-instruction { min-height: 0; }
   .app[data-mode="guide"]:not(.arrival) .panel-entry,
   .app.arrival[data-mode="guide"] .panel-entry {
