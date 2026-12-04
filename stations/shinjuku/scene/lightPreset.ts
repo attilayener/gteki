@@ -40,7 +40,7 @@ uniform vec3 d6Top, d6Bottom, d6ShaftTint, d6Cool, d6Accent;
 // shaft base gain, mid-run dip, pool gain, pool inner radius
 uniform vec4 d6Grade;
 uniform float d6Haze, d6Wall;
-void d6Apply(inout vec3 colour) {
+void d6Apply(inout vec3 colour, float wallAccent) {
   vec3 axis = d6Bottom - d6Top;
   float len = length(axis);
   float s = dot(d6World - d6Top, axis) / dot(axis, axis);
@@ -59,8 +59,11 @@ void d6Apply(inout vec3 colour) {
   colour *= gain * tint;
   colour = mix(colour, d6Cool * 0.5,
     d6Haze * shaft * (1.0 - exp(-0.035 * distance(cameraPosition, d6World))));
-  colour += d6Accent * d6Wall * landing
+  colour += d6Accent * wallAccent * landing
     * (1.0 - smoothstep(1.0, 1.2, d6World.y - d6Bottom.y));
+}
+void d6Apply(inout vec3 colour) {
+  d6Apply(colour, d6Wall);
 }
 `;
 
@@ -105,7 +108,14 @@ export function installLightPreset(root: THREE.Object3D, preset: LightPreset | n
             d6Position = instanceMatrix * d6Position;
           #endif
           d6World = (modelMatrix * d6Position).xyz;`);
-        shader.fragmentShader = fragment + shader.fragmentShader.replace("#include <opaque_fragment>", "d6Apply(outgoingLight);\n#include <opaque_fragment>");
+        shader.fragmentShader = fragment + shader.fragmentShader.replace("#include <opaque_fragment>", `
+          #ifdef GTEKI_B7_PLATFORM_PIERS
+            d6Apply(outgoingLight, platformPier ? 0. : d6Wall);
+          #else
+            d6Apply(outgoingLight);
+          #endif
+          #include <opaque_fragment>
+        `);
       };
       material.customProgramCacheKey = () => {
         const wrapped = material.onBeforeCompile;
