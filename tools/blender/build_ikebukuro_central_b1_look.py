@@ -118,7 +118,7 @@ mesh.from_pydata([enu(ORIGIN[0] + x * SPAN[0], ORIGIN[1] + y * SPAN[1], FLOOR) f
 mesh.update()
 floor = bpy.data.objects.new("VIS_central_floor_chart", mesh)
 scene.collection.objects.link(floor)
-mat = material("central_b1_floor", (.32, .30, .27))
+mat = material("gteki_central_b1_floor", (.32, .30, .27))
 mesh.materials.append(mat)
 image = bpy.data.images.new("Central B1 UV1 Cycles", SIZE, SIZE, alpha=False, float_buffer=True)
 node = mat.node_tree.nodes.new("ShaderNodeTexImage")
@@ -148,7 +148,8 @@ scene.render.bake.use_pass_direct = True
 scene.render.bake.use_pass_indirect = True
 pixels = bake("DIFFUSE")
 rgb = denoise(np.ascontiguousarray(pixels[:, :3]), SIZE, scene.render.threads) * (.55 + .45 * np.clip(ao, 0, 1))
-pixels[:, :3] = np.clip(rgb * 1.8 / (1 + rgb * .68), 0, 1)
+rgb = np.maximum(rgb, 0)
+pixels[:, :3] = rgb * .55 / (1 + rgb * .58)
 pixels[:, 3] = 1
 image.pixels.foreach_set(pixels.ravel())
 image.update()
@@ -160,6 +161,10 @@ image.save_render(str(atlas), scene=scene)
 
 mat.node_tree.nodes.remove(node)
 mesh.uv_layers.active_index = 0
+root = bpy.data.objects.new(ASSET, None)
+scene.collection.objects.link(root)
+floor.parent = root
+root.select_set(True)
 model = output / f"{ASSET}.glb"
 bpy.ops.export_scene.gltf(filepath=str(model), export_format="GLB", use_selection=True)
 doc, binary = parse_glb(model.read_bytes())
