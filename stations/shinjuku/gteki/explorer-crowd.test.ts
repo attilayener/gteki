@@ -50,6 +50,44 @@ describe("shinjuku explorer crowd edges", () => {
 describe("shinjuku explorer crowd", () => {
   const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
 
+  it("keeps the seeded Exit 1 walker out of the cat's stair corridor for the first three seconds", () => {
+    const stair = { id: "e:b503c7d9461a4f239a60bbd4011022e9", forward: false };
+    const sample = (preview: boolean) => {
+      const crowd = buildCrowd(THREE, edges, toRenderer, 80, new THREE.Texture(), lanes, "evening", [],
+        undefined, [], preview, 7, undefined, preview ? stair : undefined);
+      try {
+        const people = crowd.group.getObjectByName("crowd_low") as THREE.InstancedMesh;
+        const walker = new THREE.Matrix4();
+        const camera = new THREE.PerspectiveCamera(76, 412 / 839, 0.05, 100);
+        camera.position.set(-60.14, 1.61, -214.42);
+        camera.lookAt(-59.9, 0.3, -211.96);
+        const cat = new THREE.Vector3(-59.9, 0.3, -211.96);
+        if (preview) crowd.setCameraFocus(null, 0, 0, null, { camera, floorY: 0 }, cat);
+        for (let frame = 0; frame < 45; frame++) crowd.update(1 / 60, frame / 60, camera.position);
+        if (preview) {
+          crowd.holdOpeningWalk();
+          crowd.setCameraFocus(null, 0, 0, null, null, cat);
+        }
+        const corridorFrames = [];
+        for (let frame = 0; frame <= 180; frame++) {
+          if (frame > 0) crowd.update(1 / 60, (45 + frame) / 60, camera.position);
+          people.getMatrixAt(2, walker);
+          const [, , z] = walker.elements.slice(12, 15);
+          if (walker.determinant() !== 0 && z! >= -212 && z! <= -199 && Math.abs(walker.elements[12]! + 59.5) < 1) corridorFrames.push(frame);
+        }
+        crowd.update(0.5, 4.25, camera.position);
+        crowd.update(1 / 60, 4.27, camera.position);
+        people.getMatrixAt(2, walker);
+        return { corridorFrames, returned: walker.determinant() !== 0 };
+      } finally {
+        crowd.dispose();
+      }
+    };
+
+    expect(sample(false).corridorFrames.length).toBeGreaterThan(0);
+    expect(sample(true)).toEqual({ corridorFrames: [], returned: true });
+  });
+
   it.each([56, 150])("keeps %i commuters finite, moving and in constant draws over 2,000 frames", (count) => {
     const crowd = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), lanes);
     try {

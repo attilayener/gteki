@@ -740,7 +740,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ? buildCrowd(T, adapted.edges, crowdVector(T, ctx.enuToRenderer), low ? 80 : 150, envTarget.texture, adapted.lanes,
       timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
-      source => { forEachCommuterUpperBody = source; })
+      source => { forEachCommuterUpperBody = source; },
+      ctx.previewNext ? { id: "e:b503c7d9461a4f239a60bbd4011022e9", forward: false } : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {
@@ -834,6 +835,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     ...(crowd ? {
       reactToCat: crowd.reactToCat,
       forEachCommuterUpperBody,
+      holdOpeningWalk: crowd.holdOpeningWalk,
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),

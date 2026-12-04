@@ -370,7 +370,7 @@ export class App {
     cold.append(title, guide, search);
     cold.hidden = true;
     this.root.classList.toggle("cold-opening", this.coldOpen);
-    guide.addEventListener("click", () => { this.dismissColdOpen(); this.startGuide(); });
+    guide.addEventListener("click", () => { this.dismissColdOpen(true); this.startGuide(); });
     search.addEventListener("click", () => { this.dismissColdOpen(); this.panelFold.open(true); });
     this.ui.panelEntry.addEventListener("click", () => this.dismissColdOpen());
     this.root.append(cold);
@@ -667,8 +667,8 @@ export class App {
     }
   }
 
-  private dismissColdOpen(): void {
-    this.explorer.setOpeningShot(null);
+  private dismissColdOpen(startWalk = false): void {
+    this.explorer.setOpeningShot(null, startWalk);
     this.removeBootCard();
     if (!this.coldOpen) return;
     this.coldOpen = false;

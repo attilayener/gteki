@@ -917,9 +917,12 @@ export class Explorer {
   }
 
   /** Hold the landmark composition until the guide or visitor takes over. */
-  setOpeningShot(origin: string | null): void {
+  setOpeningShot(origin: string | null, startWalk = false): void {
     if (origin === null) {
       if (this.openingState !== "active") return;
+      if (startWalk && this.previewNext && this.catAvatar && this.openingOrigin === "poi:exit:1") {
+        this.stationScene?.holdOpeningWalk?.();
+      }
       if (!(this.previewNext && this.catAvatar)) this.openingRelease = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone(), fov: this.camera.fov };
       this.openingElapsed = 0;
       this.openingState = openingShotState(this.openingState, true, this.openingOrigin, true, false);
