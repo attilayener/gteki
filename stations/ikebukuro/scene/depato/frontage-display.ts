@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
-import type { DepatoLayout } from "./layout.ts";
+import type { depatoFrontages, DepatoLayout } from "./layout.ts";
 
 type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
@@ -43,13 +43,13 @@ export function retailStyle(id: string): Style {
   return styles[id] ?? ["#1F5D4A", "#f4e6ce", "#4d3930"];
 }
 
-export function fasciaHeight(clear: number, showcase = false) {
-  return Math.min(showcase ? 2.25 : 2.3, clear - 0.55);
+export function fasciaHeight(clear: number, showcase = false, fragrance = false) {
+  return fragrance ? 0.76 : Math.min(showcase ? 2.25 : 2.3, clear - 0.55);
 }
 
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
-  bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number; dressed?: boolean }[], phone = false,
+  bays: ReturnType<typeof depatoFrontages>["counters"], phone = false,
 ) {
   const [accent, counter, trim, signature] = style;
   const illustrated = floor.level === "1F" ? signature : undefined;
@@ -58,9 +58,53 @@ export function buildFrontageDisplay(
   const fasciaY = fasciaHeight(clear);
   const span = width - 0.16;
   const fasciaSpan = Math.min(1.8, span);
-  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind }, i) => {
     const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
+    if (kind) {
+      const fragrance = kind === "fragrance";
+      const signY = fasciaHeight(clear, true, fragrance);
+      const ivory = "#faf0df", brass = "#987956", plinth = "#c1ac91";
+      box(-0.02, signY, 0, 0.98, 0.29, span, ivory);
+      box(-0.02, signY + 0.139, 0, 0.986, 0.018, span + 0.006, trim);
+      if (fragrance) {
+        box(-0.02, 0.31, 0, 0.93, 0.62, span, ivory);
+        box(-0.02, 0.077, 0, 0.95, 0.154, span, plinth);
+        box(-0.02, 0.915, 0, 1.03, 0.04, span, "#fff9ed");
+        box(-0.04, 0.989, 0, 0.78, 0.11, span * 0.87, plinth);
+        for (const dz of [-1.18, 0.15, 1.12]) {
+          box(-0.24, 1.35, dz, 0.07, 0.62, 0.53, brass);
+          box(-0.196, 1.35, dz, 0.025, 0.54, 0.45, "#cadbdc");
+        }
+        const bottles = phone ? 6 : 9;
+        const tones = ["#c19054", "#426460", "#b5756a", "#c1a57c"];
+        for (let j = 0; j < bottles; j++) {
+          const dz = (j / (bottles - 1) - 0.5) * span * 0.77;
+          const tall = j % 2 === 0;
+          const h = tall ? 0.21 : 0.14, w = tall ? 0.13 : 0.19;
+          box(0.21, 1.044 + h / 2, dz, 0.15, h, w, tones[(i + j) % tones.length]!);
+          box(0.21, 1.063 + h, dz, 0.083, 0.038, 0.081, "#49413b");
+        }
+      } else {
+        box(-0.34, 0.12, 0, 0.42, 0.24, span, plinth);
+        box(-0.5, 1.09, 0, 0.08, 1.74, span, ivory);
+        for (const side of [-1, 1]) {
+          box(-0.39, 1.06, side * (span / 2 - 0.075), 0.18, 2.12, 0.15, brass);
+        }
+        box(-0.24, 1.78, -0.68, 0.05, 0.036, 1.94, trim);
+        for (const [j, dz] of [-1.38, -0.91, -0.44, 0.03].entries()) {
+          const color = ["#535c56", "#8c635e", "#a88666", "#646779"][(i + j) % 4]!;
+          box(-0.24, 1.35, dz, 0.055, 0.71, 0.23, color);
+          box(-0.24, 1.57, dz, 0.055, 0.23, 0.4, color);
+        }
+        box(-0.27, 1.0, 1.04, 0.41, 0.045, 1.17, plinth);
+        for (const dz of [0.81, 1.27]) {
+          box(-0.24, 1.15, dz, 0.22, 0.24, 0.31, "#624740");
+          box(-0.24, 1.29, dz, 0.14, 0.045, 0.17, brass);
+        }
+      }
+      return;
+    }
     if (dressed) {
       const caseSpan = (showcaseWidth ?? width) - 0.16, signY = fasciaHeight(clear, true);
       const tenant = listing === undefined ? undefined : floor.tenants[listing]!;

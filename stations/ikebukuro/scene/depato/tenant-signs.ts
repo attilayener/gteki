@@ -3,10 +3,11 @@
 import type * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LANDMARK_SIGN } from "../landmark-style.ts";
+import type { depatoFrontages } from "./layout.ts";
 
 export function buildTenantSigns(
-  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number; dressed?: boolean }[],
-  tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY,
+  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: ReturnType<typeof depatoFrontages>["counters"],
+  tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY, fragranceFasciaY = showcaseFasciaY,
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
   const font = (px: number) => `600 ${px}px "GTEki Sign JP"`;
@@ -20,12 +21,13 @@ export function buildTenantSigns(
     x = y = row = 0;
     return page;
   };
-  const faces = bays.flatMap(bay => !bay.dressed
+  const faces = bays.flatMap(bay => !bay.dressed && !bay.kind
     ? [{ bay, end: false }]
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
     if (bay.listing === undefined) continue;
-    const showcase = bay.dressed;
+    const showcase = bay.dressed || bay.kind !== undefined;
+    const signY = bay.kind === "fragrance" ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
     const maxWidth = Math.floor((end ? 0.92 : showcase ? span : Math.min(1.8, span)) * pxPerMetre);
     const padding = showcase ? 4 : 16;
@@ -39,7 +41,7 @@ export function buildTenantSigns(
     const name = tenants[bay.listing]!;
     const wrapEnd = end && measure(name.ja, 37) > maxWidth - padding;
     const primary = end ? (wrapEnd ? 22 : 37) : showcase ? 46 : 28;
-    const secondary = end || name.en === name.ja ? "" : name.en;
+    const secondary = end || bay.kind || name.en === name.ja ? "" : name.en;
     let names = [name.ja];
     if (wrapEnd || (!showcase && !secondary && measure(name.ja, primary) > maxWidth - padding)) {
       let best = measure(name.ja, primary);
@@ -94,11 +96,11 @@ export function buildTenantSigns(
     }
     if (end) {
       geometry.rotateY(Math.PI);
-      geometry.translate(bay.x - bay.facing * 0.02, showcaseFasciaY, bay.z - span / 2 - 0.004);
+      geometry.translate(bay.x - bay.facing * 0.02, signY, bay.z - span / 2 - 0.004);
       page.ends.push(geometry);
     } else {
       geometry.rotateY(bay.facing * Math.PI / 2);
-      geometry.translate(bay.x + bay.facing * 0.475, showcase ? showcaseFasciaY : fasciaY, bay.z);
+      geometry.translate(bay.x + bay.facing * 0.475, signY, bay.z);
       page.pieces.push(geometry);
       page.listings.push(bay.listing);
     }

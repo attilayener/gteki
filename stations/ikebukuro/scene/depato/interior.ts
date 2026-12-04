@@ -163,7 +163,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
-    for(const {x,z,showcaseWidth} of counters) physical(cube(x,y+0.475,z,1.1,0.95,showcaseWidth??counterWidth),colliders);
+    for(const {x,z,facing,showcaseWidth,kind} of counters){
+      const span=showcaseWidth??counterWidth;
+      if(kind==="boutique")physical(cube(x-facing*0.31,y+0.99,z,0.48,1.98,span),colliders);
+      else physical(cube(x,y+0.475,z,1.1,0.95,span),colliders);
+    }
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
     }
@@ -290,7 +294,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const group=new THREE.Group(), landing=new THREE.Group();groups.push(group);landingGroups.push(landing);root.add(group,landing);
       const firstSight=l.floor.level==="1F"?signature:undefined;
       const showcase=plan.input.mainAisleShowcases?.level===l.floor.level?plan.input.mainAisleShowcases:undefined;
-      const fm=basic(firstSight==="arcade"?"#fffaf3":firstSight==="observatory"?"#575356":firstSight==="concourse"?"#efe2c6":"#d6cfc2");
+      const retailHall=plan.input.retailBays?.level===l.floor.level;
+      const fm=basic(retailHall?"#fff9ef":firstSight==="arcade"?"#fffaf3":firstSight==="observatory"?"#575356":firstSight==="concourse"?"#efe2c6":"#d6cfc2");
       if(fullStore||fullIsetan||sunshine||luminePreview){
         fm.lightMap=pool;fm.lightMapIntensity=3.3;
       }else{
@@ -305,7 +310,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           // Keep the concourse-facing portal wall at its original station value.
           const stationSide=(l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
           const warmEnd=showcase && positions.getZ(v)>showcase.wallMarker[1]-1;
-          const c=new THREE.Color(i===0&&!l.rooftop?"#fff2dc":stationSide?"#9daaa7":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60");colors.push(c.r,c.g,c.b);
+          const c=new THREE.Color(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":stationSide?"#9daaa7":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60");colors.push(c.r,c.g,c.b);
         }
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });
@@ -407,7 +412,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             text?labelWidth*scale:width,text?labelHeight*scale:height,text);
         }
       };
-      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+fasciaHeight(l.clear),l.counterWidth,l.counters,l.floor.tenants,l.y+fasciaHeight(l.clear,true))){
+      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+fasciaHeight(l.clear),l.counterWidth,l.counters,l.floor.tenants,
+        l.y+fasciaHeight(l.clear,true),l.y+fasciaHeight(l.clear,true,true))){
         sign.traverse(object=>{if(object instanceof THREE.Mesh)retain(object.geometry);});
         materials.push(sign.material);
         if(sign.material.map)textures.push(sign.material.map);
