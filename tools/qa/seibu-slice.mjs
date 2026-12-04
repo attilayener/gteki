@@ -52,12 +52,19 @@ async function capture({ revision, sha, url, output, taskName }) {
       }
       qa.setCamera({ yaw: 2.881593, pitch, distance: 2.25 });
       for (let i = 0; i < 3; i++) qa.goldenFrame();
+      // Match the proposal's projection after the follow camera has solved its boom.
+      const requestedFov = mobile ? 65 : 55;
+      const lens = explorer.camera;
+      lens.zoom = Math.tan(lens.fov * Math.PI / 360) / Math.tan(requestedFov * Math.PI / 360);
+      lens.updateProjectionMatrix();
+      qa.goldenFrame();
       const avatar = qa.avatar(), quality = qa.quality(), camera = qa.camera();
-      if (quality !== (mobile ? "low" : "high") || camera.fov !== (mobile ? 65 : 55) ||
-          Math.hypot(avatar.east - 26.9055, avatar.north + 128.1609, avatar.up - 27.7) > 0.01) {
-        throw new Error(`Unexpected capture pose: ${JSON.stringify({ avatar, camera, quality })}`);
+      const captureFov = lens.getEffectiveFOV();
+      if (quality !== (mobile ? "low" : "high") || Math.abs(captureFov - requestedFov) > 0.01 ||
+          Math.hypot(avatar.x - 26.9055, avatar.y + 128.1609, avatar.z - 27.7) > 0.01) {
+        throw new Error(`Unexpected capture pose: ${JSON.stringify({ avatar, camera, captureFov, quality })}`);
       }
-      return { avatar, camera, quality, cameraPosition: explorer.camera.position.toArray() };
+      return { avatar, camera, captureFov, quality, cameraPosition: lens.position.toArray() };
     }, { pitch, mobile });
     for (const hud of mobile ? ["shown", "hidden"] : ["hidden"]) {
       if (hud === "hidden") await page.evaluate(() => {
