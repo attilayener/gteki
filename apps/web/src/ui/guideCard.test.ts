@@ -16,6 +16,17 @@ describe("guideCardText", () => {
     expect(guideCardText({ text: "Platform data" }, { ...opts, next: true, arrived: true })).toEqual({ line: "Arrived · Platform", detail: "Platform data" });
     expect(guideCardText({ text: "ホームのデータ" }, { ...opts, next: true, arrived: true, lang: "ja", t: { arrived: "到着", arrivedAt: (name) => `到着 · ${name}` } })).toEqual({ line: "到着 · Platform", detail: "ホームのデータ" });
   });
+  it("keeps the distance in the Marui halfway card in the preview", () => {
+    const instruction = { text: "左へ曲がり、すぐ右へ曲がり約358m" };
+    const japanese = { ...opts, next: true, lang: "ja" as const };
+    const preview = { ...japanese, keepDistance: true };
+    expect(guideCardText(instruction, japanese).line).toBe("左へ曲がり");
+    expect(guideCardText(instruction, preview).line).toContain("358m");
+  });
+  it("keeps a moving walkway distance with the walkway action", () => {
+    const text = "Turn left, then take the moving walkway ~10 m";
+    expect(guideCardText({ text }, { ...opts, next: true, keepDistance: true }).line).toBe(text);
+  });
   it("shows the up arrow for an upward escalator", () => expect(escalatorArrow(1, 2)).toBe("↑"));
   it("keeps walk instructions", () => expect(guideCardText({ text: "Walk ahead" }, opts)).toEqual({ line: "Walk ahead", detail: null }));
   it("puts an arrival note behind the line", () => expect(guideCardText({ text: "Arrive at destination. Data for the platform." }, { ...opts, arrived: true })).toEqual({ line: "Arrived · Platform", detail: "Arrive at destination. Data for the platform." }));

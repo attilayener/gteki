@@ -248,6 +248,10 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
   return {
     ...scene,
     walkable: [...scene.walkable, ...pavement],
+    insideIllustrativeInterior(position) {
+      for (const interior of interiors.values()) if (interior.occupies(position)) return true;
+      return false;
+    },
     approach(position) {
       scene.approach?.(position);
       for (const i of pending) {
