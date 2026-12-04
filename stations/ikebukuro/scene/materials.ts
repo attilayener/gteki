@@ -685,13 +685,63 @@ function centralMouthMaterial(THREE: ThreeNS) {
         vec3 ceilingColor = vec3(0.48) * (1.0 - 0.14 * joint - 0.15 * edge);
         ceilingColor = mix(ceilingColor, vec3(0.97), lamp);
         float wallY = clamp((y + ray.y * t) / height, 0.0, 1.0);
-        vec3 wallColor = vec3(0.41, 0.38, 0.32) * mix(0.61, 1.0, smoothstep(0.0, 0.27, wallY));
+        float bay = gtPulse(cell.y, 0.015, cw.y);
+        vec3 wallColor = vec3(0.37, 0.345, 0.29) *
+          mix(0.59, 1.0 - 0.16 * bay, smoothstep(0.0, 0.27, wallY));
         vec3 surface = t == tWall ? wallColor : (ray.y < 0.0 ? floorColor : ceilingColor);
         vec3 litDistance = vec3(0.31, 0.30, 0.275);
         vec4 diffuseColor = vec4(mix(surface, litDistance, smoothstep(0.56 * end, end, t)), opacity);`);
   };
   m.customProgramCacheKey = () => "gteki-ikebukuro-central-mouth";
   return m;
+}
+
+/** Keep the surveyed surfaces in front of the east cap visible through the dark concourse fog. */
+function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) {
+  const compile = material.onBeforeCompile;
+  const cacheKey = material.customProgramCacheKey();
+  const position = fixture ? "vCentralEastPosition" : "vWP";
+  const distant = fixture ? "vec3 distant = min(centralEastUnfogged, vec3(1.15));" : `
+          vec3 litTone = linearToOutputTexel(vec4(.34, .33, .31, 1.0)).rgb;
+          float fade = mix(.25, .56, smoothstep(18.0, 86.0, along));
+          vec3 distant = mix(centralEastUnfogged, litTone, fade);`;
+  material.customProgramCacheKey = () => `${cacheKey}-central-east-approach`;
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    if (fixture) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vCentralEastPosition;")
+        .replace("#include <project_vertex>", `#include <project_vertex>
+          vCentralEastPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vCentralEastPosition;");
+    }
+    shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", `
+      #ifdef USE_FOG
+        vec3 centralEastUnfogged = gl_FragColor.rgb;
+      #endif
+      #include <fog_fragment>
+      #ifdef USE_FOG
+        // The C1 sightline reaches surveyed floor, walls and soffits well before the cap.
+        if (${position}.x > -8.0 && fogFactor > 0.0) {
+          const vec2 east = vec2(.920, .392);
+          const vec2 across = vec2(-.392, .920);
+          vec3 eye = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
+          float eyeAlong = dot(eye.xz, east);
+          float eyeAcross = abs(dot(eye.xz, across) + 52.0);
+          float facing = dot(-vec2(viewMatrix[0].z, viewMatrix[2].z), east);
+          float approach = (1.0 - smoothstep(-47.0, -29.0, eyeAlong)) *
+            (1.0 - smoothstep(7.0, 13.0, eyeAcross)) * smoothstep(.3, .6, facing);
+          float along = dot(${position}.xz, east);
+          float side = abs(dot(${position}.xz, across) + 52.0);
+          float band = smoothstep(-25.0, -3.0, along) * (1.0 - smoothstep(86.0, 103.0, along)) *
+            (1.0 - smoothstep(8.0, 12.0, side)) *
+            smoothstep(27.35, 27.74, ${position}.y) * (1.0 - smoothstep(31.3, 31.9, ${position}.y));
+          ${distant}
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, distant, approach * band * fogFactor);
+        }
+      #endif`);
+  };
 }
 
 export interface StationMaterials {
@@ -788,11 +838,17 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     portal_beyond: beyondMaterial(THREE),
     ...(previewNext ? { central_mouth: centralMouthMaterial(THREE) } : {}),
   };
+  if (previewNext) {
+    for (const role of ["floor", "wall", "ceiling", "barriers", "light_fixtures"]) {
+      lightCentralEastApproach(byRole[role]!, role === "light_fixtures");
+    }
+  }
 
   return {
     byRole,
     setCentralWallFinish() {
       patchLit(wall, "wall", 0.9, WALL_CLAD, false, true);
+      if (previewNext) lightCentralEastApproach(wall);
     },
     setLightmap(t, intensity) {
       for (const m of lit) {
