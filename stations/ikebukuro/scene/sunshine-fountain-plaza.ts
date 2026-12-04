@@ -507,10 +507,10 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     paint.fillRect(0, 0, 96, 96);
   });
   const shops = [
-    { name: "KISO PAPER", color: "#366a56", goods: ["#eee0b1", "#cc8a4a", "#567b6e"] },
-    { name: "MELLOW FIG", color: "#9a534d", goods: ["#f8dfb2", "#ab5a4d", "#dcaa64"] },
-    { name: "NAGI LOOM", color: "#405f84", goods: ["#f1d0b7", "#547591", "#a87764"] },
-    { name: "COPPER SEED", color: "#866342", goods: ["#e8bea1", "#b5783a", "#697a50"] },
+    { name: "書店", color: "#366a56", goods: ["#eee0b1", "#cc8a4a", "#567b6e"] },
+    { name: "カフェ", color: "#9a534d", goods: ["#f8dfb2", "#ab5a4d", "#dcaa64"] },
+    { name: "服飾", color: "#405f84", goods: ["#f1d0b7", "#547591", "#a87764"] },
+    { name: "雑貨", color: "#866342", goods: ["#e8bea1", "#b5783a", "#697a50"] },
   ].map(({ name, color, goods }) => ({
     goods: goods.map(hex => new THREE.Color(hex)),
     casework: mat(Number.parseInt(color.slice(1), 16)),
