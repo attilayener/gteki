@@ -13,9 +13,11 @@ describe("depato tenant import", () => {
     const [header, ...lines] = readFileSync(source, "utf8").split(/\r?\n/);
     const rejiig = lines.filter(line => line.startsWith("8F\t") && line.split("\t")[2] === "REJIIG");
     const brandOnly = lines.find(line => line.startsWith("8F\tニコライバーグマン\t"))!;
+    const cafeZone = "エレベーター前";
     const tenants = rejiig.map(line => {
       const [, ja, en, category, zone] = line.split("\t");
-      return { ja, en, category: category!.replace(/\s*\[kind=\w+\]$/, ""), ...(zone && { zone_text: zone }) };
+      const zoneText = ja === "カフェ リジーグ" ? cafeZone : zone;
+      return { ja, en, category: category!.replace(/\s*\[kind=\w+\]$/, ""), ...(zoneText && { zone_text: zoneText }) };
     });
 
     const root = mkdtempSync(join(tmpdir(), "gteki-tenant-dedupe-"));
@@ -36,7 +38,7 @@ describe("depato tenant import", () => {
 
       const imported = JSON.parse(readFileSync(output, "utf8")).stores[0].floors[0].tenants;
       expect(imported).toEqual([
-        expect.objectContaining({ ja: "カフェ リジーグ", en: "REJIIG", category: "カフェ" }),
+        expect.objectContaining({ ja: "カフェ リジーグ", en: "REJIIG", category: "カフェ", zone_text: cafeZone }),
         expect.objectContaining({ ja: "ニコライバーグマン", category: "趣味雑貨" }),
       ]);
     } finally {
