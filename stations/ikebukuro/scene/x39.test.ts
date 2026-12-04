@@ -26,7 +26,8 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
     const streetCamera = new THREE.PerspectiveCamera();
     streetCamera.position.copy(camera);
     streetCamera.updateMatrixWorld();
-    const floor = scene.walkable?.find(object => (object.userData.gteki_role ?? object.name) === "floor");
+    const floor = meshes.find(mesh => mesh.userData.gteki_source === "plateau"
+      && (mesh.userData.gteki_role ?? mesh.name) === "floor");
     assert(floor instanceof THREE.Mesh && floor.material instanceof THREE.Material, "Expected the station floor render probe");
     floor.onBeforeRender(stubRenderer(), world, streetCamera, floor.geometry, floor.material, null as never);
     scene.update?.(0, 0);
