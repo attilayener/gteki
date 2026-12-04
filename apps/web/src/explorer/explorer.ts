@@ -4385,7 +4385,10 @@ export class Explorer {
     const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landingStart * (1 - liftFade);
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
     const stairHeight = Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0));
-    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart), arrivalPose.height, arrival);
+    // Rise over the Exit 1 landing after the Walk handoff, then settle once the lens has crossed it.
+    const startS = walkStart > 0 ? this.guide!.s : 0;
+    const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
+    const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift, arrivalPose.height, arrival);
     const boom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     const shoulder = THREE.MathUtils.lerp(portrait ? 0.07 : 0.11, arrivalPose.shoulder, arrival);
     const position = this.camera.position;
