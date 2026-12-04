@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { serializeMeasurements } from "./seibu-slice-measurements.mjs";
 
 const [candidate] = process.argv.slice(2);
 const git = (...args) => execFileSync("rtk", ["proxy", "git", ...args], { encoding: "utf8" });
@@ -105,9 +106,9 @@ async function capture({ sha, url, output, taskName }) {
       frames.push({ image, width, height, deviceScaleFactor, hud, ...pose });
     }
   }
-  await writeFile(`${output}/candidate.json`, JSON.stringify({
+  await writeFile(`${output}/candidate.json`, serializeMeasurements({
     sha, capturedAt: new Date().toISOString(), timezone: "UTC", frames,
-  }, null, 2) + "\n");
+  }));
 }
 
 const app = path.join(root, "apps/web");
@@ -119,7 +120,8 @@ if (readFileSync(path.join(dist, "version.txt"), "utf8").trim() !== candidate) t
 const { preview } = await import(pathToFileURL(path.join(app, "node_modules/vite/dist/node/index.js")));
 const server = await preview({ root: app, build: { outDir: dist }, preview: { host: "127.0.0.1", port, strictPort: true } });
 try {
-  await ego(`const capture = ${capture};
+  await ego(`const serializeMeasurements = ${serializeMeasurements};
+    const capture = ${capture};
     await capture(${JSON.stringify({ sha: candidate, url, output, taskName })});`);
 } finally {
   try {
