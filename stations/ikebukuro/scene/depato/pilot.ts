@@ -222,12 +222,12 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
   const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
   // The PARCO footprint overlaps the Northeast B1 station storefronts and passage.
-  // Keep that strip of the station shell from the shop backs to the guide path.
+  // Keep the station shell from the passage wall beneath the exit sign through the bays.
   const passageOrigin = new THREE.Vector3(74.796, 28.45, -108.898);
   const along = (p: import("three").Vector3) => 0.919 * (p.x - passageOrigin.x) + 0.395 * (p.z - passageOrigin.z);
   const depth = (p: import("three").Vector3) => 0.395 * (p.x - passageOrigin.x) - 0.919 * (p.z - passageOrigin.z);
   const passage = [
-    (p: import("three").Vector3) => along(p) + 3.1, (p: import("three").Vector3) => 9.8 - along(p),
+    (p: import("three").Vector3) => along(p) + 5.1, (p: import("three").Vector3) => 9.8 - along(p),
     (p: import("three").Vector3) => depth(p) + 0.35, (p: import("three").Vector3) => 6.25 - depth(p),
     (p: import("three").Vector3) => p.y - 28.35, (p: import("three").Vector3) => 32.1 - p.y,
   ];
@@ -246,8 +246,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
         const b=tri[(i+1)%3]!;return (v:import("three").Vector3)=>sign*cross(a,b,v.x,v.z);
       })];
       if (p.input.store.id !== "ikebukuro-parco" ||
-        cut.bounds.max.x < 71.7 || cut.bounds.min.x > 86.4 ||
-        cut.bounds.max.z < -115.9 || cut.bounds.min.z > -104.6) return [cut];
+        cut.bounds.max.x < 69.9 || cut.bounds.min.x > 86.4 ||
+        cut.bounds.max.z < -116.7 || cut.bounds.min.z > -104.6) return [cut];
       return passage.map((plane, i) => ({
         ...cut,
         key: {},

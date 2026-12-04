@@ -33,12 +33,13 @@ it("keeps the Northeast B1 station passage and shopfronts outside the PARCO roll
       region.bounds.containsPoint(point) && region.planes.every(plane => plane(point) >= 0));
 
     expect(isCut(new THREE.Vector3(89, 28.45, -119)), "PARCO B1 store interior").toBe(true);
-    // Renderer-space samples from the n_c__n_e guide edge and the two captured shop bays.
+    // Renderer-space samples from the guide edge, bay captures, and wall ray beneath the exit sign.
     const passage = {
       "passage floor by the deli": new THREE.Vector3(77.14, 28.45, -114.34),
       "guide path midpoint": new THREE.Vector3(80.75, 28.45, -111.75),
       "deli shopfront": new THREE.Vector3(74.83, 30.03, -108.97),
       "Wagashi shopfront": new THREE.Vector3(80.79, 30.03, -106.38),
+      "passage wall beneath the exit sign": new THREE.Vector3(71.473, 30.249, -110.921),
     };
     expect(Object.entries(passage).filter(([, point]) => isCut(point)).map(([name]) => name)).toEqual([]);
   } finally {
