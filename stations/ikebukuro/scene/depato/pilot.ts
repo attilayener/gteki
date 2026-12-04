@@ -100,6 +100,11 @@ const luminePlan = () => depatoLayout({
 });
 
 // Store palettes and arrival displays are illustrative.
+const pparcoTreatment = {
+  palette: { accent: "#513567", band: "#c4afd7", floor: "warm-grey" },
+  display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+} as const;
+
 const rolloutPlans = () => rolloutData.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const footprint = row.footprint as PlanPoint[];
@@ -143,9 +148,19 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
       },
     } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     ...(row.id === "ikebukuro-pparco" ? { floorTreatments: {
+      B2: {
+        ...pparcoTreatment,
+        features: [
+          { point: [81.4, -210.4], listing: 0, facing: 1, goods: ["#bd6452", "#e6c576", "#668da0"] }, // まんだらけ那由多
+        ],
+      },
+      B1: {
+        ...pparcoTreatment,
+        features: [{ point: [81.4, -210.4], listing: 0, facing: 1 }], // 2nd STREET
+        tables: [[81.9, -205.9], [84, -202.8], [87, -206]],
+      },
       "1F": {
-        palette: { accent: "#513567", band: "#c4afd7", floor: "warm-grey" },
-        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        ...pparcoTreatment,
         // Opposing runs frame the cross-aisle while leaving the street-to-stair guide clear.
         features: [
           { point: [81, -200.95], listing: 0, facing: 1, goods: ["#eef0ed", "#8d9eae", "#414953"] }, // New Balance
@@ -154,6 +169,9 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
           { point: [81.4, -209.6], listing: 3, facing: 1, goods: ["#e3a0c2", "#e9d7a9", "#8655a0"] }, // atmos pink
           { point: [90.4, -209.1], listing: 4, facing: -1, goods: ["#eac369", "#d7d8d2", "#a8853a"] }, // AVALANCHE GOLD&JEWELRY
         ],
+        // One table by the entrance and staggered merchandise displays along the long rear aisle.
+        tables: [[86.2, -201.2], [81.8, -218.4], [93.7, -219.8], [86.2, -230.8],
+          [95, -233.7], [91.1, -240.8], [96.8, -245.7], [96.3, -252.6]],
       },
     } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>

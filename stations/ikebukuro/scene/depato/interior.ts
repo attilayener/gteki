@@ -175,14 +175,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         for(const side of [-1,1])physical(cube(x-facing*0.5,y+1.17,z+side*(span/2-0.135),2.02,2.34,0.11),colliders);
       }else physical(cube(x,y+(kind==="fragrance"?0.55:0.475),z,1.1,kind==="fragrance"?1.1:0.95,span),colliders);
     }
-    if(parcoMain&&floor.level==="B1")for(const [x,z] of parcoB1Tables){
+    const tables=plan.input.floorTreatments?.[floor.level]?.tables??(parcoMain&&floor.level==="B1"?parcoB1Tables:[]);
+    for(const [x,z] of tables){
       physical(cube(x,y+0.32,z,0.85,0.64,1.25),colliders);
     }
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
     }
     if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails};
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,tables};
   });
   function directoryStand(y:number,z:number) {
     return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
@@ -387,12 +388,17 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         instance(group,downlight,glow,discs);
       }
       if(l.counters.length){
-        const tables=parcoMain&&l.floor.level==="B1"?parcoB1Tables:[];
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,tables);
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone,palette,parcoMain,l.tables);
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
-      for(const {x,z,facing,kind,showcaseWidth} of l.counters){
+      for(const {x,z,facing,kind,showcaseWidth,listing,goods} of l.counters){
+        if(kind==="accessories" && goods && l.floor.tenants[listing!]!.category==="Jewelry"){
+          const span=showcaseWidth!-0.66;
+          glassPieces.push(cube(x-facing*0.44,l.y+0.94,z,1.16,0.018,span));
+          glassPieces.push(cube(x+facing*0.154,l.y+0.74,z,0.018,0.38,span));
+          for(const side of [-1,1])glassPieces.push(cube(x-facing*0.44,l.y+0.74,z+side*span/2,1.16,0.38,0.018));
+        }
         if(kind!=="fragrance")continue;
         const span=(showcaseWidth??l.counterWidth)-0.22;
         glassPieces.push(cube(x+facing*0.06,l.y+1.08,z,0.9,0.024,span));

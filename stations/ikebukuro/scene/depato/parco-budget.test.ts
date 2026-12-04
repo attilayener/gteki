@@ -88,7 +88,7 @@ it("places the sourced PARCO Main tenants within the standing and riding phone b
   }
 });
 
-it("places the P'PARCO 1F tenant fascias within the phone budget and clears public nodes", () => {
+it("places the P'PARCO tenant fascias within the standing and riding phone budgets and clears public nodes", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const bundle = previewBundle(station.bundle);
@@ -96,33 +96,41 @@ it("places the P'PARCO 1F tenant fascias within the phone budget and clears publ
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "ikebukuro-pparco")!;
   const { root, setAvatar, update, colliders, dispose } = buildDepatoInterior(ctx, plan);
   const source = floorData.stores.find(store => store.id === plan.input.store.id)!;
-  const sourced = source.floors.find(floor => floor.level === "1F")!.tenants;
-  const height = plan.height("1F");
+  const camera = new THREE.PerspectiveCamera();
+  const { x, from, to } = plan.stair;
   try {
-    setAvatar({ x: 86.4, y: height, z: -198.2 });
-    update(new THREE.PerspectiveCamera());
-    let triangles = 0, draws = 0;
-    const listings: number[] = [];
-    root.traverseVisible(object => {
-      if (!(object instanceof THREE.Mesh)) return;
-      const geometry = object.geometry;
-      triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3 *
-        (object instanceof THREE.InstancedMesh ? object.count : 1);
-      draws++;
-      if (object.name === "retail-tenant-signs-1F" && object.getObjectByName("retail-tenant-end-signs-1F")) {
-        listings.push(...object.userData.listings);
+    for (const [level, next] of [["B2", "B1"], ["B1", "1F"], ["1F", undefined]] as const) {
+      const height = plan.height(level);
+      const sourced = source.floors.find(floor => floor.level === level)!.tenants;
+      for (const riding of next ? [false, true] : [false]) {
+        const state = riding ? `${level} to ${next} ride` : `${level} standing`;
+        setAvatar(riding ? { x: x - 0.95, y: (height + plan.height(next!)) / 2, z: (from + to) / 2 } :
+          level === "1F" ? { x: 86.4, y: height, z: -198.2 } : { x: x - 0.95, y: height, z: from - 2 });
+        update(camera);
+        let triangles = 0, draws = 0;
+        const listings: number[] = [];
+        root.traverseVisible(object => {
+          if (!(object instanceof THREE.Mesh)) return;
+          const geometry = object.geometry;
+          triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3 *
+            (object instanceof THREE.InstancedMesh ? object.count : 1);
+          draws++;
+          if (object.name === `retail-tenant-signs-${level}` && object.getObjectByName(`retail-tenant-end-signs-${level}`)) {
+            listings.push(...object.userData.listings);
+          }
+        });
+        console.info(`P'PARCO ${state}: ${triangles} triangles / ${draws} draws / ${listings.length} of ${sourced.length} names`);
+        expect(triangles, state).toBeLessThanOrEqual(riding ? 40_000 : 22_000);
+        expect(draws, state).toBeLessThanOrEqual(riding ? 29 : 23);
+        expect(listings.sort((a, b) => a - b), state).toEqual(sourced.map((_, i) => i));
       }
-    });
-    console.info(`P'PARCO 1F: ${triangles} triangles / ${draws} draws / ${listings.length} of ${sourced.length} names`);
-    expect(triangles).toBeLessThanOrEqual(22_000);
-    expect(draws).toBeLessThanOrEqual(23);
-    expect(listings.sort((a, b) => a - b)).toEqual(sourced.map((_, i) => i));
+    }
 
     const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0), 0, 2.45);
     const originalNodes = new Set(station.bundle.nodes.map(node => node.id));
     for (const { id, position } of bundle.nodes) {
       if (!originalNodes.has(id) && !id.startsWith("depato-ikebukuro-pparco-") && id !== "depato-pparco-street") continue;
-      if (position.z == null || Math.abs(height - position.z) >= 1) continue;
+      if (position.z == null || !plan.floors.some(floor => Math.abs(plan.height(floor.level) - position.z!) < 1)) continue;
       ray.ray.origin.set(position.x, position.z + 2.5, -position.y);
       expect(ray.intersectObjects(colliders, false), id).toHaveLength(0);
     }

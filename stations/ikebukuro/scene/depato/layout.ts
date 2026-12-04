@@ -42,7 +42,7 @@ export type PlanPoint = [number, number]; // renderer x, z (east, south), metres
 export const retailShell = {
   wall: "#fcfcfc",
   grid: "#d3d6da",
-  floors: { concrete: "#a7a9ab", "warm-grey": "#d4d0ca" },
+  floors: { concrete: "#a7a9ab", "warm-grey": "#b1a99e" },
 } as const;
 
 export interface DepatoInput {
@@ -66,6 +66,7 @@ export interface DepatoInput {
     directory?: "framed";
     replaceStock?: boolean;
     features: { point: PlanPoint; listing: number; facing?: number; goods?: GoodsTones }[];
+    tables?: PlanPoint[];
     wallMarker?: PlanPoint;
   }>;
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
@@ -138,7 +139,7 @@ function listingDisplay(category = ""): Display {
   if (parts.some(part => /^(cafe|restaurant|restaurants|カフェ|レストラン)$/u.test(part))) return "dining";
   if (parts.some(part => /^(food|sweets|fresh cake|食品|菓子|グルメ＆スイーツ)$/u.test(part))) return "food";
   if (parts.some(part => /^(fragrance|cosmetics|beauty products|コスメ＆ビューティー)$/u.test(part))) return "beauty";
-  if (parts.some(part => /^(accessories|bags?|jewelry|shoes|women's shoes|靴|バッグ|アクセサリー)$/u.test(part))) return "accessories";
+  if (parts.some(part => /^(accessories|bags?|jewelry|shoes|women's shoes|japanese pop culture goods|靴|バッグ|アクセサリー)$/u.test(part))) return "accessories";
   if (parts.some(part => /^(women's|men's|kids|baby|apparel|fashion|boutique|ファッション|プレステージブティック)$/u.test(part))) return "fashion";
   return "neutral";
 }

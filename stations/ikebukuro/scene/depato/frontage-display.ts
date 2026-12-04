@@ -184,16 +184,34 @@ export function buildFrontageDisplay(
             }
           }
         } else if (caseTones && tenantCategory === "Jewelry") {
-          box(-0.44, 0.43, 0, 1.18, 0.86, span - 0.5, ivory);
-          box(-0.44, 0.90, 0, 1.18, 0.08, span - 0.5, "#b7b2ad");
+          const caseSpan = span - 0.5;
+          box(-0.44, 0.27, 0, 1.18, 0.54, caseSpan, ivory);
+          box(-0.44, 0.54, 0, 1.18, 0.025, caseSpan, "#b7b2ad");
+          box(0.15, 0.94, 0, 0.032, 0.026, caseSpan, "#b7b2ad");
+          for (const side of [-1, 1]) {
+            const dz = side * (caseSpan / 2 - 0.02);
+            box(-0.44, 0.94, dz, 1.18, 0.026, 0.036, "#b7b2ad");
+            box(0.15, 0.745, dz, 0.036, 0.39, 0.036, "#b7b2ad");
+          }
           for (const [j, tone] of caseTones.entries()) {
             const dz = (j - 1) * 0.97;
-            box(-0.69, 0.97, dz, 0.34, 0.06, 0.68, "#26252b");
-            box(-0.70, 1.22, dz, 0.11, 0.44, 0.39, "#26252b");
-            box(-0.63, 1.083, dz, 0.035, 0.04, 0.24, tone);
-            for (const side of [-1, 1]) box(-0.63, 1.21, dz + side * 0.115, 0.035, 0.27, 0.04, tone, 1, side * 0.25);
-            box(-0.12, 1.025, dz, 0.52, 0.17, 0.78, "#26252b");
-            for (const offset of [-0.24, 0, 0.24]) box(-0.03, 1.15, dz + offset, 0.12, 0.08, 0.12, tone);
+            box(-0.69, 0.58, dz, 0.34, 0.06, 0.68, "#26252b");
+            box(-0.70, 0.745, dz, 0.11, 0.27, 0.39, "#26252b");
+            box(-0.63, 0.655, dz, 0.035, 0.035, 0.24, tone);
+            for (const side of [-1, 1]) box(-0.63, 0.745, dz + side * 0.115, 0.035, 0.19, 0.04, tone, 1, side * 0.25);
+            box(-0.12, 0.62, dz, 0.52, 0.13, 0.78, "#26252b");
+            for (const offset of [-0.24, 0, 0.24]) box(-0.03, 0.725, dz + offset, 0.12, 0.08, 0.12, tone);
+          }
+        } else if (caseTones && tenantCategory === "Toy／Japanese POP culture goods") {
+          for (const shelf of [0.45, 1.01, 1.57]) {
+            box(-0.89, shelf, 0, 0.92, 0.07, span - 0.35, "#b7b2ad");
+            for (let slot = 0; slot < 9; slot++) {
+              const dz = (slot - 4) * 0.35;
+              const spine = shelf === 0.45;
+              const w = spine ? 0.11 : 0.26, h = slot % 2 ? 0.24 : 0.32;
+              box(-0.81, shelf + 0.035 + h / 2, dz, 0.32, h, w, caseTones[slot % caseTones.length]!);
+              if (!spine) box(-0.644, shelf + 0.035 + h / 2, dz, 0.02, h * 0.63, w * 0.7, "#ebe8e0");
+            }
           }
         } else {
           for (const shelf of [0.62, 1.26]) {
