@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 // Run from the worktree root after committing: node tools/qa/seibu-slice.mjs <base-sha> <candidate-sha>
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,7 +19,13 @@ const root = process.cwd();
 const port = 5296;
 const url = `http://127.0.0.1:${port}/?station=ikebukuro&next=1&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0`;
 const taskName = `Seibu B1 aisle comparison ${randomUUID()}`;
-const ego = input => execFileSync("ego-browser", ["nodejs"], { input, stdio: ["pipe", "inherit", "inherit"] });
+async function ego(input) {
+  const child = spawn("ego-browser", ["nodejs"], { stdio: ["pipe", "inherit", "inherit"] });
+  const exited = once(child, "exit");
+  child.stdin.end(input);
+  const [code, signal] = await exited;
+  if (code !== 0) throw new Error(`ego-browser exited with ${code ?? signal}`);
+}
 
 async function capture({ revision, sha, url, output, taskName }) {
   const { mkdir, writeFile } = await import("node:fs/promises");
@@ -105,7 +112,7 @@ try {
     const { preview } = await import(pathToFileURL(path.join(app, "node_modules/vite/dist/node/index.js")));
     const server = await preview({ root: app, build: { outDir: dist }, preview: { host: "127.0.0.1", port, strictPort: true } });
     try {
-      ego(`const capture = ${capture};
+      await ego(`const capture = ${capture};
         await capture(${JSON.stringify({ revision, sha, url, output, taskName })});`);
     } finally {
       await server.close();
@@ -113,7 +120,7 @@ try {
   }
 } finally {
   try {
-    ego(`const entry = (await listTaskSpaces()).find(space => space.name === ${JSON.stringify(taskName)});
+    await ego(`const entry = (await listTaskSpaces()).find(space => space.name === ${JSON.stringify(taskName)});
       if (entry) {
         const task = await taskSpace(entry.id);
         await task.finish({ keep: [] });
