@@ -657,7 +657,7 @@ function fromPack(pack: FinishPack, roughness: number, color?: number): THREE_NS
  */
 export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPacks = {}, previewNext = false): StationMaterials {
   const size = mobile ? 512 : 1024;
-  const evenCeilingFill = previewNext && !mobile;
+  const evenCeilingFill = previewNext;
   const half = size / 2;
   const tex: THREE_NS.Texture[] = [];
   const keep = <T extends THREE_NS.Texture>(t: T) => (tex.push(t), t);
