@@ -5,6 +5,7 @@ import type { SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
+import * as portalCut from "../../../../apps/web/src/explorer/portalCut.ts";
 import { loadShinjukuBundle } from "../../../shinjuku/data/bundle.ts";
 import { depatoPreviewBundle, layouts as shinjukuLayouts } from "../../../shinjuku/scene/depato.ts";
 import manifest from "../../gteki/station.json";
@@ -13,8 +14,37 @@ import pois from "../../gteki/pois.json";
 import tenants from "../../gteki/tenants.json";
 import { sunshineBundle, sunshineLayouts } from "../sunshine.ts";
 import { buildDepatoInterior } from "./interior.ts";
-import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
+import { buildPilotScene, ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
+
+it("keeps the Northeast B1 station passage and shopfronts outside the PARCO rollout cut", async () => {
+  const ik = parseStationFiles(manifest, graph, pois, tenants);
+  if (!ik.ok) throw new Error("Ikebukuro station files failed validation");
+  const ctx = { THREE, bundle: previewBundle(ik.bundle), enuToRenderer, quality: "low" } as SceneContext;
+
+  // Capture the station shell cuts before the hook builds the store interiors.
+  const captured = new Error("Station shell cut regions captured");
+  const cut = vi.spyOn(portalCut, "cutRegions").mockImplementationOnce(() => { throw captured; });
+  try {
+    const base = () => ({ root: new THREE.Group(), walkable: [], dispose() {} });
+    await expect(buildPilotScene(ctx, base, [])).rejects.toBe(captured);
+    const [, regions] = cut.mock.calls[0]!;
+    const isCut = (point: THREE.Vector3) => regions.some(region =>
+      region.bounds.containsPoint(point) && region.planes.every(plane => plane(point) >= 0));
+
+    expect(isCut(new THREE.Vector3(89, 28.45, -119)), "PARCO B1 store interior").toBe(true);
+    // Renderer-space samples from the n_c__n_e guide edge and the two captured shop bays.
+    const passage = {
+      "passage floor by the deli": new THREE.Vector3(77.14, 28.45, -114.34),
+      "guide path midpoint": new THREE.Vector3(80.75, 28.45, -111.75),
+      "deli shopfront": new THREE.Vector3(74.83, 30.03, -108.97),
+      "Wagashi shopfront": new THREE.Vector3(80.79, 30.03, -106.38),
+    };
+    expect(Object.entries(passage).filter(([, point]) => isCut(point)).map(([name]) => name)).toEqual([]);
+  } finally {
+    cut.mockRestore();
+  }
+});
 
 it("builds tenant board atlases for every department-store preview", () => {
   const ik = parseStationFiles(manifest, graph, pois, tenants);
