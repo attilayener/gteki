@@ -159,29 +159,34 @@ function applyBayWear(material: THREE_NS.Material, low: boolean) {
         flat varying float bayColumn;
         varying vec3 bayPosition;`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
-        float grime = 0.0, grout = 0.0, steelWear = 0.0, steelEdge = 0.0;
+        float grime = 0.0, grout = 0.0, steelWear = 0.0;
         float h = bayPosition.y;
-        if (bayColumn > 0.0 && (h < 0.55 || (h > 1.37 && h <= 1.501))) {
-          float face = abs(bayPosition.x) > abs(bayPosition.z) ? bayPosition.z : bayPosition.x;
+        if (bayColumn > 0.0 && h < 0.50) {
           // The phone palette packs tile and steel into one material.
           if (${low ? "metalnessFactor < 0.45" : tile ? "true" : "false"}) {
-            vec2 tiles = ${low ? "vec2(face, -h) / 0.15" : tile ? "vMapUv * 6.0" : "vec2(0.0)"};
-            vec2 seam = abs(fract(tiles + 0.5) - 0.5);
             grime = 1.0 - smoothstep(0.18, 0.375, h);
-            grout = (1.0 - smoothstep(0.025, 0.084, min(seam.x, seam.y))) * (1.0 - smoothstep(0.43, 0.50, h));
-            roughnessFactor = mix(roughnessFactor, 0.72, grime);
+            ${tile ? `
+            // Follow the authored grout and dull its raised normal-map edges.
+            vec2 joint = abs(fract(vMapUv * 6.0 + 0.5) - 0.5);
+            float groove = 1.0 - smoothstep(0.045, 0.10, min(joint.x, joint.y));
+            grout = groove * (1.0 - smoothstep(0.43, 0.50, h));` : ""}
+            roughnessFactor = mix(roughnessFactor, 0.82, max(0.86 * grime, grout));
           } else {
-            // 18 cm kick plate and 1.50 m guards in the unscaled sleeve.
-            steelEdge = smoothstep(0.12, 0.18, h) * (1.0 - smoothstep(0.18, 0.225, h));
-            steelEdge = max(steelEdge, smoothstep(1.40, 1.50, h));
-            float streak = 0.50 + 0.28 * sin(62.0 * face + 3.0 * h) + 0.15 * sin(131.0 * face - h);
-            steelWear = max(steelEdge, streak * (1.0 - smoothstep(0.20, 0.55, h)));
-            roughnessFactor = mix(roughnessFactor, 0.83, steelWear);
+            vec2 p = bayPosition.xz;
+            float bottom = 1.0 - smoothstep(0.015, 0.075, h);
+            float corner = smoothstep(0.21, 0.285, min(abs(p.x), abs(p.y))) * (1.0 - smoothstep(0.20, 0.48, h));
+            float rub = 0.42
+              + 0.33 * (1.0 - smoothstep(0.02, 0.24, abs(dot(p, vec2(0.87, 0.58)) - 0.08)))
+              + 0.25 * (1.0 - smoothstep(0.01, 0.14, abs(dot(p, vec2(0.42, -0.92)) + 0.13)));
+            steelWear = rub * max(bottom, 0.75 * corner);
+            roughnessFactor = mix(roughnessFactor, 0.70, steelWear);
           }
         }`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        ${tile ? "if (grout > 0.0) normal = normalize(mix(normal, nonPerturbedNormal, grout));" : ""}`)
       .replace("#include <opaque_fragment>", `
-        outgoingLight *= mix(vec3(1.0), vec3(0.59, 0.53, 0.46), grime) * (1.0 - 0.36 * grout);
-        outgoingLight = mix(outgoingLight, vec3(0.12, 0.115, 0.105), 0.32 * steelWear + 0.38 * steelEdge);
+        outgoingLight *= mix(vec3(1.0), vec3(0.59, 0.53, 0.46), grime) * (1.0 - 0.65 * grout);
+        outgoingLight += steelWear * vec3(0.055, 0.053, 0.050);
         #include <opaque_fragment>`);
   };
 }

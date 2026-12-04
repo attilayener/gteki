@@ -443,7 +443,7 @@ float gtEnvBoost = 1.0;
 }
 `;
 
-const floorGlsl = (eastWear: boolean) => /* glsl */ `
+const floorGlsl = /* glsl */ `
 float gtEnvBoost = 1.0;
 {
   vec2 q = vWP.xz;
@@ -451,19 +451,6 @@ float gtEnvBoost = 1.0;
   float m1 = gtNoise(q * 0.07), m2 = gtNoise(q * 0.33 + 11.0), m3 = gtNoise(q * 1.9 + 3.0);
   diffuseColor.rgb *= 1.0 + 0.07 * (m1 - 0.5) + 0.05 * (m2 - 0.5) + 0.03 * (m3 - 0.5) * aaM;
   roughnessFactor = clamp(roughnessFactor * (1.0 + 0.5 * (m2 - 0.5)), 0.05, 1.0);
-  ${eastWear ? `
-  if (q.x > 87.5 && q.x < 104.5 && abs(vWP.y - 27.79) < 0.16) {
-    // Exit 35 walking line bends at e_hall (92, 27 ENU).
-    float along = q.x - 92.0;
-    float centre = 27.0 + max(-along, 0.0) * 0.429 + max(along, 0.0) * 0.194;
-    float across = abs(-q.y - centre + (m2 - 0.5) * 0.28);
-    float lane = (1.0 - smoothstep(0.88, 2.0, across))
-      * smoothstep(87.5, 90.5, q.x) * (1.0 - smoothstep(102.0, 104.5, q.x));
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.65, 0.62, 0.57), lane);
-    float dull = lane * (0.74 + 0.24 * m3);
-    roughnessFactor = mix(roughnessFactor, 0.79, dull);
-    gtEnvBoost *= 1.0 - 0.58 * dull;
-  }` : ""}
 }
 `;
 
@@ -484,7 +471,7 @@ vVert = 1.0 - step(0.5, abs(normal.y));
 vPanelUv = vec2(uv.x, mix(uv.y, gtW.y - aFloorY, gtOk * vVert));` : ""}
 ${isStair ? "vNose = aNose;\nvVert = 1.0 - step(0.5, abs(normal.y));" : ""}`;
   const fHead = GLSL_COMMON + (isClad ? "varying vec2 vPanelUv;\nvarying float vFloorOk;\nvarying float vVert;\n" : "") + (isStair ? "varying float vNose;\nvarying float vVert;\n" : "");
-  const fBody = isClad && clad ? cladGlsl(clad, centralWall, eastWear) : isStair ? stairGlsl : kind === "floor" ? floorGlsl(eastWear) : "float gtEnvBoost = 1.0;\n";
+  const fBody = isClad && clad ? cladGlsl(clad, centralWall, eastWear) : isStair ? stairGlsl : kind === "floor" ? floorGlsl : "float gtEnvBoost = 1.0;\n";
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>\n${vHead}`)
@@ -721,7 +708,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     ? { ...fromPack(packs.shopfront, 0.18), ...(packs.shopfront.map ? { emissiveMap: packs.shopfront.map } : {}) }
     : { map: shopMap, emissiveMap: shopMap };
   const shopRough = (r: number): THREE_NS.MeshStandardMaterialParameters => (packs.shopfront?.roughnessMap ? {} : { roughness: r });
-  patchLit(floor, "floor", 0.9, undefined, false, false, previewNext);
+  patchLit(floor, "floor", 0.9);
   patchLit(wall, "wall", 0.9, WALL_CLAD, false, false, previewNext);
   patchLit(ceiling, "ceiling", 0.6, undefined, evenCeilingFill);
   patchLit(stairs, "stairs", 0.8);
