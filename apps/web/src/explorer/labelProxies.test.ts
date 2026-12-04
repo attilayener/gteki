@@ -1,10 +1,70 @@
+// @vitest-environment jsdom
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { createRouter } from "@gteki/navigation";
+import type { SceneContext } from "@gteki/scene-api";
+import { createSyntheticBundle } from "../../../../packages/navigation/src/fixtures.ts";
 import { Explorer } from "./explorer.ts";
 import { CameraCut } from "./cameraCut.ts";
+import { OcclusionSweep } from "./labelVisibility.ts";
 import { clearClippedPortals, explorerTargets, setClippedPortals } from "./raycast.ts";
 
 describe("label occlusion proxies", () => {
+  it("hides a pill behind a late-mounted depato wall and reads the destination through its opening", async () => {
+    const bundle = createSyntheticBundle();
+    const [side, destination] = bundle.pois;
+    Object.assign(side!, { connectorNodeIds: [], displayPosition: { x: 3, y: 0, z: 0 } });
+    bundle.nodes.push({ ...bundle.nodes[0]!, id: "depato-test-door" });
+    Object.assign(destination!, { connectorNodeIds: ["depato-test-door"], displayPosition: { x: 0, y: 0, z: 1.3 } });
+    bundle.pois = [side!, destination!];
+
+    const camera = new THREE.PerspectiveCamera(60, 1.6, 0.05, 100);
+    camera.position.set(0, 1.2, 8);
+    const scene = new THREE.Scene();
+    const world = new THREE.Group();
+    const poiGroup = new THREE.Group();
+    scene.add(world, poiGroup);
+    let mount!: NonNullable<SceneContext["mountChunk"]>;
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      scene, world, poiGroup, camera, overlays: new THREE.Group(),
+      previewNext: true, quality: "high", mode: "walk", pos: new THREE.Vector3(0, 0, 6),
+      loadGeneration: 0, renderer: {}, walkable: [], colliders: [], cameraBlockers: [],
+      sceneGroundTargets: [], sceneColliderTargets: new Set(), signMeshes: new Set(), identityBoards: [],
+      releaseStationCaches() {}, clearStation() {}, stationCaches: { remember() {} },
+      async buildStationScene(_station: unknown, ctx: SceneContext) { mount = ctx.mountChunk!; return null; },
+      interactionController: { setSpecs() {} }, catLight: { rim: { value: new THREE.Color() }, fur: {} },
+      street: { restore() {} }, overviewLook: { set() {} }, setupComposer() {}, frameAll() {},
+      cameraCut: new CameraCut(), occluders: [], poiLabels: [], events: {},
+      labelAt: new THREE.Vector3(), labelCamPos: new THREE.Vector3(), labelCamQuat: new THREE.Quaternion(),
+      labelSweep: new OcclusionSweep(), viewSize: { w: 800, h: 500 },
+    }) as Explorer;
+    await explorer.loadStation({
+      key: "shinjuku", bundle, assetUrls: new Map(), issues: [], scene: null, sceneImportError: null,
+    }, createRouter(bundle));
+    explorer.showPois(bundle, p => p.id, [destination!.id], destination!.id);
+    const layout = explorer as unknown as { updateLabels(dt: number): void };
+    const visibility = () => {
+      for (let frame = 0; frame < 4; frame++) layout.updateLabels(1 / 60);
+      return poiGroup.children.map(pill => pill.visible);
+    };
+    expect(visibility()).toEqual([true, true]);
+
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 0.2), new THREE.MeshBasicMaterial());
+    wall.position.set(2.1, 2, 2);
+    const header = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1, 0.2), wall.material);
+    header.position.set(0, 3.3, 2);
+    wall.visible = header.visible = false;
+    const chunk = { walkable: [], colliders: [wall, header], labelOccluders: [wall, header] };
+    mount(chunk);
+    expect(visibility()).toEqual([false, true]);
+
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.2), wall.material);
+    panel.position.set(0, 1.4, 2);
+    panel.visible = false;
+    mount({ walkable: [], colliders: [panel], labelOccluders: [panel] });
+    expect(visibility()).toEqual([false, false]);
+  });
+
   it("are walls and floors only: a hidden camera-only blocker never hides a POI label", () => {
     const plane = (y: number) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());

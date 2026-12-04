@@ -748,7 +748,8 @@ export class App {
     this.editingSearch.from = this.editingSearch.to = false;
     this.renderEndpointNote(this.ui.fromNote, this.s.origin?.kind === "poi" ? this.s.origin.poi : null);
     this.renderEndpointNote(this.ui.toNote, this.s.destination);
-    if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[]);
+    if (b) this.explorer.showPois(b, (p) => poiLabel(b, p, this.s.lang, this.t),
+      [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined].filter(Boolean) as string[], this.s.destination?.id);
     this.computeRoute();
     this.syncPanelMascot();
   }

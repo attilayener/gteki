@@ -37,6 +37,8 @@ export interface DeclutterItem {
   holdVisible?: boolean;
   /** `false` when w/h are an estimate (not yet measured from the DOM). */
   measured?: boolean;
+  /** Distance squared from the walker for local depato labels. */
+  distance?: number;
 }
 
 /** Offset a box into the viewport margin; oversized boxes are pinned to the near edge. */
@@ -72,6 +74,8 @@ export interface DeclutterOptions {
   hold?: number;
   /** Screen rectangles reserved for UI controls. */
   blocked?: readonly { x0: number; y0: number; x1: number; y1: number }[];
+  /** Keep up to one wayfinding pill and one local POI after the destination. */
+  depato?: boolean;
 }
 
 export const DECLUTTER_PAD_PX = 3;
@@ -93,7 +97,11 @@ export function declutter(items: readonly DeclutterItem[], options: DeclutterOpt
   const n = order.length;
   const L = new Float64Array(n), T = new Float64Array(n), Rr = new Float64Array(n), B = new Float64Array(n);
   let placed = 0;
+  let keptWayfinding = false, keptLocal = false;
   for (const it of order) {
+    const secondary = options.depato && it.klass !== LABEL_CLASS.endpoint;
+    const wayfinding = it.klass === LABEL_CLASS.exit || it.klass === LABEL_CLASS.nextStep;
+    if (secondary && (wayfinding ? keptWayfinding : keptLocal)) continue;
     const hw = it.w / 2, hh = it.h / 2;
     const l = it.x - hw, t = it.y - hh, r = it.x + hw, b = it.y + hh;
     if (options.blocked?.some((q) => l < q.x1 && r > q.x0 && t < q.y1 && b > q.y0)) continue;
@@ -105,6 +113,10 @@ export function declutter(items: readonly DeclutterItem[], options: DeclutterOpt
     }
     if (!clear) continue;
     keep.add(it.id);
+    if (secondary) {
+      if (wayfinding) keptWayfinding = true;
+      else keptLocal = true;
+    }
     L[placed] = l; T[placed] = t; Rr[placed] = r; B[placed] = b;
     placed++;
   }
@@ -116,6 +128,7 @@ function compare(a: DeclutterItem, b: DeclutterItem): number {
     || Number(Boolean(b.holdVisible)) - Number(Boolean(a.holdVisible))
     || a.klass - b.klass
     || Number(Boolean(a.faded)) - Number(Boolean(b.faded))
+    || (a.distance ?? 0) - (b.distance ?? 0)
     || Number(!a.routable) - Number(!b.routable)
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }

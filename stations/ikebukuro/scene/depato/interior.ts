@@ -39,6 +39,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const accentInk=0.2126*accentColor.r+0.7152*accentColor.g+0.0722*accentColor.b<=0.183?"#ffffff":"#000000";
   const english=typeof document!=="undefined"&&document.documentElement?.lang==="en";
   const walkable: T.Mesh[] = [], colliders: T.Mesh[] = [], cameraBlockers: T.Mesh[] = [];
+  const labelOccluders: T.Mesh[] = [];
   const physicalGeometry: T.BufferGeometry[] = [];
   const collisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const physical = (g: T.BufferGeometry, target: T.Mesh[], support = false) => {
@@ -48,6 +49,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     mesh.userData.gteki_role = target === walkable ? "floor" : "collider";
     if (support) mesh.userData.gtekiStairWalkSupport = true;
     physicalGeometry.push(g); target.push(mesh);
+    return mesh;
   };
   const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
     const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
@@ -149,7 +151,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(resources.geometries.length) resources.originals.get(ceilingMesh!)!.geometry.dispose();
     }
     const ceilingG=ceilingMesh?.geometry;
-    physical(floorG.clone(),walkable); if(ceilingG)physical(ceilingG.clone(),colliders); physical(wallG.clone(),colliders);
+    labelOccluders.push(physical(floorG.clone(),walkable));
+    if(ceilingG)labelOccluders.push(physical(ceilingG.clone(),colliders));
+    labelOccluders.push(physical(wallG.clone(),colliders));
     if(down){
       // The follow boom must clear the upper floor even while its endpoint is over the well.
       physical(cube(plan.stair.x,y+0.08,(plan.stair.from+plan.stair.to)/2,plan.stair.width,0.16,plan.stair.to-plan.stair.from),cameraBlockers);
@@ -624,7 +628,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e => Math.hypot(x - e.point[0], y - plan.height(e.level), z - e.point[1])));
-  return {root,connectorRoot,walkable,colliders,cameraBlockers,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
+  return {root,connectorRoot,walkable,colliders,cameraBlockers,labelOccluders,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},
     update(camera:T.Camera,dt=0,elapsed=0,active=true){
       if(!active){if(loaded)unload();return;}
       const cameraP=camera.getWorldPosition(new THREE.Vector3()),p=avatar??{x:cameraP.x,y:cameraP.y-2,z:cameraP.z};

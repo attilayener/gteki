@@ -6,6 +6,7 @@ import { Explorer, type ExplorerMode } from "./explorer.ts";
 import { LABEL_CLASS } from "./labelDeclutter.ts";
 import { OcclusionSweep, type LabelOcclusion } from "./labelVisibility.ts";
 import type { ScreenRect } from "./identityBoards.ts";
+import { FOLLOW_CAT_NEXT, followPose } from "./followCamera.ts";
 import captured from "./poi-label-layout.fixtures.json";
 
 type Label = [id: string, text: string, position: number[], groundY: number, width: number, height: number,
@@ -21,6 +22,7 @@ type Pose = {
   identityRegions: ScreenRect[];
   labels: Label[];
   commuter?: { min: number[]; max: number[]; matrix: number[] }[];
+  depato?: { avatar: THREE.Vector3; destination: string; doorway: THREE.Vector3; previewNext: boolean };
 };
 
 // Complete flag-off label sets and native chip sizes from the completed Chromium visibility sweeps.
@@ -28,7 +30,7 @@ type Pose = {
 const poses = captured as unknown as Record<keyof typeof captured, Pose>;
 
 function renderPose(pose: Pose, measureTries = 0) {
-  const { w, h, focusY, identityRegions, mode } = pose;
+  const { w, h, focusY, identityRegions, mode, depato } = pose;
   const { position, rotation, fov, near, far } = pose.camera;
   const camera = new THREE.PerspectiveCamera(fov, w / h, near, far);
   camera.position.fromArray(position);
@@ -52,11 +54,15 @@ function renderPose(pose: Pose, measureTries = 0) {
       return new DOMRect(Number(x) - width / 2 + dx, Number(y) - height / 2 + dy, width, height);
     };
     return { poiId, obj, groundY, klass: LABEL_CLASS[klass], routable, occluded, selected, identityHidden, identityOffsetY,
+      connectorNodeIds: [], category: poiId.startsWith("poi:exit:") ? "exit" : "shop",
+      doorway: poiId === depato?.destination ? depato.doorway : undefined,
       state: "shown", size: null, decluttered: false, measureTries };
   });
   scene.updateMatrixWorld();
   const explorer = Object.assign(Object.create(Explorer.prototype) as { updateLabels(dt: number): void }, {
-    subjectLabelTime: 0, occluders: [],
+    subjectLabelTime: 0, occluders: [], identityBoards: [], quality: "high",
+    previewNext: depato?.previewNext, station: depato ? { key: "shinjuku" } : undefined,
+    labelDestination: depato?.destination,
     stationScene: pose.commuter && {
       forEachCommuterUpperBody(visit: (vertices: THREE.Vector3[], world: THREE.Matrix4, instance: number) => void) {
         for (const { min, max, matrix } of pose.commuter!) {
@@ -68,7 +74,7 @@ function renderPose(pose: Pose, measureTries = 0) {
     },
     camera, mode, viewSize: { w, h }, poiLabels, identityRegions, declutterDirty: true, declutterAt: -Infinity,
     host: css.domElement,
-    labelAt: new THREE.Vector3(), pos: new THREE.Vector3(0, focusY, 0),
+    labelAt: new THREE.Vector3(), pos: depato?.avatar ?? new THREE.Vector3(0, focusY, 0),
     labelCamPos: camera.position.clone(), labelCamQuat: camera.quaternion.clone().normalize(),
     labelMode: mode, labelCamFov: fov, labelCamAspect: w / h,
     labelSweep: new OcclusionSweep(), labelSweepDoneAt: Infinity, identityLabelsDirty: false,
@@ -101,6 +107,50 @@ it("keeps all visible labels from intersecting at ike-x35", () => {
   const pairs = rects.flatMap((a, i) => rects.slice(i + 1).filter((b) =>
     a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
   expect(rects.length ? pairs.length : -1).toBe(0);
+});
+
+it("keeps the Isetan Men's destination and at most two clear secondaries in the saved street view", () => {
+  // Daytime #1596 receipt, 2026-12-03 JST. Rebuild the saved follow pose in renderer coordinates.
+  const w = 1440, h = 900, yaw = 2.8304377351340513;
+  const avatar = new THREE.Vector3(485.5061681778757, 0.02, -622.7389225902248);
+  const { pivotY, shoulder, lift, drop } = FOLLOW_CAT_NEXT;
+  const { pivot, back, target } = followPose(avatar.clone().add(new THREE.Vector3(0, pivotY, 0)), yaw, 0.06, shoulder, lift, drop);
+  const camera = new THREE.PerspectiveCamera(55, w / h, 0.05, 2000);
+  camera.position.copy(pivot).addScaledVector(back, 2.254484419994898);
+  camera.lookAt(target);
+  const destination = "shop-sjk-isetan-mens";
+  const doorway = new THREE.Vector3(482.3956, 1.3, -613.0668);
+  // Use measured daylight chip widths. Put the extra store chips in a stress row where their boxes fit.
+  const labels: Label[] = [
+    [destination, "伊勢丹新宿店 メンズ館", [doorway.x, 3.7, doorway.z], 0, 155.8984375, 28, "endpoint", true, "none", true, false, 0],
+    ["poi:exit:1", "出口（地上・北側・階段に隣接・屋根あり）", [-59.9, 2.4, -211.96], 0, 273, 28, "endpoint", true, "none", true, false, 0],
+  ];
+  const row: [id: string, name: string, width: number][] = [
+    ["shop-sjk-isetan-honkan", "伊勢丹新宿店 本館", 132.375],
+    ["shop-sjk-newoman", "ニュウマン新宿", 116.5234375],
+    ["shop-sjk-keio", "京王百貨店", 93],
+    ["shop-sjk-lumine1", "ルミネ新宿 ルミネ1", 137.2578125],
+  ];
+  row.forEach(([id, name, width], i) => {
+    const across = (i - 1.5) * 3.6;
+    const x = doorway.x + across * Math.cos(yaw), z = doorway.z - across * Math.sin(yaw);
+    labels.push([id, name, [x, 2.4, z], 0, width, 28, "other", true, "none", false, false, 0]);
+  });
+  const pose: Pose = {
+    w, h, mode: "walk", focusY: avatar.y, identityRegions: [], labels,
+    camera: { position: camera.position.toArray(), rotation: camera.quaternion.toArray(), fov: camera.fov, near: camera.near, far: camera.far },
+  };
+  const depato = { avatar, destination, doorway };
+  const legacy = renderPose(pose);
+  expect(legacy).toHaveLength(labels.length);
+  expect(renderPose({ ...pose, depato: { ...depato, previewNext: false } })).toEqual(legacy);
+  const visible = renderPose({ ...pose, depato: { ...depato, previewNext: true } });
+  expect(visible.map(({ poiId }) => poiId)).toContain(destination);
+  expect(visible.filter(({ poiId }) => poiId !== destination).length).toBeLessThanOrEqual(2);
+  expect(visible.map(({ poiId }) => poiId)).not.toContain("poi:exit:1");
+  const rects = visible.map(({ rect }) => rect);
+  expect(rects.flatMap((a, i) => rects.slice(i + 1).filter(b =>
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top))).toHaveLength(0);
 });
 
 it.each([0, 4.2])("separates coincident route endpoint buttons at anchor height %s", (y) => {
