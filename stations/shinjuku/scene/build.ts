@@ -877,11 +877,16 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // public-facing "room" walls use the station cladding as well; plain material only for very short jogs
     const cladding = lv.walls.filter((w) => w.kind !== "trackside" && w.finish !== "fascia");
     if (lv.label === "B3") {
-      // The Exit 1 escalator sleeve leaves an isolated 50 mm cladding strip
-      // between the lanes after the landing passages are cut.
+      // Match the cut panels on both sides of the 50 mm sleeve strip.
+      // Its upper band closes the seam; the lower part would hang in the opening.
       const sliver = cladding.findIndex((w) => w.finish === "shaft" &&
         w.a.x === -48.679 && w.a.y === 164.024 && w.b.x === -48.632 && w.b.y === 164.041);
-      if (sliver >= 0) cladding.splice(sliver, 1);
+      if (sliver >= 0) {
+        const strip = cladding[sliver]!;
+        const bottomA = cladding[sliver - 1]!.profile!.bottomB;
+        const bottomB = cladding[sliver + 1]!.profile!.bottomA;
+        cladding[sliver] = { ...strip, zMin: Math.min(bottomA, bottomB), profile: { ...strip.profile!, bottomA, bottomB } };
+      }
     }
     const wg = cladWallGeometry([...cladding, ...layout.cornerFills.filter((w) => w.level === lv.label)]);
     if (wg) {

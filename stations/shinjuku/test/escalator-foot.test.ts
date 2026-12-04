@@ -22,6 +22,14 @@ it("keeps the 453ea111 approach clear of the detached sleeve and overlapping ski
     const towardHall = new THREE.Raycaster(sliver.clone().addScaledVector(downhill, -0.3), downhill, 0, 0.6);
     expect.soft(towardHall.intersectObjects(walls, false), "detached B3 sleeve in the 453ea111 sightline").toHaveLength(0);
 
+    const camera = new THREE.Vector3(-44.652456, -20.983165, -166.610787);
+    for (const x of [-48.639, -48.6555, -48.672]) {
+      const point = new THREE.Vector3(x, -21.035, -164.0325);
+      const throughSlot = new THREE.Raycaster(camera, point.sub(camera).normalize(), 0, 6);
+      expect.soft(throughSlot.intersectObjects(walls, false)[0]?.distance,
+        `continuous B3 cladding at x=${x}`).toBeCloseTo(4.76, 1);
+    }
+
     // Across the inside of the guard, just uphill from the B3 comb, at skirt height.
     const outward = new THREE.Vector3(downhill.z, 0, -downhill.x).negate();
     const skirtLevel = new THREE.Vector3(-48.21, -23.74, -165.23)
