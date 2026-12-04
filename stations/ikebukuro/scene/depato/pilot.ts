@@ -48,13 +48,13 @@ const plan = () => depatoLayout({
     // Leave the street-door cross aisle at z=122.5 and the escalator bypass open.
     bays: [
       { point: [24.55, 118.4], facing: 1, kind: "fragrance", tenant: "バイレード" },
-      { point: [29.15, 118.4], facing: -1, kind: "fragrance", tenant: "ブルガリ" },
-      { point: [33.75, 118.4], facing: -1, kind: "fragrance", tenant: "ディプティック" },
+      { point: [28.45, 118.4], facing: -1, kind: "fragrance", tenant: "ブルガリ" },
+      { point: [33.75, 118.4], facing: -1, kind: "boutique", tenant: "ザ・ロウ" },
       { point: [24.4, 127.5], facing: 1, kind: "boutique", tenant: "コム デ ギャルソン ポケット" },
       { point: [29, 127.5], facing: 1, kind: "fragrance", tenant: "アクア ディ パルマ" },
       { point: [33.6, 127.5], facing: -1, kind: "fragrance", tenant: "ジョー マローン ロンドン" },
       { point: [38.2, 127.5], facing: -1, kind: "fragrance", tenant: "ロエベ パルファム" },
-      { point: [42.8, 127.5], facing: -1, kind: "boutique", tenant: "ザ・ロウ" },
+      { point: [42.8, 127.5], facing: -1, kind: "fragrance", tenant: "ディプティック" },
       { point: [26.05, 135], facing: 1, kind: "boutique", tenant: "ディオール（レディース）" },
       { point: [30.65, 135], facing: 1, kind: "fragrance", tenant: "ゲラン メゾン ド パルファン" },
       { point: [35.25, 135], facing: -1, kind: "fragrance", tenant: "ディオール  オート パフューマリー" },
