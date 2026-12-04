@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 import bpy
 import numpy as np
+from bpy_extras.anim_utils import action_get_channelbag_for_slot
 from mathutils import Matrix, Vector
 
 SOURCE_HASH = "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997"
@@ -271,6 +272,9 @@ def mitten(body, wrist, side, sign):
     rows = [(-.026, 0, 0, .020, .022), (.008, 0, 0, .022, .023),
             (.046, -.004, -.003, .031, .024), (.086, -.006, -.008, .031, .021),
             (.123, -.012, -.015, .025, .016), (.149, -.019, -.024, .009, .007)]
+    # Split the two finger panels along their existing profile.
+    for i in (5, 4):
+        rows.insert(i, tuple((a + b) / 2 for a, b in zip(rows[i - 1], rows[i])))
     angles = [j * pi / 4 for j in range(8)]
     points = [Vector((wrist.x + sign * d, wrist.y + y + ry * cos(t), wrist.z + z + rz * sin(t)))
               for d, y, z, ry, rz in rows for t in angles]
@@ -291,9 +295,21 @@ def mitten(body, wrist, side, sign):
                     face = tip
             faces.append(face)
     faces.append(tuple(range(len(rows) * 8 - 8, len(rows) * 8)))
-    body.add(points, faces if sign > 0 else [f[::-1] for f in faces],
-             lambda p, _: joint_blend((p[0] - wrist.x) * sign,
-                                       [(-.026, f"lowerarm_{side}"), (.008, f"hand_{side}")]), "skin")
+    hand = f"hand_{side}"
+    # The joined fingers end before the second UAL knuckle. Keep its
+    # influence small and blend it into the first joint towards the tip.
+    finger_weights = ((.28, 0), (.52, .06), (.53, .06), (.58, .12))
+
+    def mitten_weight(p, i):
+        row = i // 8
+        if row < 2:
+            return joint_blend((p[0] - wrist.x) * sign, [(-.026, f"lowerarm_{side}"), (.008, hand)])
+        if 4 <= row < len(rows):
+            proximal, distal = finger_weights[row - 4]
+            return {hand: 1 - proximal - distal, f"middle_01_{side}": proximal, f"middle_02_{side}": distal}
+        return {hand: 1}
+
+    body.add(points, faces if sign > 0 else [f[::-1] for f in faces], mitten_weight, "skin")
 
 
 def base_clothes(body):
@@ -465,9 +481,19 @@ def retarget_idle(rig):
     for sample in range(1, end):
         scene.frame_set(sample)
         sway.append(bones["pelvis"].head.x)
+    # Reuse the UAL idle finger keys while rebuilding the standing posture.
+    idle = strip.action.copy()
+    slot = idle.slots[strip.action.slots.find(strip.action_slot.identifier)]
+    channels = action_get_channelbag_for_slot(idle, slot)
+    finger_rotations = {bones[f"middle_0{i}_{side}"].path_from_id("rotation_quaternion")
+                        for side in "lr" for i in (1, 2)}
+    for curve in list(channels.fcurves):
+        if curve.data_path not in finger_rotations:
+            channels.fcurves.remove(curve)
     animation.action = None
     for bone in bones:
         bone.matrix_basis = Matrix.Identity(4)
+    animation.action, animation.action_slot = idle, slot
 
     for frame, pelvis_x in enumerate([*sway, sway[0]], 1):
         shift = Vector((pelvis_x * .32, 0, -.003))
