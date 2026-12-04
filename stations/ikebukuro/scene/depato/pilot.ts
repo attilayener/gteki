@@ -45,14 +45,15 @@ const plan = () => depatoLayout({
   },
   retailBays: {
     level: "1F",
-    // 3.84 m frontages on 6.5–6.75 m row centres, with a cross aisle at the street door.
+    // Stagger the arrival island to keep the first boutique visible from the escalator.
+    // The regular 3.84 m frontages leave 2.66–2.91 m between rows.
     bays: [
       { point: [23.85, 113.5], facing: 1, kind: "fragrance", tenant: "バイレード" },
-      { point: [27.75, 113.5], facing: -1, kind: "fragrance", tenant: "ブルガリ" },
+      { point: [27.75, 115.6], facing: -1, kind: "fragrance", tenant: "ブルガリ" },
       { point: [31.6, 113.5], facing: -1, kind: "boutique", tenant: "ザ・ロウ" },
       { point: [36.5, 113.5], facing: -1, kind: "fragrance", tenant: "ディプティック" },
       { point: [23.85, 120], facing: 1, kind: "fragrance", tenant: "ロエベ パルファム" },
-      { point: [27.75, 120], facing: -1, kind: "fragrance", tenant: "アクア ディ パルマ" },
+      { point: [19.95, 120], facing: 1, kind: "fragrance", tenant: "アクア ディ パルマ" },
       { point: [31.6, 120], facing: -1, kind: "boutique", tenant: "コム デ ギャルソン ポケット" },
       { point: [36.5, 120], facing: -1, kind: "fragrance", tenant: "ジョー マローン ロンドン" },
       { point: [23.85, 126.75], facing: 1, kind: "fragrance", tenant: "ゲラン メゾン ド パルファン" },
@@ -249,13 +250,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return volume(Math.min(e.point[0],p[0])- (front?2.1:0.2),Math.max(e.point[0],p[0])+(front?2.1:3),
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
-  // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
-  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
-  const rolloutRooms = stationRollout.flatMap(p => {
-    const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
-    // A street-only tie opens the street shell and leaves the station concourses intact.
-    const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
-    const minY = p.height(firstCutFloor) - 0.1, maxY = p.height("1F") + 4.1;
+  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number) => {
+    const points=footprint.map(([x,z])=>new THREE.Vector2(x,z));
     return THREE.ShapeUtils.triangulateShape(points,[]).map(indices=>{
       const tri=indices.map(i=>points[i]!);
       const cut=volume(Math.min(...tri.map(v=>v.x))-0.01,Math.max(...tri.map(v=>v.x))+0.01,
@@ -267,6 +263,13 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       })];
       return cut;
     });
+  };
+  // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
+  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
+  const rolloutRooms = stationRollout.flatMap(p => {
+    // A street-only tie opens the street shell and leaves the station concourses intact.
+    const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
+    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1);
   });
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
@@ -344,6 +347,11 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     const loaded = await ctx.loadGlb(uri);
     if (uri.includes("ikebukuro_landmarks_next.glb")) {
       loaded.scene.updateMatrixWorld(true);
+      // The landmark base sits 13 mm above the kit floor. Open only its horizontal faces inside 1F.
+      const floorY = layout.height("1F");
+      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
+      for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
+      cutRegions(loaded.scene.getObjectByName("seibu")!, seibuFloorCuts, resources);
       // The landmark bake partitions this shared wall by triangle, so the opening spans both meshes.
       cutRegions([loaded.scene.getObjectByName("lumine")!, loaded.scene.getObjectByName("tobu")!], [doorway], resources);
       cutRegions(loaded.scene.getObjectByName("esola")!, [esolaDoor], resources);

@@ -97,14 +97,14 @@ export function buildFrontageDisplay(
         box(0.34, signY, 0, 0.28, 0.31, span, ivory);
         box(-0.06, signY - 0.164, 0, 0.65, 0.018, span - 0.22, lit);
         box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, ivory);
-        box(-0.93, 1.79, 0.32, 0.045, 0.034, 2.38, trim);
-        for (const [dz, length, color] of [[-0.48, 1.0, "#312e2b"], [0.23, 0.83, "#a7784e"], [0.99, 0.94, "#fff4e1"]] as const) {
-          box(-0.93, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
-          box(-0.93, 1.64, dz, 0.10, 0.12, 0.49, color);
-          for (const side of [-1, 1]) box(-0.94, 1.43, dz + side * 0.218, 0.085, 0.42, 0.095, color);
+        box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
+        for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
+          box(-0.58, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
+          box(-0.58, 1.64, dz, 0.10, 0.12, 0.49, color);
+          for (const side of [-1, 1]) box(-0.59, 1.43, dz + side * 0.218, 0.085, 0.42, 0.095, color);
         }
-        box(-1.04, 0.84, -1.28, 0.75, 0.065, 0.97, brass);
-        for (const dz of [-1.52, -1.08]) {
+        box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
+        for (const dz of [1.08, 1.52]) {
           box(-0.92, 0.99, dz, 0.22, 0.24, 0.31, "#654738");
           for (const side of [-1, 1]) box(-0.89, 1.14, dz + side * 0.068, 0.04, 0.09, 0.025, brass);
           box(-0.89, 1.185, dz, 0.04, 0.025, 0.15, brass);
