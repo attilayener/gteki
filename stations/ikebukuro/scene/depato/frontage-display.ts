@@ -166,7 +166,7 @@ export function buildFrontageDisplay(
         box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
         box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         if (kind === "boutique" && palette) {
-          apparel(box, -0.58, span, lumineFirstFloor ? 0 : apparelVariant(tenant!.ja), caseTones);
+          apparel(box, lumineFirstFloor ? -0.18 : -0.58, span, lumineFirstFloor ? 0 : apparelVariant(tenant!.ja), caseTones);
         } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
@@ -255,7 +255,10 @@ export function buildFrontageDisplay(
         const coffee = tenantCategory === "カフェ";
         const crepes = tenantCategory === "クレープリー";
         if (lumineFirstFloor) {
-          box(-0.22, 0.655, 0, 0.56, 0.17, caseSpan - 0.06, "#ded7cc");
+          box(-0.22, 0.727, 0, 0.56, 0.026, caseSpan - 0.06, "#ded7cc");
+          for (const side of [-1, 1]) {
+            box(-0.22, 0.654, side * (caseSpan / 2 - 0.09), 0.38, 0.12, 0.04, "#ded7cc");
+          }
           const items = phone ? 8 : 11;
           for (const [dx, shelfY, height, stagger] of [[0.29, 0.59, 0.21, 0.2], [-0.17, 0.74, 0.16, -0.2]] as const) {
             for (let j = 0; j < items; j++) {
