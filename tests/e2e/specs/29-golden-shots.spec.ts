@@ -182,16 +182,11 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
     } finally {
       if (held && !page.isClosed()) {
         phaseStart = Date.now();
-        await page.evaluate((adjustedLens) => {
+        await page.evaluate(() => {
           const qa = (window as any).__gteki;
-          if (adjustedLens) {
-            const { camera } = qa.scanProbe().explorer;
-            camera.zoom = 1;
-            camera.clearViewOffset();
-          }
           qa.setCamera(null);
           qa.holdFrames(false);
-        }, Boolean(camera.lens));
+        });
         phases.release = Date.now() - phaseStart;
       }
     }

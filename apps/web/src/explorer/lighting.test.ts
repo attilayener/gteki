@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { Explorer } from "./explorer.ts";
 import { AGX_EXPOSURE_GAIN, BLOOM_THRESHOLD, DEFAULT_ENV_INTENSITY, HEMI_INTENSITY, resolveLighting } from "./lighting.ts";
 
 describe("core lighting plan", () => {
@@ -42,6 +44,24 @@ describe("core lighting plan", () => {
     expect(resolveLighting({}, "high").environmentVia).toBe("envMap");
     expect(resolveLighting({}, "low")).toMatchObject({ environmentVia: "probe", sceneEnvironment: true, environmentIntensity: DEFAULT_ENV_INTENSITY });
     expect(resolveLighting({ envIntensity: 0.3 }, "low")).toMatchObject({ environmentVia: "probe", environmentIntensity: 0.3 });
+  });
+
+  it("lights the low-tier scene with a diffuse probe on the first frame without a GPU", () => {
+    const envProbe = new THREE.LightProbe();
+    const explorer = Object.assign(Object.create(Explorer.prototype) as { applyLighting(): void }, {
+      quality: "low",
+      scene: new THREE.Scene().add(envProbe),
+      coreLights: [],
+      renderer: {},
+      overlayTints: [],
+      envProbe,
+      // The runtime bake on main starts idle during cold open.
+      probeBake: "idle",
+    });
+    explorer.applyLighting();
+
+    expect(envProbe.visible).toBe(true);
+    expect(envProbe.sh.getIrradianceAt(new THREE.Vector3(0, 1, 0), new THREE.Vector3()).x).toBeGreaterThan(0);
   });
 
   it("has no environment path when the scene has no environment, on either tier", () => {

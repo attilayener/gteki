@@ -5,6 +5,8 @@ type PaceReadout = ReturnType<typeof paceReadout>;
 
 export type Lang = "ja" | "en";
 
+const MAPPED_AREA = { ja: "地図の表示範囲", en: "Mapped area", zh: "地圖涵蓋範圍" };
+
 const STRINGS = {
   ja: {
     feedback: { title: "フィードバック", message: "内容（1000文字まで）", detail: "送信すると、ゲームの状態・端末情報・ゲーム画面の画像が送られます。個人情報は入力しないでください。報告内容は開発者のみが確認し、ゲームの改善に利用します。90日以内に自動削除します。迷惑送信防止のため、IPアドレスを一時的に処理する場合があります。", send: "送信", close: "閉じる", sending: "送信中…", sent: "送信しました。ありがとうございます！", error: "送信できませんでした。もう一度お試しください。", rate: "少し待ってから、もう一度送信してください。" },
@@ -232,7 +234,7 @@ const STRINGS = {
     dataFileDerivations: "データファイルの出典と加工",
     derivationDetails: "加工の詳細",
     symbolicHeight: "高さは表示用の推定です",
-    coverage: "カバー範囲",
+    coverage: MAPPED_AREA.ja,
     gaps: "未整備・要調査",
     /** #130: plain-language rights labels for the Coverage dialog (the internal rights enum is never shown). */
     rightsReusable: "条件付きで再利用可",
@@ -501,7 +503,7 @@ const STRINGS = {
     dataFileDerivations: "Data files: sources and derivations",
     derivationDetails: "Derivation details",
     symbolicHeight: "Heights are display estimates",
-    coverage: "Coverage",
+    coverage: MAPPED_AREA.en,
     gaps: "Gaps & survey needs",
     /** #130: plain-language rights labels for the Coverage dialog (the internal rights enum is never shown). */
     rightsReusable: "Reusable with conditions",
