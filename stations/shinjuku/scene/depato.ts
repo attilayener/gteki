@@ -4,7 +4,7 @@ import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
-import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
@@ -14,6 +14,32 @@ import { stableHypot } from "./stable-hypot.ts";
 const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
 const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
 const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-est-shinjuku", "newoman-shinjuku"]);
+const estPalette = new URLSearchParams(globalThis.location?.search).get("qaEstPalette") === "b"
+  ? { accent: "#3f5869", band: "#c6d3da", floor: "concrete" } as const
+  : { accent: "#8a4e48", band: "#dfc6bc", floor: "concrete" } as const;
+const estTreatment: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: estPalette,
+    display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+    // The east door meets the cross-aisle between the café and the north fashion run.
+    // These are illustrative bays. Listing indices follow the sourced 1F directory.
+    features: [
+      { point: [148, -493], listing: 0, facing: 1, goods: ["#b9895c", "#e4cc9b", "#8d5942"] },
+      { point: [148, -488.5], listing: 1, facing: 1, goods: ["#b76f73", "#c4ad70", "#a5a387"] },
+      { point: [148, -484], listing: 2, facing: 1, goods: ["#694438", "#99765a", "#bf9b71"] },
+      { point: [164.5, -494], listing: 3, facing: -1, goods: ["#777e91", "#c2a081", "#696451"] },
+      { point: [165, -458.6], listing: 4, facing: -1, goods: ["#6f6b63", "#cebea6", "#9c7868"] },
+      { point: [165, -467.6], listing: 5, facing: -1, goods: ["#a57f59", "#d1b38b", "#7a6455"] },
+      { point: [164.5, -480.5], listing: 6, facing: -1, goods: ["#536580", "#9299a1", "#d6b699"] },
+      { point: [164.5, -485], listing: 7, facing: -1, goods: ["#aa8567", "#c1ad83", "#77665b"] },
+      { point: [164.5, -489.5], listing: 8, facing: -1, goods: ["#9c7059", "#647569", "#ba9b6f"] },
+      { point: [165, -476.2], listing: 9, facing: -1, goods: ["#af7f96", "#dbc5bc", "#776180"] },
+      { point: [148, -459], listing: 10, facing: 1, goods: ["#655c5a", "#6f7d90", "#987d65"] },
+      { point: [148, -454.5], listing: 11, facing: 1, goods: ["#a56a48", "#cead75", "#5d6657"] },
+    ],
+    seating: [[162.65, -468.4], [162.65, -466.3]],
+  },
+};
 const entrancePublishers = new Map([
   ["www.keionet.com", "株式会社京王百貨店"],
   ["www.lumine.ne.jp", "株式会社ルミネ"],
@@ -84,6 +110,7 @@ export const layouts = rollout.stores.map(row => {
     elevations,
     circulation: row.circulation,
     paidListings,
+    ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });
