@@ -99,7 +99,8 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   if (ctx.quality === "high") markPostFxEmitter(light);
 
   const vec = ([x, z]: readonly [number, number]) => new THREE.Vector2(x, z);
-  const path = [plan.start, ...plan.waypoints].map(vec);
+  // Meet the front of the plaza shell at v=96. The route still joins at v=94.
+  const path = [sunshinePoint(14, 96), ...plan.waypoints].map(vec);
   const normals = path.slice(1).map((end, i) => {
     const start = path[i]!;
     return new THREE.Vector2(start.y - end.y, end.x - start.x).normalize();
@@ -137,6 +138,21 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   };
   const floorParts: T.BufferGeometry[] = [], walls: T.BufferGeometry[] = [], roofs: T.BufferGeometry[] = [];
   const ceiling = 2.78;
+  const jambA = sides[0]![0]!, jambB = sides[1]![0]!;
+  const outerA = jambA.clone().addScaledVector(normals[0]!, -1.22);
+  const outerB = jambB.clone().addScaledVector(normals[0]!, 1.22);
+  // Close the gap between the plaza's shopfronts and the narrower arcade.
+  for (const [a, b] of [[outerA, jambA], [jambB, outerB]] as const) {
+    const wall = quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling));
+    walls.push(wall);
+    paint.push(colors(wall.clone(), 0xe2d1b8));
+  }
+  paint.push(colors(quad(vertex(outerA, ceiling), vertex(outerB, ceiling),
+    vertex(outerB, 3.5), vertex(outerA, 3.5)), 0xe2d1b8));
+  bar(jambA, jambB, ceiling, 0.16, 0.14, 0xad8a67);
+  for (const [jamb, outer] of [[jambA, outerA], [jambB, outerB]] as const) {
+    bar(jamb, jamb.clone().lerp(outer, 0.10), ceiling / 2, ceiling, 0.14, 0xad8a67);
+  }
   for (let i = 0; i < normals.length; i++) {
     const a = sides[0]![i]!, b = sides[1]![i]!, c = sides[1]![i + 1]!, d = sides[0]![i + 1]!;
     floorParts.push(slab(a, b, c, d, 0.018));
