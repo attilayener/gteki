@@ -365,6 +365,7 @@ function cladGlsl(c: CladSpec, centralWall: boolean): string {
   const seamDark = centralWall ? `mix(${f4(c.seamDark)}, .58, central)` : f4(c.seamDark);
   return /* glsl */ `
 float gtEnvBoost = ${f4(c.panelEnv)};
+${centralWall ? "float gtCentralBaseBand;" : ""}
 {
   vec2 pc = vPanelUv;
   float useF = vFloorOk * vVert;
@@ -374,6 +375,7 @@ float gtEnvBoost = ${f4(c.panelEnv)};
   float hh = pc.y - useF * mix(${f4(c.kick)}, .30, central);
   float seamW = mix(${f4(c.seamW)}, .005, central);` : `float hh = pc.y - useF * ${f4(c.kick)};`}
   float kickM = useF * (1.0 - smoothstep(-fw.y, fw.y, hh));
+  ${centralWall ? "gtCentralBaseBand = central * kickM;" : ""}
   float aaD = 1.0 - smoothstep(0.02, 0.07, fwm);
 
   vec2 sU = mix(gtSeam(pc.x, ${f4(c.pw)}, ${seamWidth}, ${f4(c.seamD)}, fw.x), gtSeam(pc.x, ${f4(c.pw * 2)}, ${seamWidth}, ${f4(c.seamD)}, fw.x), kickM);

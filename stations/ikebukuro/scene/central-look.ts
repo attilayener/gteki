@@ -8,6 +8,7 @@ import type { SignLayout } from "./signs.ts";
 
 // Same plan axes and footprint as the Central B1 bake, at Tokyo Peil elevation.
 const FLOOR_Z = 27.91;
+const HAZE_COLOR = 0xb2b0ab;
 const alongX = Math.cos(Math.PI / 9), alongY = -Math.sin(Math.PI / 9);
 const along = (x: number, y: number) => alongX * x + alongY * y;
 const across = (x: number, y: number) => alongX * y - alongY * x;
@@ -311,18 +312,25 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
     patchBeyond.call(beyond, shader, renderer);
     shader.uniforms.centralBase = { value: field.base };
     shader.uniforms.centralScale = { value: field.scale };
+    shader.uniforms.centralHaze = { value: new T.Color(HAZE_COLOR) };
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 uniform vec3 centralBase, centralScale;
+uniform vec3 centralHaze;
 ${fieldCoordinates}
 ${fieldMask}`)
       .replace("vec3 col = mix(farc * vig, near, vis);", `vec3 col = mix(farc * vig, near, vis);
+        // The survey ends behind these two barriered openings, including the east return
+        // just outside the finish field. Keep the virtual floor and ceiling close to the mouth.
+        vec2 p = vWorldP.xz;
+        bool westRoom = all(greaterThan(p, vec2(-12.71, -79.84))) && all(lessThan(p, vec2(-7.41, -77.54)));
+        bool eastRoom = all(greaterThan(p, vec2(34.13, -34.71))) && all(lessThan(p, vec2(37.28, -27.43)));
         // Continue the Central materials in the simulated hall at surveyed openings.
-        if (gtCentralField(gtCentralCoords(vWorldP)) > 0.0) {
+        if (westRoom || eastRoom || gtCentralField(gtCentralCoords(vWorldP)) > 0.0) {
           vec3 tile = vec3(.46, .42, .35) * (1.0 - .11 * grout);
           vec3 ceiling = vec3(.58, .57, .55) * (1.0 - .12 * seam);
           ceiling = mix(ceiling, vec3(.86, .84, .81), lamp);
-          col = mix(vec3(.31, .30, .285), down ? tile : ceiling, vis);
+          col = mix(westRoom || eastRoom ? centralHaze : vec3(.31, .30, .285), down ? tile : ceiling, vis);
         }`);
   };
   for (const role of ["floor", "wall", "barriers", "ceiling"]) {
@@ -382,6 +390,7 @@ if (gtBlend > 0.0) {
     role === "floor" ? ".075 + .34 * gtPool" : ".09 + .20 * gtPool"}) * vec3(1.0, .86, .72) * diffuseColor.rgb;
   outgoingLight += gtBlend * gtFill;
   ${role === "floor" ? "if (centralBaked) outgoingLight = gtCentralBake(outgoingLight, diffuseColor.rgb);" : ""}
+  ${role === "floor" ? "" : "outgoingLight = mix(outgoingLight, vec3(.085, .054, .033), gtCentralBaseBand);"}
   float gtCrease = ${role === "floor" ? "wallCrease(uvw)" :
     "wallCrease(uvw) * vFloorOk * vVert * (1.0 - smoothstep(.025, .26, abs(vPanelUv.y)))"};
   outgoingLight *= 1.0 - gtBlend * ${role === "floor" ? ".70" : ".59"} * gtCrease;`}
@@ -397,6 +406,15 @@ if (gtBlend > 0.0) {
         ctx.loadTexture("assets/hero-zones/central-b1/central-b1-lightmap.jpg", { flipY: false }),
       ]);
       const { origin, span, axis, inset } = scene.children[0]!.userData.projection as CentralProjection;
+      // Cover clear pixels through the south JR openings without obscuring the stairs
+      // or any geometry beyond them. Draw this before the opaque station surfaces.
+      const backdrop = new T.Mesh(new T.PlaneGeometry(22, 9), new T.MeshBasicMaterial({
+        color: HAZE_COLOR, side: T.BackSide, toneMapped: false, fog: false, depthWrite: false,
+      }));
+      backdrop.name = "central-b1-jr-haze";
+      backdrop.position.set(0, 32.3, -19);
+      backdrop.renderOrder = -1;
+      backdrop.material.allowOverride = false;
       return {
         mount() {
           cycles.centralChart.value.set(...origin, ...span);
@@ -405,8 +423,14 @@ if (gtBlend > 0.0) {
           cycles.centralAtlas.value = lightMap;
           cycles.centralBaked.value = true;
           root.userData.centralB1Cycles = true;
+          root.add(backdrop);
         },
-        dispose() { lightMap.dispose(); },
+        dispose() {
+          backdrop.removeFromParent();
+          backdrop.geometry.dispose();
+          backdrop.material.dispose();
+          lightMap.dispose();
+        },
       };
     },
   };
