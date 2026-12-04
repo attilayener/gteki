@@ -357,10 +357,11 @@ export async function loadShaftLook(ctx: SceneContext) {
       if (m.name.endsWith("_led")) diffuser(m, "#f1e6d3", .70);
       if (object.geometry.hasAttribute("uv1")) {
         const newel = m.name.endsWith("_newel");
-        m.color.set(newel ? "#3a4143" : "#919a99");
-        m.roughness = newel ? .68 : .55;
+        const previewNewel = newel && ctx.previewNext;
+        m.color.set(previewNewel ? "#767e80" : newel ? "#3a4143" : "#919a99");
+        m.roughness = previewNewel ? .58 : newel ? .68 : .55;
         m.envMapIntensity = newel ? .12 : .22;
-        indoorBake(m, shaft.lightMap, newel ? .70 : 1.36);
+        indoorBake(m, shaft.lightMap, previewNewel ? 1.02 : newel ? .70 : 1.36);
       }
       if (ctx.previewNext && ctx.quality === "high" && m.name.endsWith("_led")) markPostFxEmitter(m);
     }
