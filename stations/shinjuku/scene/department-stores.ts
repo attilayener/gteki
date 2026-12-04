@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import data from "../data/department-stores.json";
+import rollout from "../data/depato-rollout.json";
 import { inside } from "./surface-street.ts";
 import {
   LANDMARK_FACADE, LANDMARK_FLOOR_JOINT_M, LANDMARK_PIER_SPACING_M,
@@ -98,7 +99,19 @@ export function buildDepartmentStores(track: <T extends { dispose(): void }>(res
       roughness: LANDMARK_GLASS_ROUGHNESS, side: THREE.DoubleSide, fog: false }));
     // 2026-11-24 JST: preserve atlas contrast on every sun-facing name band.
     const sign = track(new THREE.MeshBasicMaterial({ map: atlas, side: THREE.FrontSide, fog: false }));
-    const surfaces = building.surfaces as Face[];
+    const entrance = rollout.stores.find(row => row.buildingId === building.id &&
+      (row.id === "newoman-shinjuku" || row.id === "shinjuku-marui-annex"))?.entrance;
+    // These entry walls share the preview footprint. Keep the LOD2 skin ahead
+    // of the 16 cm interior wall, including the shared corners and street band.
+    const surfaces = (building.surfaces as Face[]).map(face => {
+      if (!entrance) return face;
+      const [x, z] = entrance.point, [nx, nz] = entrance.inward;
+      return { ...face, rings: face.rings.map(ring => ring.map(p => {
+        const [px, north, y] = p;
+        const depth = (px! - x!) * nx! + (-north! - z!) * nz!;
+        return Math.abs(depth) < 0.05 ? [px! - 0.2 * nx!, north! + 0.2 * nz!, y!] : p;
+      })) };
+    });
     const facadeParts = surfaces.map(facadeGeometry), streetParts: THREE.BufferGeometry[] = [], signParts: THREE.BufferGeometry[] = [];
     const ring = building.rings[0]!;
     // The simplified footprint does not follow the recessed LOD2 shopfronts.

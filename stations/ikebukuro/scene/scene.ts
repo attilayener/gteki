@@ -513,7 +513,8 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // Join the surveyed x39 tread to the street approach, leaving the lower turn open to the south.
   const a = topLeft.clone().setY(32.79), b = topRight.clone().setY(32.79);
   panel(a, b, topRight, topLeft, slab);
-  const eastNorth = x39(176.35, -178.31, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
+  // Taper the street landing so its north side leaves a view down into the lower turn.
+  const eastNorth = x39(176.35, -181.75, 32.79), eastSouth = x39(176.35, -182.55, 32.79);
   panel(b, eastSouth, eastSouth.clone().setY(32.47), b.clone().setY(32.47), wall);
   const thresholdStart = positions.length;
   panel(a, eastNorth, eastSouth, b, slab);
@@ -557,8 +558,12 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     mesh.add(section);
   };
   const raised = (p: THREE_NS.Vector3) => p.clone().add(new THREE.Vector3(0, 0.9, 0));
-  rail(raised(b), raised(eastSouth));
-  for (const point of [b, b.clone().lerp(eastSouth, 0.5), eastSouth]) rail(point, raised(point));
+  const x39LandingGuards = ([[b, eastSouth], [a, eastNorth]] as const).map(([start, end]) => {
+    rail(raised(start), raised(end));
+    for (const point of [start, start.clone().lerp(end, 0.5), end]) rail(point, raised(point));
+    return { a: { x: start.x, y: -start.z }, b: { x: end.x, y: -end.z }, zMin: start.y, zMax: raised(start).y,
+      source: "procedural", role: "barriers" };
+  });
   for (const inset of [0.06, 0.94]) {
     const top = topLeft.clone().lerp(topRight, inset);
     const foot = footLeft.clone().lerp(footRight, inset);
@@ -572,9 +577,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: true, opacity: 0,
   });
   normal.allowOverride = false;
-  const x39LandingGuard = { a: { x: b.x, y: -b.z }, b: { x: eastSouth.x, y: -eastSouth.z }, zMin: b.y, zMax: raised(b).y,
-    source: "procedural", role: "barriers" };
-  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard };
+  return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuards };
 }
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -592,7 +595,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39"];
   root.userData.modelledStairwellSlabEdges = ["s39_f__x39"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
-  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuard } =
+  const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39LandingGuards } =
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
@@ -783,7 +786,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
   const signSpecs = (signage as { signs: SignSpec[] }).signs;
   const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
-    signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards);
+    signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards, meshesByRole.get("ceiling")!);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
   let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
@@ -908,7 +911,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     interactables,
     walkable: [...walkTiles, threshold],
     colliders: colliderTiles,
-    walls: [x39LandingGuard],
+    walls: x39LandingGuards,
     cameraBlockers: [...contextBlockers.meshes, stairEnclosureBlocker],
     cameraGateAisles: builtKit.cameraGateAisles,
     spawnPoints,
