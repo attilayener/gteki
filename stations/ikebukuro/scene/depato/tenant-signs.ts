@@ -123,7 +123,7 @@ export function buildTenantSigns(
         // These low displays are open on both sides of the counter row.
         const reverse = geometry.clone().rotateY(-bay.facing * Math.PI / 2);
         reverse.translate(bay.x - bay.facing * 0.044, signY, bay.z);
-        page.pieces.push(reverse);
+        page.ends.push(reverse);
       }
       if (arrivalFascia) {
         geometry.rotateY(-3 * Math.PI / 4);
