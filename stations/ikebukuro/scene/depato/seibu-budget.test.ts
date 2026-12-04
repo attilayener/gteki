@@ -63,10 +63,13 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
     const instances: THREE.InstancedMesh[] = [];
     root.traverseVisible(object => {
       if (object instanceof THREE.InstancedMesh) instances.push(object);
-      if (!(object instanceof THREE.Mesh) || object.name !== "retail-tenant-signs-B1") return;
+      if (!(object instanceof THREE.Mesh)) return;
+      if (object.name === "retail-tenant-end-signs-B1") {
+        endSignCount += object.geometry.getAttribute("position").count / 6;
+      }
+      if (object.name !== "retail-tenant-signs-B1") return;
       const positions = object.geometry.getAttribute("position");
       const listings = object.userData.listings as number[];
-      endSignCount += positions.count / 6 - listings.length;
       listings.forEach((listing, i) => {
         const face = new THREE.Box3();
         for (let v = i * 6; v < (i + 1) * 6; v++) {

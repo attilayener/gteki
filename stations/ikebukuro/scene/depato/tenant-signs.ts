@@ -109,11 +109,17 @@ export function buildTenantSigns(
     const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
     if (texture) texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicMaterial({ color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false });
-    const faces = [...pieces, ...ends];
-    const mesh = new THREE.Mesh(mergeGeometries(faces), material);
-    faces.forEach(face => face.dispose());
-    mesh.name = `retail-tenant-signs-${level}`;
+    const makeMesh = (faces: T.BufferGeometry[], name: string) => {
+      const mesh = new THREE.Mesh(mergeGeometries(faces), material);
+      faces.forEach(face => face.dispose());
+      mesh.name = name;
+      return mesh;
+    };
+    const endName = `retail-tenant-end-signs-${level}`;
+    if (!pieces.length) return makeMesh(ends, endName);
+    const mesh = makeMesh(pieces, `retail-tenant-signs-${level}`);
     mesh.userData.listings = listings;
+    if (ends.length) mesh.add(makeMesh(ends, endName));
     return mesh;
   });
 }
