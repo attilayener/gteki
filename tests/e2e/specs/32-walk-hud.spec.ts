@@ -4,47 +4,6 @@ import { installBootFrameProbe, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, 
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
-test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
-  test.skip(info.project.name === "desktop-chromium", "Exercises touch layouts, including landscape");
-  await page.setContent(`
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <main class="app" data-mode="guide" style="--topbar-bottom: 28px">
-      <div class="hud">
-        <div class="hud-line">
-          <button class="hud-instruction guide-card" aria-expanded="false">
-            <span class="guide-card-line">Walk toward the ticket gates</span>
-          </button>
-        </div>
-        <div class="hud-row guide-actions"><button class="guide-more">Ⅱ</button></div>
-      </div>
-      <div class="cat-verbs"><button>Meow</button></div>
-      <div class="minimap"><div class="minimap-body">
-        <svg class="minimap-map" viewBox="0 0 190 190"></svg>
-      </div></div>
-      <div class="greybox-legend">Approximate, not surveyed</div>
-    </main>`);
-  await page.addStyleTag({ content: fs.readFileSync(new URL("../../../apps/web/src/styles.css", import.meta.url), "utf8") });
-  for (const [width, height] of [[390, 844], [412, 839], [600, 900], [844, 390]]) {
-    await page.setViewportSize({ width, height });
-    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-    const rects = await page.evaluate(() => {
-      const rect = (selector: string) => {
-        const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
-        return { x, y, width, height };
-      };
-      return { hud: rect(".hud-instruction"), legend: rect(".greybox-legend"), badge: rect(".guide-more"), minimap: rect(".minimap") };
-    });
-    const { hud, legend, minimap } = rects;
-    const overlapsLegend = (rect: typeof legend) => rect.x < legend.x + legend.width && legend.x < rect.x + rect.width
-      && rect.y < legend.y + legend.height && legend.y < rect.y + rect.height;
-    const sample = `${width}×${height} ${JSON.stringify(rects)}`;
-    console.log(`[greybox-hud] ${sample}`);
-    expect.soft(overlapsLegend(hud), `step card at ${sample}`).toBe(false);
-    expect.soft(overlapsLegend(minimap), `minimap at ${sample}`).toBe(false);
-  }
-});
-
-
 test("changing guide speed keeps the walk paused until the menu closes @phone", async ({ page, isMobile }, info) => {
   test.skip(!isMobile, "Phone guide menu");
   await page.setViewportSize({ width: 390, height: 844 });

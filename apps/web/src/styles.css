@@ -324,7 +324,6 @@ button.on { border-color: var(--accent); color: var(--accent); }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 720px) {
   .app:is([data-mode="walk"], [data-mode="guide"]):has(.cat-verbs:not([hidden])) .minimap { left: max(16px, env(safe-area-inset-left)); right: auto; }
-  .app[data-mode="guide"]:not(.arrival):has(.cat-verbs:not([hidden])) .greybox-legend { left: auto; right: max(16px, env(safe-area-inset-right)); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud-row > button { padding: 5px 8px; font-size: 12px; }
 }
 
@@ -693,7 +692,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 720px), (max-width: 900px) and (orientation: portrait), (pointer: coarse) and (max-height: 720px) {
   .app[data-mode="guide"]:not(.arrival) .hud {
     left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
-    bottom: calc(var(--guide-corner-bottom) + 50px); grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
+    top: calc(var(--topbar-bottom) + 8px); bottom: auto; grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
   }
   .app[data-mode="guide"]:not(.arrival) :is(.hud-line, .guide-card-line) { width: auto; -webkit-line-clamp: 1; }
   .app[data-mode="guide"]:not(.arrival) .panel-entry,

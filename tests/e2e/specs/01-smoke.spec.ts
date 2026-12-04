@@ -46,7 +46,7 @@ for (const key of STATIONS) {
 
     // Coverage dialog must list gaps and sources.
     // By label: the top bar also holds the rail-ride button (#240), hidden at most stations and placed first.
-    await page.locator(".top-actions button").filter({ hasText: /^(Mapped area|地図の表示範囲)$/ }).click();
+    await page.locator(".top-actions button").filter({ hasText: /^(Coverage|カバー範囲)$/ }).click();
     const dialog = page.locator("dialog.coverage");
     await expect(dialog).toBeVisible();
     const coverageText = (await dialog.textContent()) ?? "";
