@@ -893,6 +893,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(mouths);
   }
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env, centralLook?.ceilingLift);
+  const setCentralEastApproach = ctx.previewNext ? mats.centralEastApproach() : undefined;
+  let centralEastActive = false;
+  const viewDirection = new THREE.Vector3();
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
   // collision; if necessary, slide along the window in 0.1 m increments.
@@ -976,6 +979,17 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
+      if (setCentralEastApproach && camera) {
+        const { x, z } = camera.position;
+        camera.getWorldDirection(viewDirection);
+        // Keep the original material programs outside the eastbound approach's shader blend.
+        const active = .920 * x + .392 * z < -29 && Math.abs(-.392 * x + .920 * z + 52) < 13 &&
+          .920 * viewDirection.x + .392 * viewDirection.z > .3;
+        if (active !== centralEastActive) {
+          setCentralEastApproach(active);
+          centralEastActive = active;
+        }
+      }
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
       if (!stairEnclosures.parent) root.add(stairEnclosures);
       catalogKit.start();

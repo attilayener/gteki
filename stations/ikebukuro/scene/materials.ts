@@ -699,14 +699,14 @@ function centralMouthMaterial(THREE: ThreeNS) {
 /** Keep the surveyed surfaces in front of the east cap visible through the dark concourse fog. */
 function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) {
   const compile = material.onBeforeCompile;
-  const cacheKey = material.customProgramCacheKey();
+  const cacheKey = material.customProgramCacheKey;
+  const eastCacheKey = `${cacheKey.call(material)}-central-east-approach`;
   const position = fixture ? "vCentralEastPosition" : "vWP";
   const distant = fixture ? "vec3 distant = min(centralEastUnfogged, vec3(1.15));" : `
           vec3 litTone = linearToOutputTexel(vec4(.34, .33, .31, 1.0)).rgb;
           float fade = mix(.25, .56, smoothstep(18.0, 86.0, along));
           vec3 distant = mix(centralEastUnfogged, litTone, fade);`;
-  material.customProgramCacheKey = () => `${cacheKey}-central-east-approach`;
-  material.onBeforeCompile = (shader, renderer) => {
+  const eastCompile: THREE_NS.Material["onBeforeCompile"] = (shader, renderer) => {
     compile.call(material, shader, renderer);
     if (fixture) {
       shader.vertexShader = shader.vertexShader
@@ -742,11 +742,17 @@ function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) 
         }
       #endif`);
   };
+  return (enabled: boolean) => {
+    material.onBeforeCompile = enabled ? eastCompile : compile;
+    material.customProgramCacheKey = enabled ? () => eastCacheKey : cacheKey;
+    material.needsUpdate = true;
+  };
 }
 
 export interface StationMaterials {
   byRole: Record<string, THREE_NS.Material> & { light_fixtures: THREE_NS.MeshBasicMaterial };
   setCentralWallFinish(): void;
+  centralEastApproach(): (enabled: boolean) => void;
   setLightmap(tex: THREE_NS.Texture | null, intensity: number): void;
   dispose(): void;
 }
@@ -838,17 +844,17 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     portal_beyond: beyondMaterial(THREE),
     ...(previewNext ? { central_mouth: centralMouthMaterial(THREE) } : {}),
   };
-  if (previewNext) {
-    for (const role of ["floor", "wall", "ceiling", "barriers", "light_fixtures"]) {
-      lightCentralEastApproach(byRole[role]!, role === "light_fixtures");
-    }
-  }
-
   return {
     byRole,
     setCentralWallFinish() {
       patchLit(wall, "wall", 0.9, WALL_CLAD, false, true);
-      if (previewNext) lightCentralEastApproach(wall);
+    },
+    centralEastApproach() {
+      const patches = [floor, wall, ceiling, barriers].map(material => lightCentralEastApproach(material));
+      patches.push(lightCentralEastApproach(byRole.light_fixtures, true));
+      return enabled => {
+        for (const patch of patches) patch(enabled);
+      };
     },
     setLightmap(t, intensity) {
       for (const m of lit) {
