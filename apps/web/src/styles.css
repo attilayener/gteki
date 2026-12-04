@@ -368,6 +368,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
      keeps most of the screen (#838). On `.panel` itself, not `.app[data-mode="overview"]`: the first view of a session
      is the overview and its mode event only fires on a change, so the root has no data-mode attribute yet. */
   .panel { left: 16px; right: 16px; width: auto; padding: 10px; max-height: 40vh; overflow-y: auto; }
+  .panel:has(.results[role="listbox"]) { max-height: 50dvh; }
   .field { grid-template-columns: 52px 1fr; }
   .swap { grid-row: 2 / 3; top: -4px; }
   .results { position: static; grid-column: 1 / -1; margin-left: 60px; }

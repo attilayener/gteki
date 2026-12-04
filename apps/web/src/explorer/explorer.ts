@@ -502,7 +502,7 @@ export class Explorer {
   /** Screen-space layout runs when the view, label states or sizes change. */
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
-  private declutterVerbDock?: DOMRect;
+  private declutterControl?: DOMRect;
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   private readonly viewSize = { w: 1, h: 1 };
@@ -3198,8 +3198,11 @@ export class Explorer {
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
     const bar = this.catVerbBar;
-    const dock = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
-      ? bar.getBoundingClientRect() : undefined;
+    const hint = this.mode === "walk" && this.catVerbPhone.matches
+      ? this.host.parentElement?.querySelector<HTMLElement>(".hint") : undefined;
+    const control = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
+      ? bar.getBoundingClientRect()
+      : hint && !hint.hidden && getComputedStyle(hint).visibility === "visible" ? hint.getBoundingClientRect() : undefined;
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
     const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
@@ -3207,10 +3210,10 @@ export class Explorer {
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
-    const lastDock = this.declutterVerbDock;
-    if (dock?.x !== lastDock?.x || dock?.y !== lastDock?.y || dock?.width !== lastDock?.width || dock?.height !== lastDock?.height) {
+    const lastControl = this.declutterControl;
+    if (control?.x !== lastControl?.x || control?.y !== lastControl?.y || control?.width !== lastControl?.width || control?.height !== lastControl?.height) {
       this.declutterDirty = true;
-      this.declutterVerbDock = dock;
+      this.declutterControl = control;
     }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
@@ -3228,9 +3231,9 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview || dock || this.creditEl) {
+    if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
-      const rects = dock ? [dock] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
+      const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
