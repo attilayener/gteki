@@ -3198,7 +3198,7 @@ export class Explorer {
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
     const bar = this.catVerbBar;
-    const hint = this.mode === "walk" && this.catVerbPhone.matches
+    const hint = this.mode === "walk" && this.catVerbPhone?.matches
       ? this.host.parentElement?.querySelector<HTMLElement>(".hint") : undefined;
     const control = this.mode === "guide" && vw < vh && bar && !bar.hidden && this.catVerbPhone.matches
       ? bar.getBoundingClientRect()
