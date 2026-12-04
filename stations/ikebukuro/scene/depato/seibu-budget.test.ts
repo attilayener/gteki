@@ -53,6 +53,20 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
       console.info(`${state}: ${triangles} triangles / ${draws} draws`);
       expect(triangles, state).toBeLessThanOrEqual(maxTriangles);
       expect(draws, state).toBeLessThanOrEqual(maxDraws);
+      if (state === "1F standing") {
+        const listings: number[] = [];
+        let eastmost = -Infinity;
+        root.traverseVisible(object => {
+          if (!(object instanceof THREE.Mesh) || object.name !== "retail-tenant-signs-1F") return;
+          listings.push(...object.userData.listings);
+          object.geometry.computeBoundingBox();
+          eastmost = Math.max(eastmost, object.geometry.boundingBox!.max.x);
+        });
+        expect(listings).toHaveLength(14);
+        expect(new Set(listings).size).toBe(14);
+        const streetDoor = plan.input.entrances.find(entrance => entrance.level === "1F")!;
+        expect(streetDoor.point[0] - eastmost, "signed frontage within 10 m of the street door").toBeLessThan(10);
+      }
     }
 
     setAvatar({ x: plan.aisleX, y: b1, z: 128.1609 });

@@ -315,14 +315,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const data=new Uint8Array(width*height*4);
         const aisleLeft=plan.aisleX-2;
         const groutDistance=(coordinate:number,tile:number)=>Math.abs(coordinate-Math.round(coordinate/tile)*tile);
+        // A 1.8 cm joint is narrower than one texel. Bake its coverage to avoid broken lines.
+        const jointCoverage=(distance:number,texel:number)=>Math.min(0.018/texel,Math.max(0,(0.009+texel/2-distance)/texel));
         for(let x=0;x<width;x++){
           const worldX=left+(x+0.5)*span/width, across=worldX-aisleLeft;
           const stone=retailHall?[235,225,209]:across>=0&&across<4?[211,185,151]:[181,179,174];
           const poolX=groutDistance(worldX,4.4)*64/4.4;
+          const jointX=jointCoverage(groutDistance(worldX-plan.aisleX+0.7,1.4),span/width);
           for(let z=0;z<height;z++){
             const worldZ=(z+0.5)*4.4/height, poolZ=groutDistance(worldZ,4.4)*64/4.4;
-            const joint=groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018;
-            const shade=(0.70+0.30*Math.exp(-(poolX**2+poolZ**2)/170))*(joint?0.74:1);
+            const grout=retailHall
+              ? 1-0.14*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
+              : groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018 ? 0.74 : 1;
+            const shade=(0.70+0.30*Math.exp(-(poolX**2+poolZ**2)/170))*grout;
             const at=(z*width+x)*4;
             data[at]=stone[0]!*shade;data[at+1]=stone[1]!*shade;data[at+2]=stone[2]!*shade;data[at+3]=255;
           }

@@ -53,16 +53,16 @@ export function buildFrontageDisplay(
 ) {
   const [accent, counter, trim, signature] = style;
   const illustrated = floor.level === "1F" ? signature : undefined;
-  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[] = [];
+  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
   const fasciaY = fasciaHeight(clear);
   const span = width - 0.16;
   const fasciaSpan = Math.min(1.8, span);
   bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind }, i) => {
-    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
-      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
+    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
+      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness });
     if (kind) {
-      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fff1d1";
+      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fff5e0", panelBrightness = 1.38;
       if (kind === "fragrance") {
         box(0, 0.045, 0, 0.84, 0.09, span - 0.14, "#82715d");
         box(0, 0.395, 0, 1, 0.61, span, ivory);
@@ -74,9 +74,9 @@ export function buildFrontageDisplay(
         }
         // A lit back with a short return at the far end faces visitors coming from the landing.
         box(-0.47, 1.465, 0, 0.12, 1.47, span, brass);
-        box(-0.401, 1.59, 0, 0.02, 1.15, span - 0.14, lit);
+        box(-0.401, 1.59, 0, 0.02, 1.15, span - 0.14, lit, panelBrightness);
         box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, brass);
-        box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit);
+        box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit, panelBrightness);
         const bottles = phone ? 6 : 9;
         const tones = ["#ad7748", "#406567", "#934e49", "#bda46c"];
         for (let j = 0; j < bottles; j++) {
@@ -94,9 +94,9 @@ export function buildFrontageDisplay(
           box(-0.54, 1.17, dz, 1.94, 2.34, 0.11, "#b9a186");
           box(0.39, 1.17, dz, 0.20, 2.34, 0.11, brass);
         }
-        box(0.34, signY, 0, 0.28, 0.31, span, ivory);
+        box(0.34, signY, 0, 0.28, 0.31, span, lit, panelBrightness);
         box(-0.06, signY - 0.164, 0, 0.65, 0.018, span - 0.22, lit);
-        box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, ivory);
+        box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, lit, panelBrightness);
         box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
         for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
           box(-0.58, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
@@ -191,9 +191,9 @@ export function buildFrontageDisplay(
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const mesh = new THREE.InstancedMesh(geometry, material, boxes.length);
   const matrix = new THREE.Matrix4(), color = new THREE.Color();
-  boxes.forEach(({ x, y, z, w, h, d, color: hex }, i) => {
+  boxes.forEach(({ x, y, z, w, h, d, color: hex, brightness }, i) => {
     mesh.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z));
-    mesh.setColorAt(i, color.set(hex));
+    mesh.setColorAt(i, color.set(hex).multiplyScalar(brightness));
   });
   mesh.computeBoundingSphere();
   return mesh;

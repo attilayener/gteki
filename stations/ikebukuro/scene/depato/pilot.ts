@@ -29,6 +29,35 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
+const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
+const seibuRetailBays = () => {
+  // Keep the reference's first sights, then use the directory order within each category.
+  const fragrance = ["バイレード", "ブルガリ", "ディプティック"];
+  const boutique = ["ザ・ロウ"];
+  for (const { ja, category } of seibuFirstFloor.tenants) {
+    const names = category === "コスメ＆ビューティー" ? fragrance : boutique;
+    if (!names.includes(ja)) names.push(ja);
+  }
+  const rows = [
+    { z: 113.5, start: 23.85, kinds: ["fragrance", "fragrance", "boutique", "fragrance"] },
+    { z: 120, start: 19.95, kinds: ["fragrance", "fragrance", null, "boutique", "fragrance", "boutique"] },
+    { z: 126.75, start: 31.65, kinds: ["fragrance", "fragrance", "boutique"] },
+    { z: 133.25, start: 23.85, kinds: ["fragrance", "fragrance"] },
+  ] as const;
+  return rows.flatMap(({ z, start, kinds }, row) => {
+    let x = start;
+    return kinds.flatMap((kind, column) => {
+      const facing: -1 | 1 = x < 25.8 ? 1 : -1;
+      // The arrival stagger reveals the first portal. The door opens into the gap between rows 2 and 3.
+      const point: PlanPoint = [x, z + (row === 0 && column === 1 ? 2.1 : 0)];
+      x += kind === "boutique" ? 4.9 : 3.9; // deeper boutique backs leave the same 2.8 m side aisle
+      if (!kind) return []; // keep the arrival stagger clear of the next row
+      const tenant = (kind === "fragrance" ? fragrance : boutique).shift()!;
+      return [{ point, facing, kind, tenant }];
+    });
+  });
+};
+
 const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
@@ -43,27 +72,7 @@ const plan = () => depatoLayout({
     ],
     wallMarker: [26.9055, 167.03],
   },
-  retailBays: {
-    level: "1F",
-    // Stagger the arrival island to keep the first boutique visible from the escalator.
-    // The regular 3.84 m frontages leave 2.66–2.91 m between rows.
-    bays: [
-      { point: [23.85, 113.5], facing: 1, kind: "fragrance", tenant: "バイレード" },
-      { point: [27.75, 115.6], facing: -1, kind: "fragrance", tenant: "ブルガリ" },
-      { point: [31.6, 113.5], facing: -1, kind: "boutique", tenant: "ザ・ロウ" },
-      { point: [36.5, 113.5], facing: -1, kind: "fragrance", tenant: "ディプティック" },
-      { point: [23.85, 120], facing: 1, kind: "fragrance", tenant: "ロエベ パルファム" },
-      { point: [19.95, 120], facing: 1, kind: "fragrance", tenant: "アクア ディ パルマ" },
-      { point: [31.6, 120], facing: -1, kind: "boutique", tenant: "コム デ ギャルソン ポケット" },
-      { point: [36.5, 120], facing: -1, kind: "fragrance", tenant: "ジョー マローン ロンドン" },
-      { point: [23.85, 126.75], facing: 1, kind: "fragrance", tenant: "ゲラン メゾン ド パルファン" },
-      { point: [27.75, 126.75], facing: -1, kind: "fragrance", tenant: "ディオール  オート パフューマリー" },
-      { point: [31.6, 126.75], facing: -1, kind: "boutique", tenant: "ディオール（レディース）" },
-      { point: [36.5, 126.75], facing: -1, kind: "boutique", tenant: "ルイ・ヴィトン" },
-      { point: [27.75, 133.25], facing: -1, kind: "fragrance", tenant: "オフィシーヌ・ユニヴェルセル・ビュリー" },
-      { point: [31.6, 133.25], facing: -1, kind: "fragrance", tenant: "メゾン マルジェラ フレグランス" },
-    ],
-  },
+  retailBays: { level: "1F", bays: seibuRetailBays() },
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
 });
 
