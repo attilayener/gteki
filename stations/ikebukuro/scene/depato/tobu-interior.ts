@@ -361,7 +361,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         lanes[id]={stepM:3,left:[0.2],right:[0.2]};
         return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
       }).filter(p=>p.geometry.every(p=>contains([p.x,-p.y])));
-      const crowd=compactFoodCounters?null:buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
+      const crowd=compactFoodCounters?null:buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),Math.min(8,paths.length),envMap!,lanes);
       crowds.push(crowd);if(crowd)group.add(crowd.group);
       if(detail.length){const g=mergeGeometries(detail);retain(g);detail.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,counterMat));}
       if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,bronze));}

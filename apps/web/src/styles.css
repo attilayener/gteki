@@ -644,6 +644,9 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="guide"] .guide-card-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; min-width: 0; }
 .app[data-mode="guide"] .guide-card { display: flex; align-items: center; gap: 6px; text-align: left; }
 .app[data-mode="guide"] .guide-card[aria-expanded="true"] .guide-card-line { display: block; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+.app[data-mode="guide"] .guide-card-line:has(.guide-card-distance) { display: flex; }
+.guide-card-action { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.guide-card-distance { flex: none; white-space: nowrap; }
 .app[data-mode="guide"] .minimap { --minimap-size: 132px; }
 .app[data-mode="guide"] .minimap-floor, .app[data-mode="guide"] .minimap-label span, .app[data-mode="guide"] .minimap-route-label, .app[data-mode="guide"] .minimap-notice, .app[data-mode="guide"] .minimap-zoom, .app[data-mode="guide"] .minimap-controls { display: none; }
 .app.app[data-mode="guide"] .minimap-label { display: grid; }
