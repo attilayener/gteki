@@ -663,7 +663,7 @@
     },
     "[\"MeshStandardMaterial\",\"mat.glass\",\"b4ccd1\",\"000000\",1,0.28,true,2,true,0.32,0.08,false,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 3950,
-     "hash": "b86772b0d365e839ede52edf158f7bd779e15038dbdcf1a1f8411baf50c8f27e"
+     "hash": "eed4b0889ea52bcaf1794f368297109e9fd6cfbe47ab67f2e545eb6108f15898"
     },
     "[\"MeshStandardMaterial\",\"mat.identityHardware\",\"ffffff\",\"000000\",1,1,false,0,true,0.4,1,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 300,
@@ -711,7 +711,7 @@
     },
     "[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 57224,
-     "hash": "9f80da6b85d9a4ba6d3cd4a95bae6528489ee0beead3ad87e071177f8b46da4a"
+     "hash": "3fed61d04f66e13da6cc36ac5aaa738ecabc9d92f42afa3c350568a2ae1ba668"
     },
     "[\"MeshStandardMaterial\",\"mat.tactile\",\"ffffff\",\"000000\",1,1,false,0,true,0.6,0,true,true,true,true,false,true]#visible=true#order=0#instanced=false": {
      "triangles": 446,
@@ -750,8 +750,8 @@
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19422,
-     "hash": "48eb73c317de85cc023cd898bb02e203f3d23de70f65b80b73ae63dca0ee1cae"
+     "triangles": 19418,
+     "hash": "f16ca3e7ca5597083b4d031aebbe7b925c6f54db0ba29ebe1146d59aae904645"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
@@ -1866,7 +1866,7 @@
     },
     "[\"MeshStandardMaterial\",\"mat.glass\",\"b4ccd1\",\"000000\",1,0.28,true,2,true,0.32,0.08,false,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 3950,
-     "hash": "b86772b0d365e839ede52edf158f7bd779e15038dbdcf1a1f8411baf50c8f27e"
+     "hash": "eed4b0889ea52bcaf1794f368297109e9fd6cfbe47ab67f2e545eb6108f15898"
     },
     "[\"MeshStandardMaterial\",\"mat.identityHardware\",\"ffffff\",\"000000\",1,1,false,0,true,0.4,1,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 300,
@@ -1914,7 +1914,7 @@
     },
     "[\"MeshStandardMaterial\",\"mat.steel\",\"aab2b5\",\"000000\",1,1,false,2,true,0.58,0.6,true,true,true,false,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 57224,
-     "hash": "9f80da6b85d9a4ba6d3cd4a95bae6528489ee0beead3ad87e071177f8b46da4a"
+     "hash": "3fed61d04f66e13da6cc36ac5aaa738ecabc9d92f42afa3c350568a2ae1ba668"
     },
     "[\"MeshStandardMaterial\",\"mat.tactile\",\"ffffff\",\"000000\",1,1,false,0,true,0.6,0,true,true,true,true,false,true]#visible=true#order=0#instanced=false": {
      "triangles": 446,
@@ -1953,8 +1953,8 @@
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19422,
-     "hash": "48eb73c317de85cc023cd898bb02e203f3d23de70f65b80b73ae63dca0ee1cae"
+     "triangles": 19418,
+     "hash": "f16ca3e7ca5597083b4d031aebbe7b925c6f54db0ba29ebe1146d59aae904645"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
