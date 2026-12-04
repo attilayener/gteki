@@ -206,19 +206,17 @@ export function applyCentralLook(
 uniform bool centralBaked;
 uniform sampler2D centralAtlas;
 uniform vec4 centralChart;
-uniform vec2 centralAxis;
 uniform float centralInset;
+varying vec2 vCentralChart;
 vec3 gtCentralBake(vec3 light, vec3 albedo) {
-  vec2 enu = vec2(vWP.x, -vWP.z);
-  vec2 chart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x)));
-  vec2 local = (chart - centralChart.xy) / centralChart.zw;
-  vec2 edge = min(local, 1.0 - local) * centralChart.zw;
+  vec2 edge = min(vCentralChart, centralChart.zw - vCentralChart);
   float weight = smoothstep(0.0, 4.0, min(edge.x, edge.y))
     * (1.0 - smoothstep(.20, .54, abs(vWP.y - ${FLOOR_Z})));
   if (weight > 0.0) {
+    vec2 local = vCentralChart / centralChart.zw;
     vec2 uv = centralInset + vec2(local.x, 1.0 - local.y) * (1.0 - 2.0 * centralInset);
     vec3 baked = texture2D(centralAtlas, uv).rgb;
-    light += weight * (.54 * albedo * baked - .12 * light);
+    light += weight * (1.30 * albedo * baked - .29 * light);
   }
   return light;
 }`;
@@ -233,7 +231,17 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
       shader.uniforms.jointField = { value: field.joints };
       shader.uniforms.centralBase = { value: field.base };
       shader.uniforms.centralScale = { value: field.scale };
-      if (role === "floor") Object.assign(shader.uniforms, cycles);
+      if (role === "floor") {
+        Object.assign(shader.uniforms, cycles);
+        shader.vertexShader = shader.vertexShader
+          .replace("varying vec3 vWP;", `varying vec3 vWP;
+uniform vec4 centralChart;
+uniform vec2 centralAxis;
+varying vec2 vCentralChart;`)
+          .replace("vWP = gtW;", `vWP = gtW;
+vec2 enu = vec2(gtW.x, -gtW.z);
+vCentralChart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x))) - centralChart.xy;`);
+      }
       shader.fragmentShader = shader.fragmentShader
         .replace("varying vec3 vWP;", `varying vec3 vWP;
 uniform highp sampler3D centralLamps;
