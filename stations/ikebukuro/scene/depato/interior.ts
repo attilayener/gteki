@@ -408,7 +408,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       };
       for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+fasciaHeight(l.clear),l.counterWidth,l.counters,l.floor.tenants,l.y+fasciaHeight(l.clear,true))){
-        retain(sign.geometry);materials.push(sign.material);
+        sign.traverse(object=>{if(object instanceof THREE.Mesh)retain(object.geometry);});
+        materials.push(sign.material);
         if(sign.material.map)textures.push(sign.material.map);
         group.add(sign);
       }

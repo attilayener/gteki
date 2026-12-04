@@ -103,13 +103,16 @@ export function buildTenantSigns(
     const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
     if (texture) texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicMaterial({ color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false });
-    // The listing indices describe the aisle faces, which come first in the mesh.
-    const faces = [...pieces, ...ends];
-    const geometry = mergeGeometries(faces);
-    faces.forEach(face => face.dispose());
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
+    pieces.forEach(piece => piece.dispose());
     mesh.name = `retail-tenant-signs-${level}`;
     mesh.userData.listings = listings;
+    if (ends.length) {
+      const endSigns = new THREE.Mesh(mergeGeometries(ends), material);
+      ends.forEach(end => end.dispose());
+      endSigns.name = `retail-tenant-end-signs-${level}`;
+      mesh.add(endSigns);
+    }
     return mesh;
   });
 }
