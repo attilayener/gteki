@@ -632,7 +632,8 @@ function buildSunshineLobby(ctx: SceneContext, base: number) {
     root, collider,
     update(camera: Camera) {
       camera.getWorldPosition(eye);
-      root.visible = eye.y >= base && eye.y < base + 3.8 && eye.x > 605.2 && eye.z > 22.85;
+      root.visible = eye.y >= base && eye.y < base + 3.8 &&
+        eye.x > 605.2 && eye.x < x0 + width + 2 && eye.z > 22.85 && eye.z < z0 + depth + 2;
     },
     dispose() {
       root.removeFromParent();
