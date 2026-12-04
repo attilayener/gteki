@@ -33,6 +33,16 @@ const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
+  mainAisleShowcases: {
+    level: "B1", width: 4,
+    bays: [
+      { point: [24.6055, 131], tenant: "デメル" },
+      { point: [29.2055, 131], tenant: "ドンク" },
+      { point: [24.6055, 138], tenant: "花一会" },
+      { point: [29.2055, 138], tenant: "ピエール・エルメ・パリ" },
+    ],
+    wallMarker: [26.9055, 167.03],
+  },
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
 });
 

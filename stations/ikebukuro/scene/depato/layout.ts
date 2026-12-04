@@ -50,6 +50,12 @@ export interface DepatoInput {
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
   retailBounds?: { left: number; right: number; front: number; back: number };
+  mainAisleShowcases?: {
+    level: string;
+    width: number;
+    bays: { point: PlanPoint; tenant: string }[];
+    wallMarker: PlanPoint;
+  };
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
@@ -106,7 +112,7 @@ export function depatoLayout(input: DepatoInput) {
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
-type Counter = { x: number; z: number; facing: number; listing?: number };
+type Counter = { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number };
 
 export function depatoFrontages(
   plan: DepatoLayout, floor: DepatoLayout["floors"][number], bundle: StationBundle,
@@ -124,7 +130,7 @@ export function depatoFrontages(
     if (group) group.push(index);
     else groups.set(key, [index]);
   });
-  const listings = [...groups.values()].flat();
+  let listings = [...groups.values()].flat();
 
   let width = 4;
   let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
@@ -165,13 +171,29 @@ export function depatoFrontages(
     counters.sort((a,b) => Math.hypot(a.x-(enter?.point[0] ?? bank.x),a.z-entranceZ) -
       Math.hypot(b.x-(enter?.point[0] ?? bank.x),b.z-entranceZ));
   }
-  const bays = counters.length;
-  const placed = Math.min(bays, listings.length);
+  const showcase = plan.input.mainAisleShowcases;
+  const featured: Counter[] = [];
+  if (showcase?.level === level) {
+    for (const { point: [x, z], tenant } of showcase.bays) {
+      const listing = tenants.findIndex(name => name.ja === tenant);
+      if (listing < 0) throw new Error(`Missing ${level} showcase tenant: ${tenant}`);
+      featured.push({ x, z, facing: Math.sign(bank.x - x), listing, showcaseWidth: showcase.width });
+    }
+    const zs = featured.map(bay => bay.z), margin = (showcase.width + width) / 2;
+    const from = Math.min(...zs) - margin, to = Math.max(...zs) + margin;
+    // Clear the dense inner rows for both sides of the authored 3.5 m aisle.
+    const edge = Math.max(...featured.map(bay => Math.abs(bay.x - bank.x))) + 1.1;
+    counters = counters.filter(({ x, z }) => Math.abs(x - bank.x) >= edge || z <= from || z >= to);
+    const featuredListings = new Set(featured.map(bay => bay.listing));
+    listings = listings.filter(listing => !featuredListings.has(listing));
+  }
+  const bays = counters.length + featured.length;
+  const placed = Math.min(counters.length, listings.length);
   if (placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
-  counters = counters.map((counter, i) => ({ ...counter, listing: listings[i] }));
-  const gap = tenants.length - placed;
+  counters = [...featured, ...counters.map((counter, i) => ({ ...counter, listing: listings[i] }))];
+  const gap = tenants.length - placed - featured.length;
   const reasons = [
-    ...(listings.length > bays ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
+    ...(gap > paid ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
     ...(paid ? [`${paid} listings beyond the modeled fare boundary`] : []),
   ];
   return { width, counters, capacity: {

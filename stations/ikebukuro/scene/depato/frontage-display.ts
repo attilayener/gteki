@@ -31,13 +31,13 @@ export function retailStyle(id: string): Style {
   return styles[id] ?? ["#1F5D4A", "#f4e6ce", "#4d3930"];
 }
 
-export function fasciaHeight(clear: number) {
-  return Math.min(2.3, clear - 0.55);
+export function fasciaHeight(clear: number, showcase = false) {
+  return Math.min(showcase ? 2.25 : 2.3, clear - 0.55);
 }
 
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
-  bays: { x: number; z: number; facing: number; listing?: number }[],
+  bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number }[],
 ) {
   const [accent, counter, trim, signature] = style;
   const illustrated = floor.level === "1F" ? signature : undefined;
@@ -46,15 +46,33 @@ export function buildFrontageDisplay(
   const fasciaY = fasciaHeight(clear);
   const span = width - 0.16;
   const fasciaSpan = Math.min(1.8, span);
-  bays.forEach(({ x, z, facing, listing }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth }, i) => {
+    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
+      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
+    if (showcaseWidth !== undefined) {
+      const caseSpan = showcaseWidth - 0.16, signY = fasciaHeight(clear, true);
+      box(0, 0.34, 0, 1.04, 0.68, caseSpan, "#f4e6cf");
+      box(0, 0.69, 0, 1.04, 0.02, caseSpan, "#d6bd9b");
+      box(0.5, 0.935, 0, 0.07, 0.03, caseSpan, "#ead8ba");
+      box(-0.47, 1.32, 0, 0.06, 1.25, caseSpan, "#f5dba9");
+      box(0.43, signY, 0, 0.08, 0.46, 1.8, trim);
+      for (const side of [-1, 1]) {
+        box(0, 0.82, side * (caseSpan / 2 - 0.02), 1.04, 0.24, 0.04, "#ead8ba");
+        box(0.43, (0.95 + signY) / 2, side * 0.875, 0.06, signY - 0.95, 0.05, trim);
+      }
+      const tones = ["#ae8274", "#c1aa82", "#87886a", "#9e766f"];
+      for (let j = 0; j < 8; j++) {
+        const h = 0.08 + ((i + j) % 3) * 0.04;
+        box(j % 2 ? 0.16 : -0.05, 0.7 + h / 2, (j - 3.5) * caseSpan / 9, 0.27, h, 0.28, tones[(i + j) % tones.length]!);
+      }
+      return;
+    }
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const category = `${tenant?.category ?? ""} ${tenant?.zone_text ?? ""} ${floor.category}`;
     const food = /food|sweets|食品|菓子|弁当|惣菜|青果|和洋酒|生鮮/i.test(category);
     const dining = !food && /restaurants|レストラン|飲食/i.test(category);
     const fashion = !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category));
-    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
-      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
     box(0, 0.45, 0, 1.04, 0.9, span, counter);
     box(0, 0.925, 0, 1.08, 0.05, span, trim);
     box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);

@@ -5,11 +5,10 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { LANDMARK_SIGN } from "../landmark-style.ts";
 
 export function buildTenantSigns(
-  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number }[],
-  tenants: { ja: string; en: string }[],
+  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number }[],
+  tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY,
 ) {
   const atlasPx = 1024, pxPerMetre = 168, padding = 16;
-  const maxWidth = Math.floor(Math.min(1.8, bayWidth - 0.16) * pxPerMetre);
   const font = (px: number) => `600 ${px}px "GTEki Sign JP"`;
   const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; listings: number[] }[] = [];
   let x = 0, y = 0, row = 0;
@@ -23,6 +22,7 @@ export function buildTenantSigns(
   };
   for (const bay of bays) {
     if (bay.listing === undefined) continue;
+    const maxWidth = Math.floor(Math.min(1.8, (bay.showcaseWidth ?? bayWidth) - 0.16) * pxPerMetre);
     let page = pages.at(-1) ?? newPage();
     let paint = page.canvas?.getContext("2d");
     const measure = (text: string, px: number) => {
@@ -73,7 +73,7 @@ export function buildTenantSigns(
       uv.setXY(i, (x + 1 + uv.getX(i) * (width - 2)) / atlasPx, 1 - (y + 1 + (1 - uv.getY(i)) * (height - 2)) / atlasPx);
     }
     geometry.rotateY(bay.facing * Math.PI / 2);
-    geometry.translate(bay.x + bay.facing * 0.475, fasciaY, bay.z);
+    geometry.translate(bay.x + bay.facing * 0.475, bay.showcaseWidth === undefined ? fasciaY : showcaseFasciaY, bay.z);
     page.pieces.push(geometry);
     page.listings.push(bay.listing);
     x += width;
