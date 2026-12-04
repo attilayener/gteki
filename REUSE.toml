@@ -163,6 +163,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
 
+# Central B1 Cycles lightmap and projection for the PLATEAU-derived shell and GTEki kit.
+[[annotations]]
+path = "stations/ikebukuro/gteki/assets/hero-zones/central-b1/**"
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy AND CC-BY-4.0"
+
 # Inventories quote PLATEAU codelist labels (rights UNKNOWN, committed as labels inside the
 # inventories; #129 will trim or reclassify) and MLIT walk-network code labels.
 [[annotations]]

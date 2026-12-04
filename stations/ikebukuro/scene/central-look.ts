@@ -1,4 +1,6 @@
 import type * as THREE from "three";
+import type { SceneContext } from "@gteki/scene-api";
+import type { HeroZone } from "@gteki/scene-api/hero-zones";
 import { buildStationLookFields, wallCreaseGLSL, type StationLookEmitter, type StationLookSegment } from "../../shared/station-look-v2.ts";
 import type { FloorIndex } from "./geomattrs.ts";
 import { SLEEVE_MARGIN_M, type Column } from "./kit_columns.ts";
@@ -187,7 +189,39 @@ export function buildCentralLook(
   return buildStationLookFields(emitters, walls, grid, Math.hypot);
 }
 
-export function applyCentralLook(byRole: Record<string, THREE.Material>, field: ReturnType<typeof buildCentralLook>) {
+type CentralProjection = { origin: [number, number]; span: [number, number]; axis: [number, number]; inset: number };
+
+export function applyCentralLook(
+  ctx: SceneContext, root: THREE.Group, byRole: Record<string, THREE.Material>, field: ReturnType<typeof buildCentralLook>,
+): HeroZone {
+  const T = ctx.THREE;
+  const cycles = {
+    centralBaked: { value: false },
+    centralAtlas: { value: null as THREE.Texture | null },
+    centralChart: { value: new T.Vector4() },
+    centralAxis: { value: new T.Vector2() },
+    centralInset: { value: 0 },
+  };
+  const floorAtlasGLSL = `
+uniform bool centralBaked;
+uniform sampler2D centralAtlas;
+uniform vec4 centralChart;
+uniform vec2 centralAxis;
+uniform float centralInset;
+vec3 gtCentralBake(vec3 light, vec3 albedo) {
+  vec2 enu = vec2(vWP.x, -vWP.z);
+  vec2 chart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x)));
+  vec2 local = (chart - centralChart.xy) / centralChart.zw;
+  vec2 edge = min(local, 1.0 - local) * centralChart.zw;
+  float weight = smoothstep(0.0, 4.0, min(edge.x, edge.y))
+    * (1.0 - smoothstep(.20, .54, abs(vWP.y - ${FLOOR_Z})));
+  if (weight > 0.0) {
+    vec2 uv = centralInset + vec2(local.x, 1.0 - local.y) * (1.0 - 2.0 * centralInset);
+    vec3 baked = texture2D(centralAtlas, uv).rgb;
+    light += weight * (.28 * albedo * baked - .10 * light);
+  }
+  return light;
+}`;
   byRole.light_fixtures!.vertexColors = true;
   for (const role of ["floor", "wall", "barriers", "ceiling"]) {
     const material = byRole[role]!;
@@ -199,6 +233,7 @@ export function applyCentralLook(byRole: Record<string, THREE.Material>, field: 
       shader.uniforms.jointField = { value: field.joints };
       shader.uniforms.centralBase = { value: field.base };
       shader.uniforms.centralScale = { value: field.scale };
+      if (role === "floor") Object.assign(shader.uniforms, cycles);
       shader.fragmentShader = shader.fragmentShader
         .replace("varying vec3 vWP;", `varying vec3 vWP;
 uniform highp sampler3D centralLamps;
@@ -213,7 +248,8 @@ float gtCentralBlend() {
   vec2 edge = min(uvw.xy, 1.0 - uvw.xy) / centralScale.xy;
   return step(0.0, uvw.z) * step(uvw.z, 1.0) * smoothstep(0.0, 1.25, min(edge.x, edge.y));
 }
-${wallCreaseGLSL(grid.spacing, grid.edgeReach)}`)
+${wallCreaseGLSL(grid.spacing, grid.edgeReach)}
+${role === "floor" ? floorAtlasGLSL : ""}`)
         .replace("#include <map_fragment>", `#include <map_fragment>
 ${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), gtCentralBlend());" :
     role === "ceiling" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.20, 1.09, .91), gtCentralBlend());" : ""}`)
@@ -229,7 +265,29 @@ if (gtBlend > 0.0) {
     "wallCrease(uvw) * vFloorOk * vVert * (1.0 - smoothstep(.025, .26, abs(vPanelUv.y)))"};
   outgoingLight += gtBlend * (gtFill - .59 * gtCrease * (outgoingLight + gtFill));
 }
+${role === "floor" ? "if (centralBaked) outgoingLight = gtCentralBake(outgoingLight, diffuseColor.rgb);" : ""}
 #include <opaque_fragment>`);
     };
   }
+  return {
+    approachBounds: new T.Box3(new T.Vector3(-77, 27.15, -103), new T.Vector3(50, 30.55, -29)),
+    async load() {
+      const [{ scene }, lightMap] = await Promise.all([
+        ctx.loadGlb("assets/hero-zones/central-b1/gteki_ikebukuro_central_b1.glb"),
+        ctx.loadTexture("assets/hero-zones/central-b1/central-b1-lightmap.jpg", { flipY: false }),
+      ]);
+      const { origin, span, axis, inset } = scene.children[0]!.userData.projection as CentralProjection;
+      return {
+        mount() {
+          cycles.centralChart.value.set(...origin, ...span);
+          cycles.centralAxis.value.set(...axis);
+          cycles.centralInset.value = inset;
+          cycles.centralAtlas.value = lightMap;
+          cycles.centralBaked.value = true;
+          root.userData.centralB1Cycles = true;
+        },
+        dispose() { lightMap.dispose(); },
+      };
+    },
+  };
 }

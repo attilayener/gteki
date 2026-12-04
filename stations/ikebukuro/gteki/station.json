@@ -2832,6 +2832,17 @@
  ],
  "assets": [
   {
+   "id": "central-b1-cycles-look",
+   "uri": "assets/hero-zones/central-b1/gteki_ikebukuro_central_b1.glb",
+   "format": "glb",
+   "floorIds": ["b1"],
+   "sourceIds": ["plateau-ubld-13116", "gteki-kit-0-1-0"],
+   "role": "visual",
+   "modified": true,
+   "files": ["assets/hero-zones/central-b1/central-b1-lightmap.jpg"],
+   "derivation": "Original Cycles and OIDN lighting derived from the existing Ikebukuro B1 shell and K2 fixture and column placements. UV1 floor projection, streamed on Central B1 approach in the next preview."
+  },
+  {
    "id": "ksj-n02-context",
    "uri": "context/ksj_n02_2025_r700.glb",
    "format": "glb",
