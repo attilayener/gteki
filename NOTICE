@@ -321,9 +321,13 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
 
    4.15 Style 1 commuter proof (#1826)
        Ships: apps/web/public/avatars/commuter-style1.glb and its provenance
-       sidecar. The retained hand mesh and weights, skeleton, and Walk_Loop
-       and Idle_Loop came from the audited CC0 Quaternius UAL Standard
-       archive (LicenseRef-Quaternius-UAL-CC0-archive). The new mesh work,
+       sidecar. The UAL rig and Idle_Loop came from the audited CC0
+       Quaternius UAL Standard archive (LicenseRef-Quaternius-UAL-CC0-archive).
+       Walk_Loop uses The 100STYLE Dataset - Ian Mason, CC BY 4.0.
+       https://zenodo.org/records/8127870
+       https://creativecommons.org/licenses/by/4.0/
+       Neutral_FW.bvh was excerpted, looped in place, retimed, and retargeted
+       onto the UAL rig. The new mesh work,
        clothing, accessories and texture are CC-BY-4.0, GTEki contributors.
        The CC0 style sheet is recorded in the character rights audit.
 

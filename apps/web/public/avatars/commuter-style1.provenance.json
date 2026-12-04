@@ -8,7 +8,20 @@
     "file": "Unreal-Godot/UAL1_Standard.glb",
     "sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997",
     "license": "LicenseRef-Quaternius-UAL-CC0-archive",
-    "clips": ["Walk_Loop", "Idle_Loop"]
+    "clips": ["Idle_Loop"]
+  },
+  "walkSource": {
+    "credit": "The 100STYLE Dataset - Ian Mason",
+    "url": "https://zenodo.org/records/8127870",
+    "archive": "100STYLE.zip",
+    "file": "100STYLE/Neutral/Neutral_FW.bvh",
+    "sha256": "2f28800baa299547c42c257d1c926172542a1e69b46a3d3e6aa0aded0e9b40f6",
+    "license": "CC-BY-4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "clips": ["Walk_Loop"],
+    "sourceFrames": [572, 652],
+    "playbackRate": 1.235,
+    "changes": "Excerpted, looped in place, retimed, and retargeted onto the UAL rig."
   },
   "reference": "assets/library/source/commuter-style1/style1.jpg",
   "derivativeLicense": "CC-BY-4.0",

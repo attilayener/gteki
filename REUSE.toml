@@ -86,11 +86,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# #1826 Style 1 combines original tailoring with the audited UAL rig, hands and clips.
+# Style 1 combines original tailoring, the audited UAL rig and idle, and
+# The 100STYLE Dataset - Ian Mason (https://zenodo.org/records/8127870).
+# CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+# Neutral_FW.bvh was excerpted, looped in place, retimed, and retargeted onto the UAL rig.
 [[annotations]]
 path = "apps/web/public/avatars/commuter-style1.glb"
 precedence = "override"
-SPDX-FileCopyrightText = "GTEki contributors; Quaternius (CC0 source)"
+SPDX-FileCopyrightText = "GTEki contributors; Quaternius (CC0 source); The 100STYLE Dataset - Ian Mason"
 SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-Quaternius-UAL-CC0-archive"
 
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------

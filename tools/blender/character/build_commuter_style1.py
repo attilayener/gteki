@@ -2,25 +2,31 @@
 """Tailor the audited, in-place UAL mannequin (see character-rights-audit.md).
 
 Blender 5.2: -b --factory-startup -t 2 -P build_commuter_style1.py -- \
-    --src /path/to/UAL1_Standard.glb --out /path/to/commuter-style1.glb \
+    --src /path/to/UAL1_Standard.glb --walk-bvh /path/to/Neutral_FW.bvh \
+    --out /path/to/commuter-style1.glb \
     [--proof /path/to/proof-directory] [--walk-render]
 """
 import argparse
 from hashlib import sha256
+import json
 from math import asin, atan2, cos, exp, pi, sin, sqrt
 from pathlib import Path
+from statistics import median
+import struct
 import sys
 from tempfile import TemporaryDirectory
 
 import bpy
 import numpy as np
 from bpy_extras.anim_utils import action_get_channelbag_for_slot
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 SOURCE_HASH = "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997"
+WALK_SOURCE_HASH = "2f28800baa299547c42c257d1c926172542a1e69b46a3d3e6aa0aded0e9b40f6"
 CLIPS = {"Walk_Loop", "Idle_Loop"}
 SCALE = 0.91
 WALK_SPEED_MPS = .975
+WALK_SAMPLE_SECONDS = .016667 / 1.235
 PALETTE = {
     "coat": (174, 146, 115), "lapel": (184, 156, 125),
     "knit": (225, 218, 198), "pants": (57, 57, 58), "shoe": (67, 46, 36),
@@ -223,8 +229,14 @@ def tailor_coat(body, rig):
         edge = asin(gap / rx)
         angles = [edge + (2 * pi - 2 * edge) * i / 18 for i in range(19)]
         ease = .058 * clamp((1 - z) / .40)
-        return [((rx - inset) * sin(t),
-                 .010 - (depth - inset) * cos(t) + ease * max(0, -cos(t)) ** 5, z) for t in angles]
+        points = []
+        for t in angles:
+            x = (rx - inset) * sin(t)
+            # Clear the right mitten at the hip through the captured walk.
+            if z in (.74, .84):
+                x += .012 * clamp((-x - .08) / .08)
+            points.append((x, .010 - (depth - inset) * cos(t) + ease * max(0, -cos(t)) ** 5, z))
+        return points
 
     rings = [panel(*p) for p in profiles]
     body.loft(rings, coat_weight, "coat", closed=False, cap=False)
@@ -453,7 +465,7 @@ def pose(rig, clip):
 
 
 def retarget_idle(rig):
-    """Bake the commuter's standing posture without replacing the UAL walk."""
+    """Bake the commuter's standing posture and keep the UAL idle finger keys."""
     animation = rig.animation_data
     scene = bpy.context.scene
     bones = rig.pose.bones
@@ -550,6 +562,126 @@ def retarget_idle(rig):
     animation.use_nla = True
 
 
+def captured_walk(rig, bvh):
+    """Bake the in-place 100STYLE Neutral_FW cycle onto the existing UAL rig."""
+    scene = bpy.context.scene
+    bpy.ops.import_anim.bvh(filepath=str(bvh), global_scale=.01, frame_start=1,
+                            axis_forward="-Z", axis_up="Y")
+    source = bpy.context.object
+    first, last = 572, 652
+    source_bones = source.pose.bones
+    scene.frame_set(first)
+    start = source_bones["Hips"].head.copy()
+    scene.frame_set(last)
+    advance = source_bones["Hips"].head - start
+    advance.z = 0
+    straight = Quaternion((0, 0, 1), atan2(-advance.x, -advance.y))
+
+    joints = {"pelvis": "Hips", "spine_01": "Chest", "spine_02": "Chest2",
+              "spine_03": "Chest4", "neck_01": "Neck", "Head": "Head"}
+    for side, src_side in (("l", "Left"), ("r", "Right")):
+        for joint, src_joint in (("clavicle", "Collar"), ("upperarm", "Shoulder"),
+                                ("lowerarm", "Elbow"), ("hand", "Wrist"), ("thigh", "Hip"),
+                                ("calf", "Knee"), ("foot", "Ankle"), ("ball", "Toe")):
+            joints[f"{joint}_{side}"] = src_side + src_joint
+
+    rest = {bone.name: bone.matrix_local.to_quaternion() for bone in rig.data.bones}
+    child_joints = {"upperarm": "lowerarm", "lowerarm": "hand", "thigh": "calf", "calf": "foot"}
+    alignment = {}
+    for dst, src in joints.items():
+        align = Quaternion()
+        kind, _, side = dst.rpartition("_")
+        if kind in child_joints:
+            child = f"{child_joints[kind]}_{side}"
+            target_axis = rig.data.bones[child].head_local - rig.data.bones[dst].head_local
+            source_axis = source.data.bones[joints[child]].head_local - source.data.bones[src].head_local
+            align = target_axis.rotation_difference(source_axis)
+        alignment[dst] = source.data.bones[src].matrix_local.to_quaternion().inverted() @ align @ rest[dst]
+
+    def leg_length(bones, hip, knee, ankle):
+        return ((bones[hip].head_local - bones[knee].head_local).length
+                + (bones[knee].head_local - bones[ankle].head_local).length)
+
+    scale = (leg_length(rig.data.bones, "thigh_l", "calf_l", "foot_l")
+             / leg_length(source.data.bones, "LeftHip", "LeftKnee", "LeftAnkle"))
+    rotations, roots = [], []
+    for frame in range(first, last + 1):
+        scene.frame_set(frame)
+        phase = (frame - first) / (last - first)
+        roots.append(straight @ (source_bones["Hips"].head - advance * phase))
+        rotations.append({dst: straight @ source_bones[src].matrix.to_quaternion() @ alignment[dst]
+                          for dst, src in joints.items()})
+    bpy.data.objects.remove(source, do_unlink=True)
+
+    # Hold the idle midpoint on joints without a captured channel, including the mitten fingers.
+    pose(rig, "Idle_Loop")
+    idle_start, idle_end = rig.animation_data.action.frame_range
+    midpoint = (idle_start + idle_end) / 2
+    scene.frame_set(int(midpoint), subframe=midpoint % 1)
+    idle = {b.name: b.matrix_basis.copy() for b in rig.pose.bones}
+    animation = rig.animation_data
+    action = bpy.data.actions.new("100STYLE Neutral_FW")
+    animation.action = action
+    for bone in rig.pose.bones:
+        bone.rotation_mode = "QUATERNION"
+        bone.matrix_basis = Matrix.Identity(4) if bone.name == "root" else idle[bone.name]
+
+    seam_root = roots[0].lerp(roots[-1], .5)
+    center = Vector((seam_root.x, seam_root.y, median(root.z for root in roots)))
+    seam = {name: rotations[0][name].slerp(rotations[-1][name], .5) for name in joints}
+    previous = {}
+    for i, (desired, root) in enumerate(zip(rotations, roots)):
+        # Blend the eight captured samples on either side of the loop cut.
+        edge = max(0, 1 - min(i, last - first - i) / 8)
+        weight = edge * edge * (3 - 2 * edge)
+        desired = {name: q.slerp(seam[name], weight) for name, q in desired.items()}
+        desired["root"] = rest["root"]
+        frame = i + 1
+        for bone in rig.pose.bones:
+            name = bone.name
+            if name in joints:
+                parent = bone.parent.name
+                rotation = (rest[name].inverted() @ rest[parent] @ desired[parent].inverted()
+                            @ desired[name]).normalized()
+                if name in previous:
+                    rotation.make_compatible(previous[name])
+                bone.rotation_quaternion = previous[name] = rotation
+            if name == "pelvis":
+                bone.location = rest[name].inverted() @ ((root.lerp(seam_root, weight) - center) * scale)
+            bone.keyframe_insert("location", frame=frame)
+            bone.keyframe_insert("rotation_quaternion", frame=frame)
+    slot = animation.action_slot
+    strip = animation.nla_tracks["Walk_Loop"].strips[0]
+    animation.action = None
+    strip.action, strip.action_slot = action, slot
+    strip.action_frame_start, strip.action_frame_end = action.frame_range
+    strip.frame_start, strip.frame_end = action.frame_range
+    animation.use_nla = True
+
+
+def retime_walk(glb, fps):
+    # Blender's NLA exporter samples at whole frames. Adjust the captured
+    # clip's timestamps so each BVH sample survives at its retimed cadence.
+    data = glb.read_bytes()
+    json_size = struct.unpack_from("<I", data, 12)[0]
+    model = json.loads(data[20:20 + json_size])
+    binary = bytearray(data[28 + json_size:])
+    walk = next(clip for clip in model["animations"] if clip["name"] == "Walk_Loop")
+    factor = fps * WALK_SAMPLE_SECONDS
+    for index in {sampler["input"] for sampler in walk["samplers"]}:
+        accessor = model["accessors"][index]
+        view = model["bufferViews"][accessor["bufferView"]]
+        offset = view.get("byteOffset", 0)
+        fmt = f"<{accessor['count']}f"
+        times = [t * factor for t in struct.unpack_from(fmt, binary, offset)]
+        struct.pack_into(fmt, binary, offset, *times)
+        accessor["min"], accessor["max"] = [times[0]], [times[-1]]
+    metadata = json.dumps(model, ensure_ascii=False, separators=(",", ":")).encode()
+    metadata += b" " * (-len(metadata) % 4)
+    glb.write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 28 + len(metadata) + len(binary), len(metadata), b"JSON")
+                    + metadata + struct.pack("<I4s", len(binary), b"BIN\0") + binary)
+
+
 def proof(directory, glb, walk_render):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(glb))
@@ -621,12 +753,15 @@ def proof(directory, glb, walk_render):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--src", type=Path, required=True)
+    parser.add_argument("--walk-bvh", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--proof", type=Path)
     parser.add_argument("--walk-render", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     if sha256(args.src.read_bytes()).hexdigest() != SOURCE_HASH:
         raise ValueError("Expected the audited Unreal-Godot/UAL1_Standard.glb")
+    if sha256(args.walk_bvh.read_bytes()).hexdigest() != WALK_SOURCE_HASH:
+        raise ValueError("Expected 100STYLE/Neutral/Neutral_FW.bvh from Zenodo record 8127870")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(args.src))
     rig = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
@@ -646,9 +781,7 @@ def main():
     bpy.data.objects.remove(source, do_unlink=True)
     body.data.validate(verbose=True)
     rig.scale = (SCALE,) * 3
-    # The 0.91-scale clip moves a planted foot about 0.89 m/s at native
-    # cadence. Fit its 32 frames to 29 to match the 0.975 m/s station lane.
-    tracks["Walk_Loop"].strips[0].scale = 29 / 32
+    captured_walk(rig, args.walk_bvh)
     rig["walkSpeedMps"] = WALK_SPEED_MPS
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (rig, body, bag):
@@ -658,6 +791,7 @@ def main():
     bpy.ops.export_scene.gltf(filepath=str(args.out), use_selection=True, export_format="GLB",
                               export_animation_mode="NLA_TRACKS", export_anim_slide_to_zero=True,
                               export_extras=True)
+    retime_walk(args.out, bpy.context.scene.render.fps)
     triangles = sum(len(p.vertices) - 2 for obj in (body, bag) for p in obj.data.polygons)
     print(f"Style 1: {CROWN * SCALE:.3f} m, {CROWN / (CROWN - CHIN):.2f} heads, {triangles} triangles, "
           "2 primitives, one 512x512 base colour", flush=True)

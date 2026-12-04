@@ -191,6 +191,17 @@ blender -b --factory-startup -P tools/blender/render_preview.py -- --layout tool
 
 ## Character pipeline (P0)
 
+To rebuild the Style 1 commuter, extract `100STYLE/Neutral/Neutral_FW.bvh`
+from `100STYLE.zip` in [Zenodo record 8127870](https://zenodo.org/records/8127870).
+The builder checks the BVH and the audited UAL rig against the SHA-256 values
+in `apps/web/public/avatars/commuter-style1.provenance.json`.
+
+```bash
+blender -b --factory-startup -t 2 --python-exit-code 1 -P tools/blender/character/build_commuter_style1.py -- \
+  --src /path/to/Unreal-Godot/UAL1_Standard.glb --walk-bvh /path/to/Neutral_FW.bvh \
+  --out apps/web/public/avatars/commuter-style1.glb
+```
+
 The procedural P0 character uses the separate [character contract](../../docs/assets/character-contract.md).
 Run from the repository root (Blender 4.x/5.x, same Blender/exporter version for reproducibility):
 
