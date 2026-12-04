@@ -264,6 +264,29 @@ export function buildCentralLook(
 
 type CentralProjection = { origin: [number, number]; span: [number, number]; axis: [number, number]; inset: number };
 
+// The surveyed openings close with a procedural continuation. Keep enough
+// diffuse light visible past the passage fog to show that continuation.
+const passageLightGLSL = `
+vec2 gtPassagePlan(vec3 point) {
+  const vec2 axis = vec2(${alongX.toFixed(8)}, ${alongY.toFixed(8)});
+  vec2 enu = vec2(point.x, -point.z);
+  return vec2(dot(enu, axis), dot(enu, vec2(-axis.y, axis.x)));
+}
+float gtPassageLight(vec3 point) {
+  vec3 eye = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
+  vec2 viewer = gtPassagePlan(eye);
+  if (eye.y < 27.5 || eye.y > 30.5 || viewer.x < -96.0 || viewer.x > 23.0 ||
+      viewer.y < 44.0 || viewer.y > 70.0) return 0.0;
+  vec2 plan = gtPassagePlan(point);
+  float end = max(smoothstep(25.0, 45.0, plan.x), 1.0 - smoothstep(-94.0, -78.0, plan.x));
+  return end * smoothstep(42.0, 48.0, plan.y) * (1.0 - smoothstep(66.0, 72.0, plan.y));
+}`;
+const passageFogGLSL = `
+vec3 gtLitPassage = gl_FragColor.rgb;
+#include <fog_fragment>
+gl_FragColor.rgb = mix(gl_FragColor.rgb, gtLitPassage, .78 * gtPassage);
+`;
+
 export function applyCentralLook(
   ctx: SceneContext, root: THREE.Group, byRole: Record<string, THREE.Material>, field: ReturnType<typeof buildCentralLook>,
 ): HeroZone {
@@ -293,6 +316,20 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
   }
   return light;
 }`;
+  const portal = byRole.portal_beyond!;
+  const patchPortal = portal.onBeforeCompile, portalKey = portal.customProgramCacheKey();
+  portal.customProgramCacheKey = () => `${portalKey}-central-look`;
+  portal.onBeforeCompile = (shader, renderer) => {
+    patchPortal.call(portal, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("varying vec3 vWorldP;", `varying vec3 vWorldP;\n${passageLightGLSL}`)
+      .replace("vec4 diffuseColor = vec4(col * diffuse, opacity);", `
+float gtPassage = gtPassageLight(vWorldP);
+vec3 gtEndWall = vec3(.24, .22, .19) * mix(.76, 1.0, smoothstep(0.0, .88, hh));
+col = mix(col, max(col, gtEndWall), gtPassage);
+vec4 diffuseColor = vec4(col * diffuse, opacity);`)
+      .replace("#include <fog_fragment>", passageFogGLSL);
+  };
   byRole.light_fixtures!.vertexColors = true;
   for (const role of ["floor", "wall", "barriers", "ceiling"]) {
     const material = byRole[role]!;
@@ -333,16 +370,26 @@ float gtCentralBlend() {
   return step(0.0, uvw.z) * step(uvw.z, 1.0) * smoothstep(0.0, 1.25, min(edge.x, edge.y));
 }
 ${role === "ceiling" ? "" : wallCreaseGLSL(grid.spacing, grid.edgeReach, .30)}
-${role === "floor" ? floorAtlasGLSL : ""}`)
+${role === "floor" ? floorAtlasGLSL : ""}
+${role === "wall" ? passageLightGLSL : ""}`)
         .replace("#include <map_fragment>", `#include <map_fragment>
-${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), gtCentralBlend());" : ""}`)
+${role === "floor" ? `
+#ifdef USE_MAP
+// The wide tile-face tone shifts join along a straight grout line on the east ramp.
+// Soften the face contrast there while preserving the grout.
+vec2 gtTile = abs(fract(vMapUv * 4.0 + .5) - .5);
+float gtFace = smoothstep(.012, .045, min(gtTile.x, gtTile.y));
+float gtRamp = gtCentralBlend() * smoothstep(.78, .88, vCentralUVW.x);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.604, .598, .565), .85 * gtFace * gtRamp);
+#endif
+diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), gtCentralBlend());` : ""}`)
         .replace("#include <opaque_fragment>", `
 float gtBlend = gtCentralBlend();
 if (gtBlend > 0.0) {
   ${role === "ceiling" ? `// Preserve the tile texture in a neutral-white diffuse fill on both tiers.
   const vec3 luma = vec3(.2126, .7152, .0722);
   float gtEastFill = .045 * smoothstep(.62, .84, vCentralUVW.x);
-  float gtWhite = dot(diffuseColor.rgb, luma) * (.87 + gtEastFill);
+  float gtWhite = dot(diffuseColor.rgb, luma) * (.90 + gtEastFill);
   outgoingLight = mix(outgoingLight, vec3(max(dot(outgoingLight, luma), gtWhite)), gtBlend);` : `
   vec3 uvw = vCentralUVW;
   float gtPool = texture(centralLamps, uvw).r;
@@ -355,7 +402,12 @@ if (gtBlend > 0.0) {
     "wallCrease(uvw) * vFloorOk * vVert * (1.0 - smoothstep(.025, .26, abs(vPanelUv.y)))"};
   outgoingLight *= 1.0 - gtBlend * ${role === "floor" ? ".70" : ".59"} * gtCrease;`}
 }
+${role === "wall" ? `float gtPassage = gtPassageLight(vWP);
+outgoingLight = max(outgoingLight, diffuseColor.rgb * (.36 * gtPassage));` : ""}
 #include <opaque_fragment>`);
+      if (role === "wall") {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", passageFogGLSL);
+      }
     };
   }
   return {
