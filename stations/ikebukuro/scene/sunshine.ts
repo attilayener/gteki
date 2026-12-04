@@ -102,9 +102,8 @@ export function sunshineLayouts() {
   return interiorSites.map(({ site, aisleX, from, flights, elevations, transfer, lifts }) => {
     const store = floorStores.find(row => row.id === site.id)!;
     const roof = store.floors.find(floor => floor.level === "RF");
-    const floors: DepatoInput["store"]["floors"] = store.floors.filter(floor => floor !== roof).map(floor => ({
-      ...floor, tenants: floor.tenants.slice(0, 24),
-    }));
+    const floors: DepatoInput["store"]["floors"] = store.floors.filter(floor => floor !== roof).map(floor =>
+      roof && floor.level === "10F" ? { ...floor, tenants: [...floor.tenants, ...roof.tenants] } : floor);
     floors.push(...transfer.map(level => transferFloor(level, roof ? aquarium : directory)));
     const plan = depatoLayout({
       store: { ...store, floors },
@@ -114,12 +113,13 @@ export function sunshineLayouts() {
         ({ from: fromLevel, to, x: aisleX + dx, z: from + 18, label: { ja, en }, source })),
       ...(roof && { roof: { level: "10F", edgeX: aisleX + 6, label: { ja: `RF ${roof.label.ja}`, en: `RF ${roof.label.en}` } } }),
       circulation: { aisleX, from, to: from + 12 },
+      retailBounds: { left: aisleX - 11, right: aisleX + 11, front: from - 12, back: from + 28 },
       entrances: [{ level: "1F", point: [...doorPoint(site, 0)], outsideNode: site.id, inward: [-site.outward[0], -site.outward[1]] }],
     });
     // Furnish the public concourse around the escalator without filling the entire building mass.
     plan.counters = plan.counters.filter(([x, z]) => Math.abs(x - aisleX) < 11 && z > from - 12 && z < from + 28 &&
       (lifts.length === 0 || z < from + 12 || z > from + 23));
-    return plan;
+    return { ...plan, plaza: site.id === "sunshine-city-alpa" ? fountainPlazaShell(point, plan) : undefined };
   });
 }
 
@@ -358,7 +358,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   group.updateWorldMatrix(true, true);
   const layouts = sunshineLayouts();
   const alpa = layouts[1]!;
-  const plazaShell = fountainPlazaShell(point, alpa);
+  const plazaShell = alpa.plaza!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const cutout = plazaShell.cutout;
   const atriumCut = (y: number): CutRegion => ({
@@ -398,7 +398,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     cutRegions([facades[i]!, overlays[i]!], cuts, resources);
   });
   await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
-  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap, plan === alpa ? plazaShell : undefined));
+  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap, plan.plaza));
   const fountain = buildFountainPlaza(ctx, point, alpa);
   detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>

@@ -238,8 +238,6 @@ export class Explorer {
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
   private composerPreset: PostFxSettings | undefined;
-  private fountainPlaza?: THREE.Object3D;
-  private readonly plazaCamera = new THREE.Vector3();
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
   private slope: SlopeState = NO_SLOPE;
@@ -1493,9 +1491,6 @@ export class Explorer {
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
     if (this.quality !== "high") return;
-    this.fountainPlaza = this.previewNext && this.station?.key === "ikebukuro"
-      ? this.stationScene?.root.getObjectByName("sunshine-fountain-plaza")
-      : undefined;
     const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
@@ -2073,6 +2068,7 @@ export class Explorer {
    */
   setCreditLine(el: HTMLElement | null): void {
     this.creditEl = el;
+    this.declutterDirty = true;
     this.watchOccluders();
     this.refitOverview();
   }
@@ -3232,12 +3228,14 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview || dock) {
+    if (overview || dock || this.creditEl) {
       const host = this.host.getBoundingClientRect();
-      const rects = dock ? [dock] : [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
+      const rects = dock ? [dock] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
-        .map((el) => el.getBoundingClientRect());
+        .map((el) => el.getBoundingClientRect()) : [];
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
+      const credit = this.creditInset(host);
+      if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
     }
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
@@ -3720,12 +3718,8 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
-    if (this.composer) {
-      const plaza = this.fountainPlaza;
-      const bounds = plaza?.userData.plazaBounds as THREE.Box3 | undefined;
-      const inPlaza = plaza !== undefined && bounds?.containsPoint(plaza.worldToLocal(this.camera.getWorldPosition(this.plazaCamera)));
-      this.composer.render(dt, inPlaza);
-    } else this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }

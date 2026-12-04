@@ -73,9 +73,6 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   root.position.set(x, base, z);
   root.rotation.y = Math.atan2(aheadX - x, aheadZ - z);
   root.scale.set(-scale, 1, scale);
-  root.userData.plazaBounds = new THREE.Box3(
-    new THREE.Vector3(left, -0.4, front - 1.5), new THREE.Vector3(right, 15.16, back),
-  );
 
   const materials: T.Material[] = [], textures: T.Texture[] = [];
   const mat = (color: number, opacity = 1) => {
@@ -126,15 +123,16 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     material.map = texture;
     return material;
   };
-  const stone = mat(0xe4ddcf), wall = mat(0xe8e3d9), trim = mat(0x797e7d);
-  const fascia = mat(0xfaf9f3), soffit = mat(0xe9dec9), glass = mat(0xadd1d5, 0.18);
+  const stone = mat(0xf0e8d8), wall = mat(0xf4ede0), trim = mat(0x797e7d);
+  const fascia = mat(0xfaf9f3), glass = mat(0xadd1d5, 0.18);
   const cap = mat(0xf6ffff), warmLight = mat(0xfff3d4);
   const downlight = painted(64, 64, paint => {
     // Repeat the depato's 4.4 m baked downlight pools under the gallery slabs.
     const pool = paint.createRadialGradient(32, 32, 0, 32, 32, 31);
-    pool.addColorStop(0, "#fff2d6");
-    pool.addColorStop(0.38, "#e7d6ba");
-    pool.addColorStop(1, "#b6aa96");
+    pool.addColorStop(0, "#fff9e9");
+    pool.addColorStop(0.48, "#fcebd0");
+    pool.addColorStop(0.75, "#f2ddbf");
+    pool.addColorStop(1, "#a28a73");
     paint.fillStyle = pool;
     paint.fillRect(0, 0, 64, 64);
   }, [1 / 4.4, 1 / 4.4]);
@@ -184,7 +182,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     return [a * (7.28 - inset), 9.96 - inset - (4.86 - 2 * inset) * Math.pow(1 - a * a, 0.35)];
   });
   const rim = basin(0);
-  const floor = plate(footprint, 0, stone, rim);
+  const floor = plate(footprint, 0, mat(0xfbf5e9), rim);
   floor.name = "fountain-plaza-B1-floor";
   walkable.push(floor);
   colliders.push(plate(rim, 0, [fascia, trim], basin(0.18), 0.94));
@@ -197,29 +195,77 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const waterline = 0.82;
   plate(basin(0.16), waterline, water).name = "fountain-plaza-water";
   const stream = animated(/* glsl */ `
-    vec3 normal = normalize(viewNormal);
-    float lit = pow(abs(normal.z), 1.7);
-    float threads = 0.65 + 0.35 * sin(texel.x * 47.0 + sin(texel.y * 75.0 - time * 8.0) * 1.6);
-    float flow = 0.76 + 0.24 * sin(texel.y * 115.0 + texel.x * 28.0 - time * 19.0);
-    float fade = 1.0 - smoothstep(0.73, 1.0, texel.y);
-    vec3 water = mix(vec3(0.42, 0.70, 0.75), vec3(0.91, 0.98, 1.0), lit);
-    gl_FragColor = vec4(water, fade * threads * flow * (0.42 + 0.53 * lit));
+    float angle = texel.x * 6.2831853;
+    float rise = texel.y * 23.0 - time * 15.0;
+    float strands = sin(angle * 9.0 + 0.38 * sin(rise)) * sin(angle * 5.0 - rise * 0.31);
+    float streak = smoothstep(-0.25, 0.78, strands) * (0.65 + 0.35 * sin(rise + angle * 3.0));
+    float facing = abs(normalize(viewNormal).z);
+    float edge = smoothstep(0.13, 0.89, facing + strands * 0.13);
+    float breakup = 1.0 - smoothstep(0.68, 0.98, texel.y + 0.07 * sin(angle * 7.0 + rise));
+    float core = smoothstep(0.28, 0.95, facing);
+    vec3 water = mix(vec3(0.36, 0.69, 0.77), vec3(1.0, 1.05, 1.08), core * (0.78 + 0.22 * streak));
+    gl_FragColor = vec4(water, edge * breakup * (0.45 + 0.46 * streak));
   `, true);
-  const jets = [
-    [-4.5, 7.7, 6.40, 0.17], [0, 7.85, 7.25, 0.21], [4.5, 7.7, 6.40, 0.17],
-    [-5.25, 6.8, 1.62, 0.10], [-3.5, 6.65, 2.36, 0.13], [-1.75, 6.58, 1.8, 0.11],
-    [1.75, 6.58, 1.8, 0.11], [3.5, 6.65, 2.36, 0.13], [5.25, 6.8, 1.62, 0.10],
-  ].map(([a, d, height, r]) => {
-    const jet = mesh(new THREE.CylinderGeometry(r! * 0.24, r!, 1, 12, 1, true), stream);
-    return { jet, a: a!, d: d!, height: height! };
+  const nozzles: [number, number, number, number][] = [
+    [-6.05, 7.8, 3.0, 0.17], [-4.55, 7.5, 5.3, 0.20], [-3.05, 7.1, 3.95, 0.17],
+    [-1.55, 6.8, 5.65, 0.20], [0, 7.1, 6.5, 0.23], [1.55, 6.8, 5.65, 0.20],
+    [3.05, 7.1, 3.95, 0.17], [4.55, 7.5, 5.3, 0.20], [6.05, 7.8, 3.0, 0.17],
+  ];
+  const jets = nozzles.map(([a, d, height, radius]) => {
+    const jet = mesh(new THREE.CylinderGeometry(radius * 0.23, radius, 1, 12, 1, true), stream);
+    return { jet, a, d, height, radius };
   });
+
+  const dropCanvas = document.createElement("canvas");
+  dropCanvas.width = dropCanvas.height = 32;
+  const paint = dropCanvas.getContext("2d")!;
+  paint.translate(16, 16);
+  paint.scale(0.52, 1);
+  const drop = paint.createRadialGradient(0, 0, 0, 0, 0, 16);
+  drop.addColorStop(0, "rgba(255,255,255,1)");
+  drop.addColorStop(0.45, "rgba(255,255,255,0.72)");
+  drop.addColorStop(1, "rgba(255,255,255,0)");
+  paint.fillStyle = drop;
+  paint.fillRect(-16, -16, 32, 32);
+  const dropTexture = new THREE.CanvasTexture(dropCanvas);
+  textures.push(dropTexture);
+
+  // One point cloud for all the short arcs that peel away from the jet tips.
+  const dropsPerJet = 26;
+  const drops = Array.from({ length: dropsPerJet }, (_, i) => {
+    const angle = i * 2.399963;
+    const spread = 1.25 + (i % 7) * 0.62;
+    return { x: Math.cos(angle) * spread, z: Math.sin(angle) * spread, lift: 0.85 + (i % 5) * 0.075 };
+  });
+  const dropGeometry = new THREE.BufferGeometry();
+  const dropPositions = new THREE.BufferAttribute(new Float32Array(jets.length * dropsPerJet * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const dropColors = new THREE.BufferAttribute(new Float32Array(jets.length * dropsPerJet * 4).fill(1), 4).setUsage(THREE.DynamicDrawUsage);
+  dropGeometry.setAttribute("position", dropPositions);
+  dropGeometry.setAttribute("color", dropColors);
+  dropGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 7.3), 8);
+  const spray = new THREE.PointsMaterial({
+    color: 0xf1fcff, map: dropTexture, size: 0.19, vertexColors: true,
+    transparent: true, depthWrite: false, toneMapped: false, fog: false,
+  });
+  materials.push(spray);
+  root.add(new THREE.Points(dropGeometry, spray));
+
   const update = (_dt: number, elapsed: number) => {
     time.value = elapsed;
-    jets.forEach(({ jet, a, d, height }, i) => {
-      const h = height * (0.94 + 0.06 * Math.sin(elapsed * 0.81 + i * 0.62));
+    jets.forEach(({ jet, a, d, height, radius }, i) => {
+      const h = height * (0.87 + 0.13 * Math.sin(elapsed * (2.1 + i % 3 * 0.32) + i * 1.7));
       jet.scale.y = h;
       jet.position.set(a, waterline + h / 2, d);
+      drops.forEach(({ x, z, lift }, j) => {
+        const cycle = elapsed * 1.48 + j / dropsPerJet + i * 0.37;
+        const age = cycle - Math.floor(cycle);
+        const index = i * dropsPerJet + j;
+        const y = waterline + h * (0.76 + lift * age * (1.18 - age));
+        dropPositions.setXYZ(index, a + x * radius * age, y, d + z * radius * age);
+        dropColors.setW(index, 0.72 * Math.sin(Math.PI * age));
+      });
     });
+    dropPositions.needsUpdate = dropColors.needsUpdate = true;
   };
   update(0, 0);
   rim.forEach((p, i) => {
@@ -279,13 +325,13 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
   const audienceTile = painted(192, 192, paint => {
-    const tiles = ["#d9cbb5", "#ebe0ca", "#d1c2a9", "#bbb4a5"];
+    const tiles = ["#e8dcc7", "#f5ebd8", "#e1d3bc", "#cdc5b5"];
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
         const inlay = (row % 4 === 0 || row % 4 === 1) && col % 4 === 0;
         paint.fillStyle = tiles[inlay ? 3 : (row * 29 + col * 13 + row * col) % 3]!;
         paint.fillRect(col * 24, row * 24, 24, 24);
-        paint.strokeStyle = "#c6bba8";
+        paint.strokeStyle = "#d6cbb6";
         paint.strokeRect(col * 24, row * 24, 24, 24);
       }
     }
@@ -310,7 +356,12 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     paint.fillStyle = "#988a74";
     paint.fillRect(0, 55, 256, 9);
   });
-  const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 5), mat(0xffffff), (leafClusters + flowers.length * 6) * 2);
+  const tiers = [
+    { top: 0.46, height: 0.46, width: 0.85, length: 1.65, d: -1.75 },
+    { top: 0.84, height: 0.38, width: 0.62, length: 1.52, d: -1.49 },
+    { top: 1.17, height: 0.33, width: 0.44, length: 1.30, d: -1.28 },
+  ];
+  const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 5), mat(0xffffff), (leafClusters + flowers.length * 6) * tiers.length * 2);
   root.add(planting);
   const plant = new THREE.Object3D();
   let plantIndex = 0;
@@ -323,23 +374,30 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     planting.setMatrixAt(plantIndex++, plant.matrix);
   };
   for (const side of [-1, 1]) {
-    const bowl = mesh(new THREE.CylinderGeometry(0.85, 0.75, 0.46, 24), planterStone);
-    bowl.position.set(side * 7.35, 0.23, -1.75);
-    bowl.scale.z = 1.65;
-    colliders.push(bowl);
-    for (let i = 0; i < leafClusters; i++) {
-      const r = Math.sqrt(i / leafClusters), angle = i * 2.4;
-      cluster(side * 7.35 + r * 0.76 * Math.cos(angle), 0.55 + (1 - r) * 0.52 + 0.11 * Math.sin(i * 4.1),
-        -1.75 + r * 1.34 * Math.sin(angle), 0.33, 0.27, 0.42, foliage[i % foliage.length]!);
-    }
-    for (const [i, color] of flowers.entries()) {
-      const a = side * 7.35 + [-0.36, 0.36, 0][i % 3]!, d = -2.86 + i * 0.27;
-      const y = 0.84 + 0.38 * Math.sin(i * Math.PI / (flowers.length - 1));
-      for (let petal = 0; petal < 5; petal++) {
-        const angle = petal * 2 * Math.PI / 5;
-        cluster(a + 0.083 * Math.cos(angle), y, d + 0.083 * Math.sin(angle), 0.079, 0.052, 0.079, color);
+    for (const [tier, { top, height, width, length, d }] of tiers.entries()) {
+      const a = side * 7.35;
+      const bowl = mesh(new THREE.CylinderGeometry(width, width - 0.10, height, 24), planterStone);
+      bowl.position.set(a, top - height / 2, d);
+      bowl.scale.z = length;
+      if (tier === 0) colliders.push(bowl);
+      const foliageStart = tier === 2 ? 0 : Math.PI;
+      const foliageArc = tier === 2 ? 2 * Math.PI : Math.PI;
+      for (let i = 0; i < leafClusters; i++) {
+        const angle = foliageStart + foliageArc * i / leafClusters;
+        const radius = (0.79 + 0.10 * Math.sin(i * 4.1)) * width;
+        cluster(a + radius * Math.cos(angle), top + 0.095 + 0.05 * Math.sin(i * 3.1),
+          d + radius * length * Math.sin(angle), 0.18, 0.15, 0.22, foliage[(i + tier) % foliage.length]!);
       }
-      cluster(a, y + 0.035, d, 0.044, 0.03, 0.044, 0xf2bf59);
+      for (const [i, color] of flowers.entries()) {
+        const angle = foliageStart + foliageArc * (i + 0.5) / flowers.length;
+        const bloomX = a + width * 0.76 * Math.cos(angle), bloomZ = d + width * length * 0.76 * Math.sin(angle);
+        const y = top + 0.24 + 0.04 * Math.sin(i * 3.3);
+        for (let petal = 0; petal < 5; petal++) {
+          const petalAngle = petal * 2 * Math.PI / 5;
+          cluster(bloomX + 0.074 * Math.cos(petalAngle), y, bloomZ + 0.074 * Math.sin(petalAngle), 0.066, 0.047, 0.066, color);
+        }
+        cluster(bloomX, y + 0.035, bloomZ, 0.042, 0.03, 0.042, 0xf2bf59);
+      }
     }
   }
 
@@ -352,30 +410,28 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const screenY = screenBottom + screenHeight / 2;
   box(0, screenY, screen, screenWidth, screenHeight, 0.15, mat(0x202b35));
   const led = animated(/* glsl */ `
-    vec2 p = (texel - 0.5) * vec2(3.75, 1.0);
-    vec3 cyan = vec3(0.035, 0.69, 0.89);
-    vec3 orchid = vec3(0.54, 0.10, 0.70);
-    vec3 coral = vec3(1.0, 0.23, 0.15);
-    vec3 pearl = vec3(0.98, 0.93, 0.80);
-    float wave = 0.23 * sin(p.x * 2.7 + time * 0.23) + 0.09 * sin(p.x * 5.2 - time * 0.15);
-    float ribbon = abs(p.y - wave);
-    vec3 colour = mix(cyan, orchid, 0.5 + 0.5 * sin(p.x * 1.65 - p.y * 3.2 - time * 0.16));
-    colour = mix(colour, coral, smoothstep(0.1, 0.55, p.y + wave));
-    colour = mix(colour, pearl, 0.88 * exp(-ribbon * 5.9));
-    // The soft halos are part of the emitted picture and stop at the edge of the display.
-    colour += pearl * 0.21 * exp(-abs(ribbon - 0.036) * 46.0);
-    for (int i = 0; i < 10; i++) {
-      float n = float(i);
-      vec2 center = vec2(-1.7 + n * 0.375, 0.31 * sin(n * 2.39 + time * 0.21));
-      float radius = 0.045 + 0.09 * fract(n * 0.67);
-      float r = length(p - center) / radius;
-      float halo = exp(-abs(r - 1.0) * 1.85);
-      float edge = exp(-abs(r - 1.0) * 14.0);
-      vec3 hue = mix(cyan, coral, fract(n * 0.39));
-      colour = mix(colour, hue, 0.52 * halo);
-      colour += edge * mix(hue, pearl, 0.55) * 0.52;
-    }
-    gl_FragColor = vec4(min(colour, vec3(1.4)), 1.0);
+    // Cue an expanding fan and a staggered diagonal sweep into the same beat.
+    vec2 p = (texel - vec2(0.5, 0.35)) * vec2(3.75, 1.0);
+    float beat = time * 0.85;
+    float radius = length(p);
+    float angle = atan(p.y, p.x + 0.001);
+    float fan = sin(angle * 14.0 + radius * 6.0 - beat * 1.5);
+    float sweep = fract(p.x * 0.54 - p.y * 1.65 - beat * 0.35 + 0.12 * sin(p.y * 9.0));
+    float pulse = pow(0.5 + 0.5 * cos((radius - beat * 0.42) * 14.0), 6.0);
+    vec3 blue = vec3(0.008, 0.22, 1.04);
+    vec3 aqua = vec3(0.015, 0.91, 1.08);
+    vec3 fuchsia = vec3(0.93, 0.008, 0.37);
+    vec3 gold = vec3(1.23, 0.72, 0.024);
+    vec3 hue = mix(blue, aqua, smoothstep(-0.34, 0.12, sin(p.x * 2.1 + p.y * 2.8 - beat)));
+    hue = mix(hue, mix(fuchsia, gold, smoothstep(0.35, 0.67, sweep)), smoothstep(0.26, 0.42, sweep));
+    float beams = smoothstep(-0.72, 0.10, fan);
+    float shutter = smoothstep(0.05, 0.23, sweep) * (1.0 - smoothstep(0.83, 0.97, sweep));
+    vec3 colour = hue * (0.10 + 0.95 * beams + 0.52 * shutter + 0.34 * pulse);
+    // The bright beam cores and their halos stop at the display boundary.
+    float cuts = exp(-abs(sweep - 0.40) * 18.0) + 0.7 * exp(-abs(sweep - 0.81) * 23.0);
+    colour += mix(hue, vec3(1.0, 0.94, 0.86), 0.68) * (cuts * (0.68 + 1.0 * beams) + pulse * beams * 0.78);
+    // HDR alpha above 1 carries emitter coverage for the shared selective post-FX.
+    gl_FragColor = vec4(colour, 2.0);
   `);
   const picture = mesh(new THREE.PlaneGeometry(screenWidth - 0.11, screenHeight - 0.11), led);
   picture.position.set(0, screenY, screen - 0.077);
@@ -420,13 +476,24 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   // ESTIMATED: generic shop bays flank Ōdōri, with a dry passage on the stage-facing left.
   // https://co.sunshinecity.co.jp/fountain/
   // https://dareae.info/access-sunshine-city/
-  const shopGlass = mat(0xb6cdd0, 0.10), display = mat(0xa87f54), shopFrame = mat(0x555952);
+  const shopGlass = mat(0xb6cdd0, 0.045), display = mat(0x9a5d3b), shopFrame = mat(0x494039);
+  const shopFloor = mat(0xf1cf9c), reveal = mat(0x654d3d);
+  const shopCeiling = painted(96, 96, paint => {
+    const wash = paint.createRadialGradient(48, 48, 4, 48, 48, 58);
+    wash.addColorStop(0, "#fff8e5");
+    wash.addColorStop(0.58, "#f6deb9");
+    wash.addColorStop(1, "#bb906d");
+    paint.fillStyle = wash;
+    paint.fillRect(0, 0, 96, 96);
+  });
   const shops = [
     { name: "KISO PAPER", color: "#366a56", goods: ["#eee0b1", "#cc8a4a", "#567b6e"] },
     { name: "MELLOW FIG", color: "#9a534d", goods: ["#f8dfb2", "#ab5a4d", "#dcaa64"] },
     { name: "NAGI LOOM", color: "#405f84", goods: ["#f1d0b7", "#547591", "#a87764"] },
     { name: "COPPER SEED", color: "#866342", goods: ["#e8bea1", "#b5783a", "#697a50"] },
   ].map(({ name, color, goods }) => ({
+    goods: goods.map(hex => new THREE.Color(hex)),
+    casework: mat(Number.parseInt(color.slice(1), 16)),
     sign: painted(512, 48, paint => {
       paint.fillStyle = color;
       paint.fillRect(0, 0, 512, 48);
@@ -439,9 +506,9 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     }),
     back: painted(256, 128, paint => {
       const wash = paint.createRadialGradient(128, 5, 12, 128, 5, 175);
-      wash.addColorStop(0, "#ffeccd");
-      wash.addColorStop(0.6, "#dbb589");
-      wash.addColorStop(1, "#956e53");
+      wash.addColorStop(0, "#fff9e8");
+      wash.addColorStop(0.72, "#faddad");
+      wash.addColorStop(1, "#c59061");
       paint.fillStyle = wash;
       paint.fillRect(0, 0, 256, 128);
       for (const x of [22, 108, 194]) {
@@ -461,6 +528,8 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       }
     }),
   }));
+  const packages: { transform: T.Matrix4; color: T.Color }[] = [];
+  const packageBox = new THREE.Object3D(), labelColor = new THREE.Color(0xfff3d4);
   const storefront = (a: number, d: number, y: number, width: number, height: number, depth: number,
     along: PlanPoint, inward: PlanPoint, open = false) => {
     const at = (side: number, setback = 0): PlanPoint => [
@@ -469,21 +538,42 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     ];
     const start = at(-width / 2), end = at(width / 2);
     const shop = shops[Math.abs(Math.round(a + d + y)) % shops.length]!;
-    bar(start, end, y + height - 0.22, 0.44, 0.24, fascia);
-    bar(at(-width / 2, depth / 2), at(width / 2, depth / 2), y + height - 0.43, 0.1, depth, soffit);
+    bar(start, end, y + height - 0.22, 0.44, 0.24, shopFrame);
+    bar(at(-width / 2, 0.19), at(width / 2, 0.19), y + height - 0.52, 0.20, 0.38, reveal);
+    plate([start, end, at(width / 2, depth), at(-width / 2, depth)], y + 0.014, shopFloor);
+    bar(at(-width / 2, depth / 2), at(width / 2, depth / 2), y + height - 0.46, 0.1, depth, shopCeiling);
     bar(at(-width / 2, depth), at(width / 2, depth), y + height / 2, height, 0.12, shop.back);
-    bar(at(-width * 0.42, 0.45), at(width * 0.42, 0.45), y + height - 0.50, 0.04, 0.12, warmLight);
+    bar(at(-width * 0.42, depth * 0.56), at(width * 0.42, depth * 0.56), y + height - 0.54, 0.04, 0.12, warmLight);
     for (const side of [-1, 1]) {
-      bar(at(side * width / 2), at(side * width / 2, depth), y + height / 2, height, 0.19, fascia);
-      bar(at(side * (width / 2 - 0.11)), at(side * (width / 2 - 0.11), 0.17), y + height / 2, height, 0.12, shopFrame);
+      bar(at(side * width / 2, 0.34), at(side * width / 2, depth), y + height / 2, height, 0.16, shopCeiling);
+      bar(at(side * (width / 2 - 0.11)), at(side * (width / 2 - 0.11), 0.42), y + height / 2, height, 0.16, shopFrame);
     }
     const shopSign = mesh(new THREE.PlaneGeometry(width - 0.34, 0.38), shop.sign);
     const [sx, sz] = at(0, -0.122);
     shopSign.position.set(sx, y + height - 0.22, sz);
     shopSign.rotation.y = -Math.atan2(along[1], along[0]);
     if (along[0] * inward[1] - along[1] * inward[0] < 0) shopSign.rotation.y += Math.PI;
-    bar(at(-width * 0.34, depth - 0.32), at(width * 0.34, depth - 0.32), y + 0.38, 0.76, 0.50, display);
-    bar(at(-width * 0.34, depth - 0.31), at(width * 0.34, depth - 0.31), y + 0.79, 0.06, 0.53, warmLight);
+    for (const side of [-1, 1]) {
+      const center = side * width * 0.25;
+      const counterDepth = depth * (side < 0 ? 0.51 : 0.69);
+      const deck = Math.min(0.84, height * 0.45) + side * 0.10;
+      bar(at(center - 0.52, counterDepth), at(center + 0.52, counterDepth), y + deck / 2, deck, 0.46, shop.casework);
+      bar(at(center - 0.54, counterDepth), at(center + 0.54, counterDepth), y + deck, 0.06, 0.50, display);
+      shop.goods.forEach((goods, i) => {
+        const slot = center + (i - 1) * 0.30;
+        const packageHeight = 0.13 + 0.07 * ((i + (side + 1) / 2) % 3);
+        const [x, z] = at(slot, counterDepth);
+        packageBox.rotation.y = -Math.atan2(along[1], along[0]);
+        packageBox.position.set(x, y + deck + 0.03 + packageHeight / 2, z);
+        packageBox.scale.set(0.22, packageHeight, 0.21);
+        packageBox.updateMatrix();
+        packages.push({ transform: packageBox.matrix.clone(), color: goods });
+        packageBox.position.y = y + deck + packageHeight * 0.68;
+        packageBox.scale.set(0.16, 0.036, 0.216);
+        packageBox.updateMatrix();
+        packages.push({ transform: packageBox.matrix.clone(), color: labelColor });
+      });
+    }
     if (open) return;
     const pane = bar(start, end, y + (height - 0.44) / 2, height - 0.44, 0.035, shopGlass);
     for (const side of [-1, 1]) {
@@ -494,15 +584,27 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   // ASSUMED: 6 m arcade opening and existing lintel and sign.
   const lintel = -16, openingHeight = 2.42, arcadeHeight = 3.45;
   const arcadeDepth = lintel - front;
-  colliders.push(box(0, arcadeHeight + 0.09, (front + lintel) / 2, shellWidth, 0.18, arcadeDepth, wall));
+  colliders.push(box(0, arcadeHeight + 0.09, (front + lintel) / 2, shellWidth, 0.18, arcadeDepth, fascia));
+  const arcadeTrim = mat(0xad8a67);
+  for (const side of [-1, 1]) {
+    box(side * 2.82, arcadeHeight - 0.09, (front + lintel) / 2, 0.32, 0.18, arcadeDepth, arcadeTrim);
+    box(side * 2.82, arcadeHeight - 0.193, (front + lintel) / 2, 0.11, 0.025, arcadeDepth, warmLight);
+  }
   const lamps: [number, number, number][] = [];
   for (const d of [-23, -20, -17]) {
     lamps.push([-2, arcadeHeight - 0.018, d], [2, arcadeHeight - 0.018, d]);
   }
   for (const side of [-1, 1]) {
     colliders.push(box(side * (right + 3) / 2, arcadeHeight / 2, lintel, right - 3, arcadeHeight, 0.18, wall));
+    // Dress the wall at the far end of each shop where it faces down the passage.
+    const shop = shops[side < 0 ? 1 : 3]!;
+    const displayStart: PlanPoint = [side * 3.32, lintel - 0.16];
+    const displayEnd: PlanPoint = [side * 5.54, lintel - 0.16];
+    bar(displayStart, displayEnd, 1.66, 2.63, 0.08, shopFrame);
+    bar([side * 3.40, lintel - 0.20], [side * 5.46, lintel - 0.20], 1.66, 2.47, 0.03, shop.back);
+    bar(displayStart, displayEnd, 2.94, 0.035, 0.14, warmLight);
     for (const d of [-22, -18]) {
-      colliders.push(storefront(side * 3.09, d, 0, 4, arcadeHeight, 1.65, [0, 1], [side, 0])!);
+      colliders.push(storefront(side * 3.09, d, 0, 4, arcadeHeight, 2.55, [0, 1], [side, 0])!);
     }
     for (const d of [-11.5, -6.5, -1.5, ...(side > 0 ? [4.5] : [])]) {
       colliders.push(storefront(side * 11.45, d, 0, 4.9, 3.4, 1.5, [0, 1], [side, 0])!);
@@ -579,13 +681,13 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       for (const d of [-11, -6.6, -2.2, 2.2, 6.6, 11]) lamps.push([side * 11, y - 0.537, d]);
       for (const d of [-8.5, 6.85]) lamps.push([side * 8.85, y - 0.537, d]);
       for (const [j, d] of [-11, -6, -1, 4, 9].entries()) {
-        storefront(side * (wellHalf + 2.15), d, y, 4.9, shopHeight, 1.2, [0, 1], [side, 0], (i + j) % 3 === 0);
+        storefront(side * (wellHalf + 1.45), d, y, 4.9, shopHeight, 1.96, [0, 1], [side, 0], (i + j) % 3 === 0);
       }
     }
     for (const a of [-6.6, -2.2, 2.2, 6.6]) lamps.push([a, y - 0.537, -15.4]);
     for (const [j, a] of [-7, -2.35, 2.35, 7].entries()) {
-      storefront(a, -16.6, y, 4.6, shopHeight, 1.4, [1, 0], [0, -1], (i + j) % 3 === 0);
-      if (j < 3) storefront(a, 14.2, y, 4.6, shopHeight, 1.4, [1, 0], [0, 1], (i + j) % 3 === 1);
+      storefront(a, -16.6, y, 4.6, shopHeight, 2.55, [1, 0], [0, -1], (i + j) % 3 === 0);
+      if (j < 3) storefront(a, 14.2, y, 4.6, shopHeight, 2.55, [1, 0], [0, 1], (i + j) % 3 === 1);
     }
     for (const d of [bayFront + 1, bayBack - 1]) box((bayLeft + bayRight) / 2, y - 0.12, d, 4.2, 0.24, 2, trim);
     const startD = i % 2 ? bayBack - 2 : bayFront + 2;
@@ -613,14 +715,22 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const placement = new THREE.Matrix4();
   lamps.forEach(([a, y, d], i) => downlights.setMatrixAt(i, placement.makeTranslation(a, y, d)));
   root.add(downlights);
+  const goods = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(0xffffff), packages.length);
+  packages.forEach(({ transform, color }, i) => {
+    goods.setMatrixAt(i, transform);
+    goods.setColorAt(i, color);
+  });
+  root.add(goods);
 
   return {
     root, walkable, colliders, cameraBlockers, update,
     dispose() {
       root.removeFromParent();
       root.traverse(o => { if ((o as T.Mesh).isMesh) (o as T.Mesh).geometry.dispose(); });
+      dropGeometry.dispose();
       planting.dispose();
       downlights.dispose();
+      goods.dispose();
       for (const material of materials) material.dispose();
       for (const texture of textures) texture.dispose();
     },
