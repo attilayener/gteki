@@ -328,13 +328,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const positions=geometry.getAttribute("position");
         geometry.setAttribute("uv",new THREE.Float32BufferAttribute(Array.from({length:positions.count},(_,i)=>[positions.getX(i),positions.getZ(i)]).flat(),2));
       };
-      if(!lumine && !newoman && (fullStore||fullIsetan||sunshine||luminePreview)){
-        fm.lightMap=pool;fm.lightMapIntensity=3.3;
-      }else{
-        fm.map=pool;
-        worldFloorUV(l.floorG);
-      }
       if(treatment?.finish){
+        worldFloorUV(l.floorG);
         // Bake the tile joints into the existing floor draw. Repeat along the hall.
         const {left,right}=plan.bounds, span=right-left, width=2048, height=176;
         const data=new Uint8Array(width*height*4);
@@ -352,8 +347,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             const grout=retailHall
               ? 1-(parcoMain?0.26:0.14)*Math.max(jointX,jointCoverage(groutDistance(worldZ+0.375,1.1),4.4/height))
               : groutDistance(across,1)<0.018 || groutDistance(worldZ,1.1)<0.018 ? 0.74 : 1;
-            const ambient=lumine?0.82:0.70;
-            const shade=(ambient+(lumine?0.18:0.30)*Math.exp(-(poolX**2+poolZ**2)/170))*grout;
+            const softPools=lumine||luminePreview;
+            const ambient=softPools?0.82:0.70;
+            const shade=(ambient+(softPools?0.18:0.30)*Math.exp(-(poolX**2+poolZ**2)/170))*grout;
             const at=(z*width+x)*4;
             data[at]=stone[0]!*shade;data[at+1]=stone[1]!*shade;data[at+2]=stone[2]!*shade;data[at+3]=255;
           }
@@ -365,7 +361,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         tile.magFilter=THREE.LinearFilter;tile.minFilter=THREE.LinearMipmapLinearFilter;
         tile.generateMipmaps=true;tile.anisotropy=4;tile.needsUpdate=true;textures.push(tile);
         fm.color.set(floorColor??"#ffffff");fm.map=tile;
+      }else if(!lumine && (fullStore||fullIsetan||sunshine||luminePreview)){
+        fm.lightMap=pool;fm.lightMapIntensity=3.3;
+      }else{
+        fm.map=pool;
+        worldFloorUV(l.floorG);
       }
+      // Preserve the floor contrast under the shared next grade.
+      if(parcoMain||pparco||lumine)fm.color.multiplyScalar(0.7);
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
         const positions=g.getAttribute("position"), normals=g.getAttribute("normal"), colors:number[]=[];

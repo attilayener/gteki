@@ -67,7 +67,9 @@ export function buildFrontageDisplay(
     for (const letter of tenant) hash = (Math.imul(hash, 31) + letter.codePointAt(0)!) >>> 0;
     return hash % 3;
   };
-  const apparel = (box: ReturnType<typeof placeBox>, dx: number, span: number, variant: number, caseTones?: readonly string[]) => {
+  const apparel = (
+    box: ReturnType<typeof placeBox>, dx: number, span: number, variant: number, caseTones?: (typeof bays)[number]["goods"],
+  ) => {
     const spread = Math.min(1, span / 3);
     switch (variant) {
       case 0: {
@@ -285,6 +287,10 @@ export function buildFrontageDisplay(
         if (menuPanels) {
           box(-0.46, 1.43, 0, 0.09, 0.56, 1.1, "#afa89f");
           box(-0.411, 1.43, 0, 0.012, 0.47, 1.01, "#e7dfd2");
+        }
+        if (illustrated === "arcade") {
+          box(-0.42, 1.45, 1.22, 0.07, 0.58, 0.95, "#d1c7bb");
+          box(-0.38, 1.45, 1.22, 0.02, 0.48, 0.85, retailShell.wall);
         }
         if (lumine) {
           box(-0.46, 1.39, 1.2, 0.12, 0.57, 0.92, "#ded7cc");
