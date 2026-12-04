@@ -232,7 +232,7 @@ const STRINGS = {
     dataFileDerivations: "データファイルの出典と加工",
     derivationDetails: "加工の詳細",
     symbolicHeight: "高さは表示用の推定です",
-    coverage: "カバー範囲",
+    coverage: "地図の表示範囲",
     gaps: "未整備・要調査",
     /** #130: plain-language rights labels for the Coverage dialog (the internal rights enum is never shown). */
     rightsReusable: "条件付きで再利用可",
@@ -501,7 +501,7 @@ const STRINGS = {
     dataFileDerivations: "Data files: sources and derivations",
     derivationDetails: "Derivation details",
     symbolicHeight: "Heights are display estimates",
-    coverage: "Coverage",
+    coverage: "Mapped area",
     gaps: "Gaps & survey needs",
     /** #130: plain-language rights labels for the Coverage dialog (the internal rights enum is never shown). */
     rightsReusable: "Reusable with conditions",
