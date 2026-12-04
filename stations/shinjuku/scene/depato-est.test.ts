@@ -24,6 +24,16 @@ it("builds all sourced Lumine Est 1F frontages within the standing phone budget"
     .trimEnd().split("\n").map(row => row.split("\t"))
     .filter(([level]) => level === "1F").map(([, name]) => name);
   const frontage = depatoFrontages(plan, floor, bundle, plan.counters);
+  const firstAisle = frontage.counters.filter(bay => bay.z >= -489.5 && bay.z <= -476);
+  const facingPairs = firstAisle.filter(bay => bay.facing === 1).flatMap(left =>
+    firstAisle.filter(right => right.facing === -1 && right.z === left.z)
+      .map(right => ({ left: left.x + 0.55, right: right.x - 0.55 })));
+  expect(facingPairs).toHaveLength(4);
+  for (const { left, right } of facingPairs) {
+    expect(right - left).toBeGreaterThanOrEqual(3);
+    expect(right - left).toBeLessThanOrEqual(5);
+    expect((left + right) / 2).toBeCloseTo(161);
+  }
   const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
   const { root, setAvatar, update, dispose } = buildDepatoInterior(ctx, plan);
   try {
