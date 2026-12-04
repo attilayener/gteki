@@ -8,7 +8,7 @@ import { CAT_SCALE, FOLLOW, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, descentAimDrop, fo
 import { guidePaceSpans, type PaceSpan } from "./guidePace.ts";
 import { samplePolyline } from "./walker.ts";
 import type { IdentityBoard } from "./identityBoards.ts";
-import { explorerTargets } from "./raycast.ts";
+import { castAll, explorerTargets } from "./raycast.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
 
@@ -53,6 +53,55 @@ const pocket = () => {
   mesh.updateMatrixWorld(true);
   return mesh;
 };
+
+it("keeps the cat's spine and two paws clear of the Exit 1 landing and nosing on phone at 1.21 s", async () => {
+  const { loadShinjukuBundle } = await import("../../../../stations/shinjuku/data/bundle.ts");
+  const { assembleScene } = await import("../../../../stations/shinjuku/gteki/scene.ts");
+  const { withCanvasStub } = await import("../../../../stations/shinjuku/test/helpers/scene-digest.ts");
+  const { bundle } = loadShinjukuBundle();
+  const station = withCanvasStub(() => assembleScene({ THREE, bundle, quality: "low", previewNext: true } as never));
+  try {
+    station.root.updateMatrixWorld(true);
+    const occluders = station.cameraBlockers!.filter(mesh => mesh instanceof THREE.Mesh &&
+      (mesh.name === "walkable" || (!Array.isArray(mesh.material) && mesh.material.name === "mat.nosing")));
+    const state = Object.assign(cameraStand(), {
+      catAvatar: true, previewNext: true, mode: "guide", openingState: "ended", arrivalState: "waiting",
+      station: { key: "shinjuku", bundle }, camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch,
+      setFov: Explorer.prototype["setFov"], catVerbPhone: { matches: true },
+    });
+    state.camera.aspect = 412 / 839;
+    state.camera.near = 0.1;
+    state.camera.fov = CAT_SCALE.opening.phone.fov;
+    state.camera.updateProjectionMatrix();
+    // Renderer-space route pose and joint positions from the #1908 phone replay (2026-12-04 09:41 JST).
+    const start = new THREE.Vector3(-59.9, 0, -211.96);
+    state.pos.set(-59.800995, -0.355025, -210.969154);
+    const s = 1.0875;
+    state.yaw = Math.atan2(-0.1, -1);
+    state.guide = Object.assign({ s, spans: [{ fromS: 0, toS: s, maxMps: 0.9, scales: true, mode: "stairs" as const }] }, {
+      pts: [start, state.pos.clone()], cum: [0, s], routeNodes: ["n:a06f3d191885497bac197b666c4daef9"],
+    });
+    setTargets(state, occluders);
+    place(state, true);
+    state.camera.updateMatrixWorld();
+    const rays = new THREE.Raycaster();
+    const hidden = Object.entries({
+      spine: new THREE.Vector3(-59.786711, -0.231698, -210.847419),
+      forepaw: new THREE.Vector3(-59.752010, -0.438245, -210.749509),
+      hindpaw: new THREE.Vector3(-59.788389, -0.303670, -211.047932),
+    }).flatMap(([joint, point]) => {
+      const toward = point.clone().sub(state.camera.position);
+      rays.set(state.camera.position, toward.clone().normalize());
+      rays.near = state.camera.near;
+      rays.far = toward.length();
+      const hit = castAll(rays, occluders)[0];
+      return hit ? [`${joint}: ${hit.object.name || ((hit.object as THREE.Mesh).material as THREE.Material).name}`] : [];
+    });
+    expect(hidden).toEqual([]);
+  } finally {
+    station.dispose();
+  }
+}, 30_000);
 
 describe("Explorer follow camera wiring", () => {
   it("chooses the highest full-length free-walk elevation before a blocker", () => {
