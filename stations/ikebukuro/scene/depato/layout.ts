@@ -42,7 +42,7 @@ export type PlanPoint = [number, number]; // renderer x, z (east, south), metres
 export const retailShell = {
   wall: "#fcfcfc",
   grid: "#d3d6da",
-  floors: { concrete: "#a7a9ab", "warm-grey": "#b1a99e", taupe: "#cbbfae" },
+  floors: { concrete: "#a7a9ab", "warm-grey": "#b1a99e", taupe: "#cbbfae", "newoman-tile": "#a0978d" },
 } as const;
 
 export interface DepatoInput {
