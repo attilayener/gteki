@@ -131,10 +131,18 @@ workstreams:
       - id: J7
         requirement: "The ride reads as a ride: camera on the escalator axis (D2), ceiling intact"
         judge: "person on the reel; script: axis angle"
-        status: FAIL
+        status: PASS
         context: escalators
-        status_detail: "FAIL (AD person verdict 2026-12-03 05:10 JST at d96f19dbe): the ride reads as a ride (on-axis, treads, cat aboard, ceiling intact; B4→B7 clean, #1488), but on the B1→B4 S2 shaft the balustrade glass renders as screen-door dither covering up to half the frame for the whole ride (#1832)."
+        status_detail: "PASS (AD person verdict 2026-12-04 05:34 JST on the main journey reel at efc0d1c8d, E2E smoke run 47178415081, desktop + phone): B1→B4 balustrade glass is a smooth pane (dither fixed by #1834, pinned by #1847); both rides on-axis with the cat centred, treads visible, cat aboard in every ride frame, ceiling intact. SwiftShader low tier, default mode only; the script part is tracked in #1888."
+        verified_at: 2026-12-04 05:34 JST
+        verified_sha: efc0d1c8d
         evidence:
+          - label: "PR #1834"
+            url: https://github.com/nurockplayer/gteki/pull/1834
+          - label: "PR #1847"
+            url: https://github.com/nurockplayer/gteki/pull/1847
+          - label: Reel run 47178415081
+            url: https://github.com/nurockplayer/gteki/actions/runs/47178415081
           - label: "PR #1488"
             url: https://github.com/nurockplayer/gteki/pull/1488
           - label: "Issue #1832"
