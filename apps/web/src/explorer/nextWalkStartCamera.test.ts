@@ -47,13 +47,18 @@ it.each([
     cameraTargets: [], cameraSides: new Set(), cameraFade: 1,
     avatar: new THREE.Group(), catVerbPhone: { matches: aspect < 1 },
   });
+  const cameraDriver = explorer as unknown as {
+    pos: THREE.Vector3;
+    yaw: number;
+    placeCamera(dt: number, snap: boolean): void;
+  };
   for (let frame = 0; frame <= 180; frame++) {
     const dt = frame === 0 ? 0 : 1 / 60;
     guide.s += pacedDistance(guide.s, dt, DEFAULT_GUIDE_TIER, spans);
     const { x, y, z, tx, tz } = samplePolyline(pts, cum, guide.s);
-    explorer["pos"].set(x, y, z);
-    explorer["yaw"] = Math.atan2(-tx, -tz);
-    explorer["placeCamera"](dt, frame === 0);
+    cameraDriver.pos.set(x, y, z);
+    cameraDriver.yaw = Math.atan2(-tx, -tz);
+    cameraDriver.placeCamera(dt, frame === 0);
     const local = boundsAtFrame.get(frame);
     if (!local) continue;
 
