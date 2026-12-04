@@ -108,7 +108,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
-    ...(parco ? { palette: { wall: "#fcfcfc", frame: "#34363d", floor: "#a7a9ab" }, floorTreatments: {
+    ...(parco ? { palette: { accent: "#34363d", band: "#fcfcfc", floor: "concrete" } satisfies DepatoInput["palette"], floorTreatments: {
       B2: {
         display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
         // The two sweets cases share a frontage opposite the escalator landing.
@@ -144,11 +144,11 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
     } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     ...(row.id === "ikebukuro-pparco" ? { floorTreatments: {
       "1F": {
-        palette: { wall: "#b9c8a1", frame: "#324d24", floor: "#79936c" },
+        palette: { accent: "#513567", band: "#c4afd7", floor: "warm-grey" },
         display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
         // Opposing runs frame the cross-aisle while leaving the street-to-stair guide clear.
         features: [
-          { point: [80.4, -200.4], listing: 0, facing: 1, goods: ["#eef0ed", "#8d9eae", "#414953"] }, // New Balance
+          { point: [81, -200.95], listing: 0, facing: 1, goods: ["#eef0ed", "#8d9eae", "#414953"] }, // New Balance
           { point: [90.6, -204.5], listing: 1, facing: -1, goods: ["#a75830", "#753c29", "#472e27"] }, // RED WING SHOE STORE
           { point: [80.8, -205], listing: 2, facing: 1, goods: ["#bd3d78", "#645aab", "#d9a6cc"] }, // Candy Stripper
           { point: [81.4, -209.6], listing: 3, facing: 1, goods: ["#e3a0c2", "#e9d7a9", "#8655a0"] }, // atmos pink

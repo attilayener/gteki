@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
-import type { depatoFrontages, DepatoLayout, PlanPoint } from "./layout.ts";
+import { retailShell, type depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 
 type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
@@ -50,8 +50,9 @@ export function buildFrontageDisplay(
   parcoMain = false, tables: PlanPoint[] = [],
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
-  const trim = palette?.frame ?? legacyTrim;
-  const accent = palette?.frame ?? legacyAccent, counter = palette?.wall ?? legacyCounter;
+  const trim = palette?.accent ?? legacyTrim;
+  const wall = palette && retailShell.wall;
+  const accent = palette?.accent ?? legacyAccent, counter = wall ?? legacyCounter;
   const illustrated = floor.level === "1F" ? signature : undefined;
   const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number; tilt: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
@@ -88,12 +89,14 @@ export function buildFrontageDisplay(
           break;
         }
         case 1: {
-          box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, trim);
-          for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, trim);
+          box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, caseTones ? "#b7b2ad" : trim);
+          for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, caseTones ? "#b7b2ad" : trim);
           for (const [j, color] of (caseTones ?? ["#344568", "#537ca6", "#7692b9"]).entries()) {
             const dz = (j - 1) * 0.74;
-            for (let layer = 0; layer < 3; layer++) {
-              box(dx + layer * 0.025, 0.945 + layer * 0.083, dz * spread, 0.67 - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
+            for (const row of caseTones ? [-0.24, 0.22] : [0]) {
+              for (let layer = 0; layer < 3; layer++) {
+                box(dx + row + layer * 0.025, 0.945 + layer * 0.083, dz * spread, (caseTones ? 0.4 : 0.67) - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
+              }
             }
           }
           break;
@@ -116,10 +119,10 @@ export function buildFrontageDisplay(
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const tenantCategory = tenant?.category ?? "";
     if (kind) {
-      const ivory = palette?.wall ?? "#e5d7bd", brass = palette?.frame ?? "#a98c68";
-      const lit = palette?.wall ?? "#fffaf0", panelBrightness = palette ? 1 : 1.1;
+      const ivory = wall ?? "#e5d7bd", brass = palette?.accent ?? "#a98c68";
+      const lit = wall ?? "#fffaf0", band = palette?.band ?? lit, panelBrightness = palette ? 1 : 1.1;
       if (kind === "fragrance") {
-        box(0, 0.045, 0, 0.84, 0.09, span - 0.14, palette?.frame ?? "#82715d");
+        box(0, 0.045, 0, 0.84, 0.09, span - 0.14, palette?.accent ?? "#82715d");
         box(0, 0.395, 0, 1, 0.61, span, ivory);
         box(0, 0.715, 0, 1.08, 0.03, span, brass);
         box(0.51, 1.075, 0, 0.03, 0.026, span, brass);
@@ -128,10 +131,10 @@ export function buildFrontageDisplay(
           box(0.51, 0.905, dz, 0.03, 0.315, 0.03, brass);
         }
         // A lit back with a short return at the far end faces visitors coming from the landing.
-        box(-0.47, 1.465, 0, 0.12, 1.47, span, parcoMain ? ivory : brass);
+        box(-0.47, 1.465, 0, 0.12, 1.47, span, palette ? ivory : brass);
         box(-0.401, 1.59, 0, 0.02, 1.15, span - 0.14, lit, panelBrightness);
-        box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, parcoMain ? ivory : brass);
-        if (parcoMain) box(0.47, 1.465, span / 2 - 0.09, 0.10, 1.47, 0.16, brass);
+        box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, palette ? ivory : brass);
+        if (palette) box(0.47, 1.465, span / 2 - 0.09, 0.10, 1.47, 0.16, brass);
         box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit, panelBrightness);
         const bottles = phone ? 6 : 9;
         const tones = ["#ad7748", "#406567", "#934e49", "#bda46c"];
@@ -144,15 +147,15 @@ export function buildFrontageDisplay(
         }
       } else {
         const signY = fasciaHeight(clear, true);
-        box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, palette?.wall ?? "#eed7ad");
+        box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, wall ?? "#eed7ad");
         for (const side of [-1, 1]) {
           const dz = side * (span / 2 - 0.055);
-          box(-0.54, 1.17, dz, parcoMain ? 1.86 : 1.94, 2.34, 0.11, parcoMain ? ivory : palette?.frame ?? "#b9a186");
-          box(parcoMain ? 0.44 : 0.39, 1.17, dz, parcoMain ? 0.10 : 0.20, 2.34, 0.11, brass);
+          box(-0.54, 1.17, dz, palette ? 1.86 : 1.94, 2.34, 0.11, wall ?? "#b9a186");
+          box(palette ? 0.44 : 0.39, 1.17, dz, palette ? 0.10 : 0.20, 2.34, 0.11, brass);
         }
-        box(0.34, signY, 0, 0.28, fasciaDepth, span, lit, panelBrightness);
+        box(0.34, signY, 0, 0.28, fasciaDepth, span, band, panelBrightness);
         box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
-        box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, lit, panelBrightness);
+        box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, band, panelBrightness);
         if (kind === "boutique" && palette) {
           apparel(-0.58, tenant!.ja);
         } else if (kind === "boutique") {
@@ -169,9 +172,9 @@ export function buildFrontageDisplay(
           const staggered = tenant?.en === "atmos pink";
           for (const [j, tone] of caseTones.entries()) {
             const dz = (j - 1) * 1.03;
-            for (const shelf of [0.62, 1.23 + (staggered ? j * 0.16 : 0)]) {
-              box(-0.91, shelf, dz, 0.84, 0.07, staggered ? 0.83 : 1.06, brass);
-              for (const offset of [-0.22, 0.22]) {
+            for (const shelf of [0.43, 0.99, 1.55].map(height => height + (staggered ? j * 0.07 : 0))) {
+              box(-0.91, shelf, dz, 0.84, 0.07, 1.06, "#b7b2ad");
+              for (const offset of [-0.32, 0, 0.32]) {
                 const z = dz + offset;
                 box(-0.83, shelf + 0.075, z, 0.58, 0.08, 0.25, "#e7dfcb");
                 box(-0.81, shelf + 0.15, z, 0.53, 0.14, 0.24, tone);
@@ -180,14 +183,16 @@ export function buildFrontageDisplay(
             }
           }
         } else if (caseTones && tenantCategory === "Jewelry") {
-          box(-0.58, 0.43, 0, 0.86, 0.86, span - 0.5, brass);
-          box(-0.58, 0.90, 0, 0.86, 0.08, span - 0.5, ivory);
+          box(-0.44, 0.43, 0, 1.18, 0.86, span - 0.5, ivory);
+          box(-0.44, 0.90, 0, 1.18, 0.08, span - 0.5, "#b7b2ad");
           for (const [j, tone] of caseTones.entries()) {
             const dz = (j - 1) * 0.97;
-            box(-0.54, 0.97, dz, 0.5, 0.06, 0.65, "#26252b");
-            box(-0.67, 1.18, dz, 0.11, 0.36, 0.39, "#26252b");
-            box(-0.6, 1.083, dz, 0.035, 0.04, 0.24, tone);
-            for (const side of [-1, 1]) box(-0.6, 1.19, dz + side * 0.115, 0.035, 0.25, 0.04, tone, 1, side * 0.25);
+            box(-0.69, 0.97, dz, 0.34, 0.06, 0.68, "#26252b");
+            box(-0.70, 1.22, dz, 0.11, 0.44, 0.39, "#26252b");
+            box(-0.63, 1.083, dz, 0.035, 0.04, 0.24, tone);
+            for (const side of [-1, 1]) box(-0.63, 1.21, dz + side * 0.115, 0.035, 0.27, 0.04, tone, 1, side * 0.25);
+            box(-0.12, 0.97, dz, 0.52, 0.06, 0.78, "#26252b");
+            for (const offset of [-0.24, 0, 0.24]) box(-0.12, 1.03, dz + offset, 0.12, 0.06, 0.12, tone);
           }
         } else {
           for (const shelf of [0.62, 1.26]) {
@@ -204,12 +209,12 @@ export function buildFrontageDisplay(
       const caseSpan = span, signY = fasciaHeight(clear, true);
       const tones = caseTones ?? goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
       const base = phone ? 0.57 : 0.55;
-      box(0, base / 2, 0, 1.04, base, caseSpan, palette?.wall ?? "#f4e6cf");
+      box(0, base / 2, 0, 1.04, base, caseSpan, wall ?? "#f4e6cf");
       if (palette) {
         box(0, 0.034, 0, 1.05, 0.068, caseSpan, trim);
         box(0, 0.57, 0, 1.04, 0.035, caseSpan, trim);
         box(0.51, 0.93, 0, 0.024, 0.025, caseSpan, trim);
-        box(-0.02, signY, 0, 0.98, fasciaDepth, caseSpan, palette.wall);
+        box(-0.02, signY, 0, 0.98, fasciaDepth, caseSpan, palette.band);
         box(-0.02, signY + fasciaDepth / 2, 0, 0.986, 0.018, caseSpan, trim);
         for (const side of [-1, 1]) {
           const edge = side * (caseSpan / 2 - 0.04);
@@ -218,7 +223,7 @@ export function buildFrontageDisplay(
           box(0, 0.93, edge, 1.04, 0.025, 0.03, trim);
           box(0.51, 0.75, edge, 0.024, 0.35, 0.03, trim);
         }
-        box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, palette.floor);
+        box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
         const apples = tenantCategory === "Japanese Candied apple";
         const items = phone ? 5 : 9;
         for (const [dx, shelfY] of [[0.29, 0.59], [-0.16, 0.71]] as const) {
@@ -226,7 +231,7 @@ export function buildFrontageDisplay(
             const dz = (j - (items - 1) / 2) * caseSpan / (items + 1);
             const tone = tones[j % tones.length]!;
             box(dx, shelfY + 0.055, dz, 0.15, 0.11, 0.16, tone);
-            box(dx, shelfY + 0.116, dz, 0.11, 0.024, 0.125, apples ? tone : palette.wall);
+            box(dx, shelfY + 0.116, dz, 0.11, 0.024, 0.125, apples ? tone : retailShell.wall);
             box(dx, shelfY + 0.142, dz, 0.019, 0.04, 0.02, apples ? "#926c49" : tone);
           }
         }
@@ -262,10 +267,10 @@ export function buildFrontageDisplay(
     const fashion = display === undefined ? !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
     if (palette && fashion) {
-      if (parcoMain && floor.level === "B1") box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, palette.wall);
+      if (parcoMain && floor.level === "B1") box(-0.5, 0.99, 0, 0.09, 1.98, fasciaSpan, retailShell.wall);
       apparel(0, tenant!.ja);
-      box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.wall);
-      box(0, fasciaY, fasciaSpan / 2 - 0.035, 0.94, fasciaDepth, 0.07, palette.wall);
+      box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.band);
+      box(0, fasciaY, fasciaSpan / 2 - 0.035, 0.94, fasciaDepth, 0.07, palette.band);
       for (const side of [-1, 1]) {
         box(0, fasciaY / 2, side * (fasciaSpan / 2 - 0.035), 0.065, fasciaY, 0.07, trim);
       }
@@ -273,10 +278,10 @@ export function buildFrontageDisplay(
     }
     box(0, 0.45, 0, 1.04, 0.9, span, counter);
     box(0, 0.925, 0, 1.08, 0.05, span, trim);
-    if (!parcoMain || food) {
+    if (!palette || food) {
       box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
     }
-    box(0.43, fasciaY, 0, 0.08, palette ? fasciaDepth : 0.46, fasciaSpan, palette?.wall ?? (illustrated === "arcade" ? accent : trim));
+    box(0.43, fasciaY, 0, 0.08, palette ? fasciaDepth : 0.46, fasciaSpan, palette?.band ?? (illustrated === "arcade" ? accent : trim));
     const column = Math.min(span / 2 - 0.07, fasciaSpan / 2);
     for (const dz of [-column, column]) {
       box(0.43, (0.95 + fasciaY) / 2, dz, 0.06, fasciaY - 0.95, 0.045, trim);
@@ -299,12 +304,12 @@ export function buildFrontageDisplay(
         for (const side of [-1, 1]) box(-0.37, 1.3, side * (portal / 2 - 0.07), 0.14, 2.6, 0.14, counter);
       }
     } else if (display === "accessories" || display === "beauty") {
-      box(-0.42, 1.43, 0, 0.05, 0.88, fasciaSpan * 0.87, palette?.wall ?? "#fff2dc");
+      box(-0.42, 1.43, 0, 0.05, 0.88, fasciaSpan * 0.87, wall ?? "#fff2dc");
       for (const side of [-1, 1]) {
         const dz = side * fasciaSpan * 0.23;
         const tone = goods[(i + side + goods.length) % goods.length]!;
         if (palette && /jewelry|^accessories$/i.test(tenantCategory)) {
-          box(0.09, 0.981, dz, 0.42, 0.062, 0.52, palette.floor);
+          box(0.09, 0.981, dz, 0.42, 0.062, 0.52, retailShell.floors[palette.floor]);
           for (const offset of [-0.13, 0, 0.13]) box(0.12, 1.045, dz + offset, 0.073, 0.065, 0.057, tone);
         } else if (palette && tenantCategory === "Women's shoes") {
           box(0.17, 0.992, dz, 0.36, 0.08, 0.13, tone);
@@ -317,7 +322,7 @@ export function buildFrontageDisplay(
       }
     } else if (palette && /characters? goods|smart phone case|travel agency/i.test(tenantCategory)) {
       const collectibles = /characters? goods/i.test(tenantCategory);
-      box(-0.42, 1.42, 0, 0.06, 0.94, fasciaSpan * 0.9, palette.floor);
+      box(-0.42, 1.42, 0, 0.06, 0.94, fasciaSpan * 0.9, retailShell.floors[palette.floor]);
       for (const shelf of [1.01, 1.44]) {
         box(-0.20, shelf, 0, 0.44, 0.047, fasciaSpan * 0.83, trim);
         for (const position of [-0.3, -0.1, 0.1, 0.3]) {
@@ -325,7 +330,7 @@ export function buildFrontageDisplay(
           const tone = goods[(i + j) % goods.length]!;
           const dz = position * fasciaSpan;
           box(-0.17, shelf + 0.17, dz, collectibles ? 0.27 : 0.07, 0.29, collectibles ? 0.27 : 0.17, tone);
-          if (collectibles) box(-0.025, shelf + 0.17, dz, 0.024, 0.19, 0.18, palette.wall);
+          if (collectibles) box(-0.025, shelf + 0.17, dz, 0.024, 0.19, 0.18, retailShell.wall);
         }
       }
     } else if (display !== "neutral") {

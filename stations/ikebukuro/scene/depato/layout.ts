@@ -37,6 +37,14 @@ export function readDepatoFloors(data: { version: number; stores: SourceStore[] 
 }
 
 export type PlanPoint = [number, number]; // renderer x, z (east, south), metres
+
+// The shell stays neutral. Store colours belong to trim and name bands.
+export const retailShell = {
+  wall: "#fcfcfc",
+  grid: "#d3d6da",
+  floors: { concrete: "#a7a9ab", "warm-grey": "#d4d0ca" },
+} as const;
+
 export interface DepatoInput {
   store: DepatoStore;
   footprint: PlanPoint[];
@@ -50,7 +58,7 @@ export interface DepatoInput {
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
   retailBounds?: { left: number; right: number; front: number; back: number };
-  palette?: { wall: string; frame: string; floor: string };
+  palette?: { accent: string; band: string; floor: keyof typeof retailShell.floors };
   floorTreatments?: Record<string, {
     palette?: DepatoInput["palette"];
     display: "showcases" | "categories";

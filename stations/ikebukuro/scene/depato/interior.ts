@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
@@ -39,7 +39,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const parcoB1Tables:PlanPoint[]=[[82.15,-100.35],[86.1,-99.15]];
   const storePalette=plan.input.palette;
   const [storeAccent,,,signature,landmarkNames]=style;
-  const accent=storePalette?.frame??storeAccent;
+  const accent=storePalette?.accent??storeAccent;
   const accentColor=new THREE.Color(accent);
   const accentInk=0.2126*accentColor.r+0.7152*accentColor.g+0.0722*accentColor.b<=0.183?"#ffffff":"#000000";
   const english=typeof document!=="undefined"&&document.documentElement?.lang==="en";
@@ -242,7 +242,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const at=(z*64+x)*4;pixels.set([255*value,252*value,246*value,255],at);
     }
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
-    const glassMat=glass(), bronze=standard(storePalette?.frame??LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
+    const glassMat=glass(), bronze=standard(storePalette?.accent??LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     glassMat.forceSinglePass=phone;
     const atlasPx=1024, signFont=(px:number)=>`600 ${px}px "GTEki Sign JP"`;
     const measure=typeof document==="undefined"?null:document.createElement("canvas").getContext("2d")!;
@@ -305,10 +305,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const firstSight=l.floor.level==="1F"?signature:undefined;
       const treatment=plan.input.floorTreatments?.[l.floor.level];
       const palette=treatment?.palette??storePalette;
+      const floorColor=palette&&retailShell.floors[palette.floor], wallColor=palette&&retailShell.wall;
       const retailHall=treatment?.finish==="retail-tile";
       const wallMarker=treatment?.wallMarker;
       const framedDirectory=treatment?.directory==="framed";
-      const fm=basic(palette?.floor??(retailHall?"#fff9ef":firstSight==="arcade"?"#fffaf3":firstSight==="observatory"?"#575356":firstSight==="concourse"?"#efe2c6":"#d6cfc2"));
+      const fm=basic(floorColor??(retailHall?"#fff9ef":firstSight==="arcade"?"#fffaf3":firstSight==="observatory"?"#575356":firstSight==="concourse"?"#efe2c6":"#d6cfc2"));
       const worldFloorUV=(geometry:T.BufferGeometry)=>{
         const positions=geometry.getAttribute("position");
         geometry.setAttribute("uv",new THREE.Float32BufferAttribute(Array.from({length:positions.count},(_,i)=>[positions.getX(i),positions.getZ(i)]).flat(),2));
@@ -348,7 +349,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         tile.repeat.set(1/span,1/4.4);tile.offset.x=-left/span;
         tile.magFilter=THREE.LinearFilter;tile.minFilter=THREE.LinearMipmapLinearFilter;
         tile.generateMipmaps=true;tile.anisotropy=4;tile.needsUpdate=true;textures.push(tile);
-        fm.color.set(palette?.floor??"#ffffff");fm.map=tile;
+        fm.color.set(floorColor??"#ffffff");fm.map=tile;
       }
       const shell=l.ceilingG?[l.ceilingG.clone(),l.wallG.clone()]:[l.wallG.clone()];
       shell.forEach((g,i)=>{
@@ -357,7 +358,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
           // Keep the concourse-facing portal wall at its original station value.
           const stationSide=(l.rooftop || i===1) && positions.getZ(v)<plan.bounds.front && normals.getZ(v)<-0.9;
           const warmEnd=wallMarker && positions.getZ(v)>wallMarker[1]-1;
-          const c=new THREE.Color(stationSide?"#9daaa7":palette?.wall??(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
+          const c=new THREE.Color(stationSide?"#9daaa7":wallColor??(i===0&&!l.rooftop?retailHall?"#fffcf4":"#fff2dc":retailHall?"#d5c8b8":warmEnd?"#baa183":(fullStore||fullIsetan||luminePreview)?"#9e8c72":"#776c60"));colors.push(c.r,c.g,c.b);
         }
         g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
       });
@@ -366,7 +367,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const top=levels[l.index+1]!.y,bottom=l.y+l.clear,h=top-bottom,{x,from,to,width}=plan.stair;
         const reveals=[...[-1,1].map(side=>cube(x+side*(width/2+0.04),(top+bottom)/2,(from+to)/2,0.08,h,to-from)),
           ...[from-0.04,to+0.04].map(z=>cube(x,(top+bottom)/2,z,width+0.16,h,0.08))];
-        for(const g of reveals){const c=new THREE.Color(palette?.wall??"#c1b9aa");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[c.r,c.g,c.b]).flat(),3));shell.push(g);}
+        for(const g of reveals){const c=new THREE.Color(wallColor??"#c1b9aa");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[c.r,c.g,c.b]).flat(),3));shell.push(g);}
       }
       const shellG=retain(mergeGeometries(shell));shell.forEach(g=>g.dispose());const shellMat=basic("#ffffff");shellMat.vertexColors=true;
       shellMat.fog=false; // The station's 90 m fog must not turn the aisle end walls black.
@@ -607,9 +608,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       // Keep the complete directory within a single phone reading frame.
       const bodyX=544, bodyWidth=128, bodyHeight=160, edge=4;
       if(framedDirectory && directoryPaint){
-        directoryPaint.fillStyle=palette?.frame??"#49413a";
+        directoryPaint.fillStyle=palette?.accent??"#49413a";
         directoryPaint.fillRect(bodyX,0,bodyWidth,bodyHeight);
-        directoryPaint.fillStyle=palette?.floor??"#e7ddcc";
+        directoryPaint.fillStyle=floorColor??"#e7ddcc";
         directoryPaint.fillRect(bodyX+edge,edge,bodyWidth-2*edge,bodyHeight-2*edge);
       }
       const directory=(x:number,z:number,yaw:number)=>{
@@ -654,13 +655,14 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }else{
         const signY=l.y+(firstSight?2.17:keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
         const signWidth=firstSight?2.35:3.4,signZ=plan.stair.to+(seibuB2?6:5);
-        board(plan.aisleX,signY,signZ,headerSlot,0,signWidth,0.45);
-        accents.push(cube(plan.aisleX,signY+0.26,signZ,signWidth,0.08,0.075));
+        const acrossAisle=plan.input.store.id==="ikebukuro-pparco"&&l.floor.level==="1F";
+        board(plan.aisleX,signY,signZ,headerSlot,acrossAisle?Math.PI/2:0,signWidth,0.45);
+        accents.push(cube(plan.aisleX,signY+0.26,signZ,acrossAisle?0.075:signWidth,0.08,acrossAisle?signWidth:0.075));
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
-      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(treatment?.palette?.frame??(palette?"#d3d6da":"#e5d9c4"))));}
-      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?.frame??accent)));}
+      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4")));}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?.accent??accent)));}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
@@ -677,7 +679,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       crowds.push(crowd);
-      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.frame,0.5,0.12):bronze));}
+      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.accent,0.5,0.12):bronze));}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
       for(const page of pages){
         const g=retain(mergeGeometries(page.pieces));page.pieces.forEach(g=>g.dispose());
