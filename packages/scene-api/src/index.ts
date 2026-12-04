@@ -98,6 +98,12 @@ export interface CameraGateAisle {
   envelope: THREE.Box3;
 }
 
+export interface FogProfile {
+  color: number;
+  near: number;
+  far: number;
+}
+
 export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
@@ -134,7 +140,9 @@ export interface StationScene {
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
     background?: number;
-    fog?: { color: number; near: number; far: number };
+    fog?: FogProfile;
+    /** Replace indoor zone fog at the walker's renderer-space position. Select the tier in buildScene. */
+    zoneFogAt?(position: THREE.Vector3): FogProfile | undefined;
     exposure?: number;
     /**
      * "default" (or omitted): the explorer adds its hemisphere + sun. "scene": the explorer adds no scene

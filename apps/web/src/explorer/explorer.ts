@@ -12,7 +12,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { FogProfile, NavmeshPaths, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -36,7 +36,7 @@ import { advanceGuide, seekGuideState } from "./guideStops.ts";
 import { POSTFX_NEXT, POSTFX_SHINJUKU_V2, PostFx, qaPostFxSettings, type PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
 import { resolveLighting, type LightingEnv } from "./lighting.ts";
-import { ZONE_LOOK, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
+import { ZONE_LOOK, applyZoneFog, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
 import { CAT_RAISE_AIM, CAT_SCALE, OPENING_SHOTS, openingShotState, ARRIVAL_SHOTS, ESCALATOR_SHOT, arrivalShotState, CAT_NPC_FADE, guideSignInView, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, escalatorPose, followLens, stepEscalatorLock, FOV, NO_SLOPE, SLOPE, aimAtRaisedCat, cameraGateConstraint, approachBoom, approachFov, avatarFade, catShoulder, boomSqueezed, descentAimDrop, easeRaise, fadeHold, followDistance, followPose, patchCameraHold, solveRaisedBoom, stepAvatarFade, stepSlope, steerYaw, type CameraHold, type SlopeState } from "./followCamera.ts";
 import { OverviewLook } from "./overviewLook.ts";
 import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
@@ -386,6 +386,7 @@ export class Explorer {
   private readonly shaftPoint = new THREE.Vector3();
   /** The station's own fog object, mutated in place; its authored colour and near/far are kept for restores. */
   private zoneFog: THREE.Fog | null = null;
+  private zoneFogProfile: FogProfile | undefined;
   private readonly zoneFogBase = new THREE.Color();
   private zoneFogNear = 0;
   private zoneFogFar = 0;
@@ -1316,6 +1317,7 @@ export class Explorer {
   /** Back to the station's own look at once (overview, unload): exposure x1, the base fog object and hemisphere colour. */
   private restoreZone(snap = false): void {
     if (!this.zoneFog) return;
+    this.zoneFogProfile = undefined;
     this.zoneExposure = 1;
     this.zoneFogFarMul = 1;
     this.zoneTint.setRGB(1, 1, 1);
@@ -1363,6 +1365,7 @@ export class Explorer {
     }
     const look = ZONE_LOOK[this.look ? "outdoor" : this.zone];
     const tinted = !this.look && this.zone !== "outdoor";
+    const profile = tinted ? this.stationScene?.environment?.zoneFogAt?.(this.pos) : undefined;
     const shaftWeight = this.previewShaft && this.zone === "passage"
       ? 1 - THREE.MathUtils.smoothstep(this.previewShaft.closestPointToPoint(this.pos, true, this.shaftPoint).distanceToSquared(this.pos), 9, 25)
       : 0;
@@ -1377,7 +1380,8 @@ export class Explorer {
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
     const atTarget = () => near(this.zoneExposure, exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));
-    if (atTarget()) return;
+    if (atTarget() && profile === this.zoneFogProfile) return;
+    this.zoneFogProfile = profile;
     const damp = (current: number, target: number) => snap ? target : THREE.MathUtils.damp(current, target, ZONE_DAMP, dt);
     this.zoneExposure = damp(this.zoneExposure, exposure);
     if (tinted) {
@@ -1394,10 +1398,7 @@ export class Explorer {
     }
     this.renderer.toneMappingExposure = this.zonePlanExposure * this.zoneExposure;
     if (tinted) {
-      fog.color.copy(this.zoneFogBase).multiply(this.zoneTint);
-      fog.far = this.zoneFogFar * this.zoneFogFarMul;
-      // Near follows the base value unless the zone's far would swallow it.
-      fog.near = Math.min(this.zoneFogNear, fog.far);
+      applyZoneFog(fog, this.zoneFogBase, this.zoneFogNear, this.zoneFogFar * this.zoneFogFarMul, this.zoneTint, profile);
       if (this.hemi?.visible) this.hemi.color.copy(this.zoneHemiBase).multiply(this.zoneTint);
     }
     // The high tier's overlays follow exposure; one pass when the transition settles, never per frame.

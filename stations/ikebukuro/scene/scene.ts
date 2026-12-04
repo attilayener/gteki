@@ -986,6 +986,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       anchor: { x: vx, y: vy, z: vz }, radiusM: 0.9,
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
+  // Match the haze on screen across the phone and desktop tone-mapping paths.
+  const centralFog = low ? { color: 0xb2b0ab, near: 25, far: 85 } : { color: 0xcac7be, near: 25, far: 120 };
   const scene: StationScene = {
     root,
     interactables,
@@ -995,7 +997,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     cameraBlockers: [...contextBlockers.meshes, stairEnclosureBlocker],
     cameraGateAisles: builtKit.cameraGateAisles,
     spawnPoints,
-    environment: { lighting: lightmap ? "scene" : "default", background: 0x0e0d0b, fog: { color: 0x1b1915, near: 25, far: low ? 120 : 180 }, exposure: 1.0 },
+    environment: {
+      lighting: lightmap ? "scene" : "default",
+      background: 0x0e0d0b,
+      fog: { color: 0x1b1915, near: 25, far: low ? 120 : 180 },
+      ...(centralB1 && { zoneFogAt: (position) => centralB1.approachBounds.containsPoint(position) ? centralFog : undefined }),
+      exposure: 1.0,
+    },
     // With a lightmap the hemisphere is only 0.06 and scene.environment is null, so the explorer's generated
     // meshes take this map to pick up any light at all (#1008).
     ...(lightmap ? { generatedMeshEnvMap: env } : {}),

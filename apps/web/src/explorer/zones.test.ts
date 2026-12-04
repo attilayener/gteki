@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Floor, Node } from "@gteki/schema";
-import { backdropOutdoors, classifyZone, zoneAnchors, type ZoneAnchor } from "./zones.ts";
+import { Color, Fog } from "three";
+import { ZONE_LOOK, applyZoneFog, backdropOutdoors, classifyZone, zoneAnchors, type ZoneAnchor } from "./zones.ts";
 
 const at = (x: number, y: number, z: number): { x: number; y: number; z: number } => ({ x, y, z });
 const platform = (x: number, y: number, z: number): ZoneAnchor => ({ kind: "platform", x, y, z });
@@ -76,4 +77,17 @@ describe("zoneAnchors", () => {
 
 it("activates the backdrop at a covered outdoor exit", () => {
   expect(backdropOutdoors(false, "outdoor")).toBe(true);
+});
+
+it("applies scene fog in place of the passage preset when declared", () => {
+  const fog = new Fog(0x1b1915, 25, 120);
+  const passage = ZONE_LOOK.passage;
+  const base = [fog.color.clone(), fog.near, fog.far * passage.fogFar, new Color(...passage.tint)] as const;
+  const applied = () => [fog.color.getHex(), fog.near, fog.far];
+
+  applyZoneFog(fog, ...base);
+  expect(applied()).toEqual([0x1b1711, 25, 60]);
+
+  applyZoneFog(fog, ...base, { color: 0xb2b0ab, near: 30, far: 85 });
+  expect(applied()).toEqual([0xb2b0ab, 30, 85]);
 });
