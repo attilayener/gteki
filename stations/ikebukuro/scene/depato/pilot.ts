@@ -142,6 +142,20 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
         ],
       },
     } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
+    ...(row.id === "ikebukuro-pparco" ? { floorTreatments: {
+      "1F": {
+        palette: { wall: "#b9c8a1", frame: "#324d24", floor: "#79936c" },
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // Opposing runs frame the cross-aisle while leaving the street-to-stair guide clear.
+        features: [
+          { point: [80.4, -200.4], listing: 0, facing: 1, goods: ["#eef0ed", "#8d9eae", "#414953"] }, // New Balance
+          { point: [90.6, -204.5], listing: 1, facing: -1, goods: ["#a75830", "#753c29", "#472e27"] }, // RED WING SHOE STORE
+          { point: [80.8, -205], listing: 2, facing: 1, goods: ["#bd3d78", "#645aab", "#d9a6cc"] }, // Candy Stripper
+          { point: [81.4, -209.6], listing: 3, facing: 1, goods: ["#e3a0c2", "#e9d7a9", "#8655a0"] }, // atmos pink
+          { point: [90.4, -209.1], listing: 4, facing: -1, goods: ["#eac369", "#d7d8d2", "#a8853a"] }, // AVALANCHE GOLD&JEWELRY
+        ],
+      },
+    } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
       (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i) } });
   // Keep accepted counter positions when a station entrance tie is skipped.

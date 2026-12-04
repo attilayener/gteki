@@ -89,7 +89,8 @@ export function buildFrontageDisplay(
         case 1: {
           box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, trim);
           for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, trim);
-          for (const [dz, color] of [[-0.74, "#344568"], [0, "#537ca6"], [0.74, "#7692b9"]] as const) {
+          for (const [j, color] of (caseTones ?? ["#344568", "#537ca6", "#7692b9"]).entries()) {
+            const dz = (j - 1) * 0.74;
             for (let layer = 0; layer < 3; layer++) {
               box(dx + layer * 0.025, 0.945 + layer * 0.083, dz * spread, 0.67 - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
             }
@@ -161,6 +162,31 @@ export function buildFrontageDisplay(
           }
           box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
           for (const dz of [1.08, 1.52]) bag(-0.92, 0.99, dz, "#654738", brass);
+        } else if (caseTones && /^Shoes(?:／|$)/u.test(tenantCategory)) {
+          const boots = tenant?.en === "RED WING SHOE STORE";
+          const staggered = tenant?.en === "atmos pink";
+          for (const [j, tone] of caseTones.entries()) {
+            const dz = (j - 1) * 1.03;
+            for (const shelf of [0.62, 1.23 + (staggered ? j * 0.16 : 0)]) {
+              box(-0.91, shelf, dz, 0.84, 0.07, staggered ? 0.83 : 1.06, brass);
+              for (const offset of [-0.22, 0.22]) {
+                const z = dz + offset;
+                box(-0.83, shelf + 0.075, z, 0.58, 0.08, 0.25, "#e7dfcb");
+                box(-0.81, shelf + 0.15, z, 0.53, 0.14, 0.24, tone);
+                box(-1.01, shelf + (boots ? 0.28 : 0.19), z, 0.19, boots ? 0.33 : 0.14, 0.24, tone);
+              }
+            }
+          }
+        } else if (caseTones && tenantCategory === "Jewelry") {
+          box(-0.58, 0.43, 0, 0.86, 0.86, span - 0.5, brass);
+          box(-0.58, 0.90, 0, 0.86, 0.08, span - 0.5, ivory);
+          for (const [j, tone] of caseTones.entries()) {
+            const dz = (j - 1) * 0.97;
+            box(-0.54, 0.97, dz, 0.5, 0.06, 0.65, "#26252b");
+            box(-0.67, 1.18, dz, 0.11, 0.36, 0.39, "#26252b");
+            box(-0.6, 1.083, dz, 0.035, 0.04, 0.24, tone);
+            for (const side of [-1, 1]) box(-0.6, 1.19, dz + side * 0.115, 0.035, 0.25, 0.04, tone, 1, side * 0.25);
+          }
         } else {
           for (const shelf of [0.62, 1.26]) {
             box(-0.94, shelf, 0, 0.7, 0.065, span - 0.5, brass);

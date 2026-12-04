@@ -34,9 +34,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const depthTwins:{mesh:T.Mesh;twin:T.Material;original:T.Material}[]=[];
   root.userData.gteki_gtao_depth_twins=depthTwins;
   const style=retailStyle(plan.input.store.id);
-  const palette=plan.input.palette;
+  const storePalette=plan.input.palette;
   const [storeAccent,,,signature,landmarkNames]=style;
-  const accent=palette?.frame??storeAccent;
+  const accent=storePalette?.frame??storeAccent;
   const accentColor=new THREE.Color(accent);
   const accentInk=0.2126*accentColor.r+0.7152*accentColor.g+0.0722*accentColor.b<=0.183?"#ffffff":"#000000";
   const english=typeof document!=="undefined"&&document.documentElement?.lang==="en";
@@ -236,7 +236,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const at=(z*64+x)*4;pixels.set([255*value,252*value,246*value,255],at);
     }
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
-    const glassMat=glass(), bronze=standard(palette?.frame??LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
+    const glassMat=glass(), bronze=standard(storePalette?.frame??LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     glassMat.forceSinglePass=phone;
     const atlasPx=1024, signFont=(px:number)=>`600 ${px}px "GTEki Sign JP"`;
     const measure=typeof document==="undefined"?null:document.createElement("canvas").getContext("2d")!;
@@ -298,6 +298,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const group=new THREE.Group(), landing=new THREE.Group();groups.push(group);landingGroups.push(landing);root.add(group,landing);
       const firstSight=l.floor.level==="1F"?signature:undefined;
       const treatment=plan.input.floorTreatments?.[l.floor.level];
+      const palette=treatment?.palette??storePalette;
       const retailHall=treatment?.finish==="retail-tile";
       const wallMarker=treatment?.wallMarker;
       const framedDirectory=treatment?.directory==="framed";
@@ -651,8 +652,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
-      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?"#d3d6da":"#e5d9c4")));}
-      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(accent)));}
+      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(treatment?.palette?.frame??(palette?"#d3d6da":"#e5d9c4"))));}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?.frame??accent)));}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
@@ -669,7 +670,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         }
       }
       crowds.push(crowd);
-      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,bronze));}
+      if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,treatment?.palette?standard(treatment.palette.frame,0.5,0.12):bronze));}
       if(glassPieces.length){const g=mergeGeometries(glassPieces);retain(g);glassPieces.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glassMat));}
       for(const page of pages){
         const g=retain(mergeGeometries(page.pieces));page.pieces.forEach(g=>g.dispose());

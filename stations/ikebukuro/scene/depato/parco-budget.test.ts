@@ -87,3 +87,46 @@ it("places the sourced PARCO Main tenants within the standing and riding phone b
     dispose();
   }
 });
+
+it("places the P'PARCO 1F tenant fascias within the phone budget and clears public nodes", () => {
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const bundle = previewBundle(station.bundle);
+  const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "ikebukuro-pparco")!;
+  const { root, setAvatar, update, colliders, dispose } = buildDepatoInterior(ctx, plan);
+  const source = floorData.stores.find(store => store.id === plan.input.store.id)!;
+  const sourced = source.floors.find(floor => floor.level === "1F")!.tenants;
+  const height = plan.height("1F");
+  try {
+    setAvatar({ x: 86.4, y: height, z: -198.2 });
+    update(new THREE.PerspectiveCamera());
+    let triangles = 0, draws = 0;
+    const listings: number[] = [];
+    root.traverseVisible(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const geometry = object.geometry;
+      triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3 *
+        (object instanceof THREE.InstancedMesh ? object.count : 1);
+      draws++;
+      if (object.name === "retail-tenant-signs-1F" && object.getObjectByName("retail-tenant-end-signs-1F")) {
+        listings.push(...object.userData.listings);
+      }
+    });
+    console.info(`P'PARCO 1F: ${triangles} triangles / ${draws} draws / ${listings.length} of ${sourced.length} names`);
+    expect(triangles).toBeLessThanOrEqual(22_000);
+    expect(draws).toBeLessThanOrEqual(23);
+    expect(listings.sort((a, b) => a - b)).toEqual(sourced.map((_, i) => i));
+
+    const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0), 0, 2.45);
+    const originalNodes = new Set(station.bundle.nodes.map(node => node.id));
+    for (const { id, position } of bundle.nodes) {
+      if (!originalNodes.has(id) && !id.startsWith("depato-ikebukuro-pparco-") && id !== "depato-pparco-street") continue;
+      if (position.z == null || Math.abs(height - position.z) >= 1) continue;
+      ray.ray.origin.set(position.x, position.z + 2.5, -position.y);
+      expect(ray.intersectObjects(colliders, false), id).toHaveLength(0);
+    }
+  } finally {
+    dispose();
+  }
+});
