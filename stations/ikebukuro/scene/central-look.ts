@@ -49,7 +49,7 @@ function ceilingLift(x: number, y: number, z: number) {
   return taper * (.245 + ramp * .00094);
 }
 
-function alignCeiling(THREE: typeof import("three"), ceilings: readonly THREE.Mesh[]) {
+function alignCeiling(THREE: typeof import("three"), ceilings: readonly THREE.Mesh[], walls: readonly THREE.Mesh[]) {
   const point = new THREE.Vector3();
   for (const { geometry, matrixWorld } of ceilings) {
     // The surveyed x39 opening can leave the ceiling as a non-indexed mesh.
@@ -75,6 +75,20 @@ function alignCeiling(THREE: typeof import("three"), ceilings: readonly THREE.Me
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+  }
+  // Remove the vertical returns between the old and new heights of the soffits.
+  for (const { geometry, matrixWorld } of walls) {
+    const position = geometry.attributes.position!, index = geometry.index;
+    const draw: number[] = [];
+    for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+      const ids = [i, i + 1, i + 2].map(j => index ? index.getX(j) : j);
+      const isReturn = ids.every(id => {
+        point.fromBufferAttribute(position, id).applyMatrix4(matrixWorld);
+        return ceilingLift(point.x, -point.z, point.y) > 0 || ceilingLift(point.x, -point.z, point.y - .25) > 0;
+      });
+      if (!isReturn) draw.push(...ids);
+    }
+    geometry.setIndex(draw);
   }
 }
 
@@ -192,7 +206,7 @@ export function buildCentralLook(
     }
   };
   arrangeTroffers(THREE, roles, floors, signs, addEmitter);
-  alignCeiling(THREE, roles.get("ceiling")!);
+  alignCeiling(THREE, roles.get("ceiling")!, roles.get("wall")!);
   for (const { position: { x, y, z }, facing, widthM } of signs) {
     const dx = -facing.y * widthM / 2, dy = facing.x * widthM / 2;
     addEmitter({ x: x - dx, y: y - dy, z }, { x: x + dx, y: y + dy, z }, .16);
@@ -200,20 +214,26 @@ export function buildCentralLook(
 
   // Slice real wall faces just above the floor. A horizontal intersection follows
   // the wall's run through both halves of a quad, without tracing triangle diagonals.
-  const slice = FLOOR_Z + .05;
+  const aboveSlice = ({ x, y, z }: { x: number; y: number; z: number }) => {
+    const u = soffitCos * x - soffitSin * y;
+    // The east end's surveyed floor rises 28 mm per metre from the ramp foot.
+    return z - (FLOOR_Z + .05 + .0282 * Math.max(0, u - 3.067));
+  };
   const addContact = (a: StationLookSegment["a"], b: StationLookSegment["b"]) =>
-    walls.push({ a: plan(a), b: plan(b), zMin: FLOOR_Z, zMax: FLOOR_Z + .2 });
+    walls.push({ a: plan(a), b: plan(b), zMin: FLOOR_Z, zMax: FLOOR_Z + .45 });
   for (const role of ["wall", "barriers"]) {
     for (const mesh of roles.get(role) ?? []) {
       const position = mesh.geometry.attributes.position!;
       const count = mesh.geometry.index?.count ?? position.count;
       for (let i = 0; i < count; i += 3) {
         const tri = [vertex(mesh, i), vertex(mesh, i + 1), vertex(mesh, i + 2)];
-        if (tri.every(p => p.z > slice) || tri.every(p => p.z <= slice)) continue;
+        const heights = tri.map(aboveSlice);
+        if (heights.every(z => z > 0) || heights.every(z => z <= 0)) continue;
         const [a, b] = tri.flatMap((p, j) => {
-          const q = tri[(j + 1) % 3]!;
-          if ((p.z <= slice) === (q.z <= slice)) return [];
-          const t = (slice - p.z) / (q.z - p.z);
+          const k = (j + 1) % 3, q = tri[k]!;
+          const pz = heights[j]!, qz = heights[k]!;
+          if ((pz <= 0) === (qz <= 0)) return [];
+          const t = pz / (pz - qz);
           return [{ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }];
         });
         addContact(a!, b!);
@@ -284,29 +304,29 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
       shader.uniforms.centralScale = { value: field.scale };
       if (role === "floor") {
         Object.assign(shader.uniforms, cycles);
-        shader.vertexShader = shader.vertexShader
-          .replace("varying vec3 vWP;", `varying vec3 vWP;
+      }
+      shader.vertexShader = shader.vertexShader
+        .replace("varying vec3 vWP;", `varying vec3 vWP;
+varying vec3 vCentralUVW;
+uniform vec3 centralBase, centralScale;
+${role === "floor" ? `
 uniform vec4 centralChart;
 uniform vec2 centralAxis;
-varying vec2 vCentralChart;`)
-          .replace("vWP = gtW;", `vWP = gtW;
+varying vec2 vCentralChart;` : ""}`)
+        .replace("vWP = gtW;", `vWP = gtW;
 vec2 enu = vec2(gtW.x, -gtW.z);
-vCentralChart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x))) - centralChart.xy;`);
-      }
+const vec2 axis = vec2(${alongX.toFixed(8)}, ${alongY.toFixed(8)});
+vec2 plan = vec2(dot(enu, axis), dot(enu, vec2(-axis.y, axis.x)));
+vCentralUVW = (vec3(plan, gtW.y) - centralBase) * centralScale;
+${role === "floor" ? "vCentralChart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x))) - centralChart.xy;" : ""}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("varying vec3 vWP;", `varying vec3 vWP;
+varying vec3 vCentralUVW;
 uniform highp sampler3D centralLamps;
 uniform highp sampler3D jointField;
-uniform vec3 centralBase, centralScale;
-// Renderer (east, up, -north) to ENU at the station's original elevation.
-vec3 gtCentralUVW() {
-  vec2 enu = vec2(vWP.x, -vWP.z);
-  const vec2 axis = vec2(${alongX.toFixed(8)}, ${alongY.toFixed(8)});
-  vec2 plan = vec2(dot(enu, axis), dot(enu, vec2(-axis.y, axis.x)));
-  return (vec3(plan, vWP.y) - centralBase) * centralScale;
-}
+uniform vec3 centralScale;
 float gtCentralBlend() {
-  vec3 uvw = gtCentralUVW();
+  vec3 uvw = vCentralUVW;
   vec2 edge = min(uvw.xy, 1.0 - uvw.xy) / centralScale.xy;
   return step(0.0, uvw.z) * step(uvw.z, 1.0) * smoothstep(0.0, 1.25, min(edge.x, edge.y));
 }
@@ -318,9 +338,10 @@ ${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), 
 float gtBlend = gtCentralBlend();
 if (gtBlend > 0.0) {
   ${role === "ceiling" ? `// Share the same warm diffuse fill across both quality tiers.
-  vec3 gtCream = diffuseColor.rgb * vec3(.75, .70, .61);
+  float gtEastFill = .07 * smoothstep(.62, .84, vCentralUVW.x);
+  vec3 gtCream = diffuseColor.rgb * (vec3(.80, .72, .62) + gtEastFill);
   outgoingLight = mix(outgoingLight, max(outgoingLight, gtCream), gtBlend);` : `
-  vec3 uvw = gtCentralUVW();
+  vec3 uvw = vCentralUVW;
   float gtPool = texture(centralLamps, uvw).r;
   // Linear fixture-white tint from the bake's 4000 K emitter.
   vec3 gtFill = (${role === "wall" ? ".19 + .38 * gtPool" :

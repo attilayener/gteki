@@ -68,6 +68,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   const openings = [];
   for (const edge of edges) {
     if (edge.mode !== "walk" && edge.mode !== "gate") continue;
+    const central = edge.from.startsWith("jr-central-") || edge.to.startsWith("jr-central-");
     for (let i = 1; i < edge.geometry.length; i++) {
       const a = point(edge.geometry[i - 1]!), b = point(edge.geometry[i]!);
       const axis = b.clone().sub(a).normalize().multiplyScalar(liftHalf + 0.08);
@@ -76,8 +77,8 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       if (edge.attributes?.deferredScene !== false) beam(a, b, 2.6, 0.16, deck, "ground");
       if (Math.min(a.y, b.y) > 30) continue;
       const min = a.clone().min(b).add(new THREE.Vector3(-1.3, 0.03, -1.3));
-      // A level approach needs a doorway. The stair cuts below open the slab.
-      const headroom = Math.abs(a.y - b.y) < .1 ? 2.2 : 2.65;
+      // Keep the Central ceiling over level doorways. The stair cuts open the slab.
+      const headroom = central && Math.abs(a.y - b.y) < .1 ? 2.2 : 2.65;
       const max = a.clone().max(b).add(new THREE.Vector3(1.3, headroom, 1.3));
       openings.push(cutBox(min, max));
     }

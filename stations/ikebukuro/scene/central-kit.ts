@@ -108,6 +108,8 @@ async function install(
     groundRay.far = 1.03;
     return groundRay.intersectObjects(walkable, false)[0]?.point.y ?? z;
   };
+  const ceilingRay = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 0, .29);
+  const ceilings = roles.get("ceiling")!;
   const kit = new THREE.Group();
   kit.name = "ikebukuro-central-kit";
   const exitPositions = ["x13f", "x36f"].map(id => {
@@ -131,8 +133,11 @@ async function install(
       const c = columnsFile.columns.find(c => c.id === id)!;
       const round = c.shape === "round";
       const source = round ? roundColumn : sourceColumn;
-      place(round ? "column-round" : "column", pose(at(c.centre[0]!, c.centre[1]!, c.base_z), yaw(c.rotation_deg * deg),
-        (c.width + .04) / (source.width + .04), c.height / source.height,
+      const base = at(c.centre[0]!, c.centre[1]!, c.base_z);
+      ceilingRay.ray.origin.copy(base).y += c.height;
+      const extension = ceilingLift ? ceilingRay.intersectObjects(ceilings, false)[0]?.distance ?? 0 : 0;
+      place(round ? "column-round" : "column", pose(base, yaw(c.rotation_deg * deg),
+        (c.width + .04) / (source.width + .04), (c.height + extension) / source.height,
         (c.depth + .04) / (source.depth + .04)));
     }
     const beam = -20 * deg;
