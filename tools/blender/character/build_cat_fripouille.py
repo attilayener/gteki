@@ -24,7 +24,7 @@ Usage (Blender 5.2, headless, from the repository root):
       --src assets/library/source/cat-fripouille --out apps/web/public/avatars [--preview <dir>]
     --src      the checked-in source directory (scene.gltf, scene.bin, textures/, license.txt)
     --out      directory for cat.glb
-    --baseline  comparison GLB; default: a temporary copy of origin/main's cat.glb, read before building
+    --baseline  comparison GLB; default: cat.glb at HEAD. The builder snapshots it before export.
     --preview  render bind poses and clip phases into this directory (outside the repository)
     --sheets   render authored A/B side/rear rows and report.md into this directory
     --sheet-only  build the rig and sheets, then exit before clip baking/export
@@ -2050,8 +2050,8 @@ def legacy_clip_checks(checker, path, baseline):
         return result
     old_bin, new_bin = glb_binary(baseline), glb_binary(path)
     for name in CLIP_ORDER:
-        if name in ("sit", "walk", "turn_l", "turn_r"):
-            continue  # #1830 replaces Sit. #1389 changed walk and turns.
+        if name in ("walk", "turn_l", "turn_r"):
+            continue  # #1389 deliberately changes these shared gait channels.
         a, b = channels(old, old_bin, name), channels(new, new_bin, name)
         equal = a.keys() == b.keys()
         for key in a.keys() & b.keys():
@@ -2059,12 +2059,14 @@ def legacy_clip_checks(checker, path, baseline):
             for index,(left, right) in enumerate(zip(a[key][1:], b[key][1:])):
                 if name in ("start", "stop") and index == 1:
                     continue  # #1389 connects these values to the retuned walk endpoint.
+                tolerance = 1e-4 if name == "sit" and key[1] == "rotation" and index == 1 else 1e-5
                 equal &= len(left) == len(right) and all(
-                    abs(x-y) <= 1e-5 for xs, ys in zip(left, right) for x, y in zip(xs, ys))
+                    abs(x-y) <= tolerance for xs, ys in zip(left, right) for x, y in zip(xs, ys))
         if name in ("start", "stop"):
             checker.check(equal, f"legacy {name} sampler channels/times/interpolation unchanged; walk-connected values retuned")
         else:
-            checker.check(equal, f"legacy {name} sampler times/values unchanged within 1e-5")
+            rule = "1e-4 for rotations; 1e-5 for all times/translations" if name == "sit" else "1e-5"
+            checker.check(equal, f"legacy {name} sampler channels/times/values unchanged within {rule}")
     def calib(doc):
         return next(n["extras"]["gteki_cat"]["calib"] for n in doc["nodes"]
                     if n.get("extras", {}).get("gteki_cat"))
@@ -2177,16 +2179,16 @@ def exported_skin_checks(checker, path, snapped, baseline):
                 index = int(np.argmax(distances))
                 if distances[index] > results[region][0]:
                     results[region] = float(distances[index]),t,region_pairs[index]
-            if name in CLIP_ORDER and name != "sit":
+            if name in CLIP_ORDER:
                 displacement = max(displacement,float(np.max(np.linalg.norm(points[original]-old_skin(name,t)[correspondence],axis=1))))
         for region,region_pairs in (("shoulder/hip",pairs),("tail-root",tail_pairs)):
             worst,when,pair = results[region]
             print(f"| {region} {name} | {len(region_pairs)} | {pair[0]}/{pair[1]} | {when:.6f} | {worst*1000:.6f} |")
             checker.check(worst <= .0001+1e-8,
                           f"S1 {region} {name} worst pair {pair} t={when:.6f} s: {worst*1000:.6f} mm <= 0.1 mm")
-        if name in CLIP_ORDER and name != "sit":
+        if name in CLIP_ORDER:
             print(f"INFO legacy {name}: max skinned-vertex displacement {displacement*1000:.3f} mm vs shipped cat.glb")
-        if name in ("idle", "trot", "run"):
+        if name in ("idle", "sit", "trot", "run"):
             checker.check(displacement <= .0015,
                           f"legacy {name} max skinned-vertex displacement {displacement*1000:.3f} mm <= 1.5 mm")
 
@@ -3330,26 +3332,25 @@ def main():
         parser.error("--sheet-only requires --sheets <dir>")
 
     repo_root = Path(__file__).resolve().parents[3]
-    baseline = args.baseline
-    if baseline is None:
-        source = "origin/main:apps/web/public/avatars/cat.glb"
+    if args.baseline is None:
+        source = "HEAD:apps/web/public/avatars/cat.glb"
         try:
             blob = subprocess.run(["git", "-C", str(repo_root), "show", source],
                                   check=True, capture_output=True).stdout
         except (OSError, subprocess.CalledProcessError) as error:
             fail(f"cannot read baseline {source} with git: {error}")
-        if not blob:
-            fail(f"baseline {source} is empty")
-        baseline_temp = tempfile.NamedTemporaryFile(prefix=".cat-baseline-", suffix=".glb", dir=repo_root)
-        baseline_temp.write(blob)
-        baseline_temp.flush()
-        baseline = Path(baseline_temp.name)
     else:
-        source = str(baseline)
+        source = str(args.baseline)
         try:
-            blob = baseline.read_bytes()
+            blob = args.baseline.read_bytes()
         except OSError as error:
-            fail(f"cannot read baseline {baseline}: {error}")
+            fail(f"cannot read baseline {source}: {error}")
+    if not blob:
+        fail(f"baseline {source} is empty")
+    baseline_temp = tempfile.NamedTemporaryFile(prefix=".cat-baseline-", suffix=".glb", dir=repo_root)
+    baseline_temp.write(blob)
+    baseline_temp.flush()
+    baseline = Path(baseline_temp.name)
     print(f"INFO baseline: {source} {hashlib.sha256(blob).hexdigest()[:12]}")
 
     import bpy
