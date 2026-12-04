@@ -6,7 +6,6 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LightProbeGenerator } from "three/examples/jsm/lights/LightProbeGenerator.js";
 import { ASSET_SCHEME, fencedUrlResolver, stationDir } from "./assetFence.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 import { enuToRenderer } from "@gteki/geo";
@@ -239,8 +238,6 @@ export class Explorer {
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
   private composerPreset: PostFxSettings | undefined;
-  private fountainPlaza?: THREE.Object3D;
-  private readonly plazaCamera = new THREE.Vector3();
   private readonly overviewLook = new OverviewLook();
   /** Vertical-speed detection plus explicit guide stair/escalator spans; widens the follow lens (see targetFov). */
   private slope: SlopeState = NO_SLOPE;
@@ -376,11 +373,8 @@ export class Explorer {
   private hemi: THREE.HemisphereLight | null = null;
   /** PMREM of RoomEnvironment, built lazily on first use: `scene.environment` on the high tier, the avatar's envMap in scene lighting. */
   private coreEnvMap: THREE.Texture | null = null;
-  /** Low tier: SH probe baked from the same RoomEnvironment. It replaces `scene.environment` (diffuse only) and is hidden until baked. */
+  /** Low tier: precomputed diffuse lighting from the same RoomEnvironment. */
   private readonly envProbe = new THREE.LightProbe();
-  private probeBake: "idle" | "baking" | "ready" | "failed" = "idle";
-  /** What the latest lighting plan wants, read when the async bake resolves so a station switch in between wins. */
-  private probeWanted = false;
   private lighting: "default" | "scene" = "default";
   private sun: THREE.DirectionalLight | null = null;
   /** Zone lighting (#861): the loaded station's anchors, and the values eased from ZONE_LOOK. */
@@ -1283,10 +1277,9 @@ export class Explorer {
     const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? this.coreEnv() : null;
     this.scene.environment = plan.environmentVia === "envMap" ? envMap : null;
     this.scene.environmentIntensity = plan.environmentIntensity;
-    this.probeWanted = plan.environmentVia === "probe";
     this.envProbe.intensity = plan.environmentIntensity;
-    this.envProbe.visible = this.probeWanted && this.probeBake === "ready";
-    if (this.probeWanted && this.probeBake === "idle") this.bakeEnvProbe();
+    this.envProbe.visible = plan.environmentVia === "probe";
+    if (this.envProbe.visible) this.envProbe.sh.fromArray(ROOM_ENV_SH);
     this.avatarRig?.setEnvMap(plan.avatarEnvMap ? envMap : null);
   }
 
@@ -1457,36 +1450,6 @@ export class Explorer {
     return this.coreEnvMap;
   }
 
-  /**
-   * Low tier: bakes `envProbe` once from RoomEnvironment (one tiny cube render, then an async readback; ~ms). Tries a
-   * HalfFloat target first because the room's light boxes exceed 1.0 and a byte target would clip them, then Float, then bytes;
-   * a readback that throws or comes back black is skipped. Until it resolves the station is lit without the environment;
-   * on resolve the probe shows only if the current plan still wants it. A failed bake leaves the probe off for good.
-   */
-  private bakeEnvProbe(): void {
-    this.probeBake = "baking";
-    void (async () => {
-      const room = new RoomEnvironment();
-      try {
-        for (const type of [THREE.HalfFloatType, THREE.FloatType, THREE.UnsignedByteType]) {
-          if (this.disposed) return;
-          const target = new THREE.WebGLCubeRenderTarget(PROBE_FACE_PX, { type });
-          try {
-            new THREE.CubeCamera(0.1, 100, target).update(this.renderer, room);
-            const baked = await LightProbeGenerator.fromCubeRenderTarget(this.renderer, target);
-            const dc = baked.sh.coefficients[0]?.toArray().reduce((a, v) => a + v, 0) ?? 0;
-            if (this.disposed || !(dc > 0) || !Number.isFinite(dc)) continue;
-            this.envProbe.sh.copy(baked.sh);
-            this.probeBake = "ready";
-            this.envProbe.visible = this.probeWanted;
-            return;
-          } catch { /* unreadable on this GPU: try the next type */ } finally { target.dispose(); }
-        }
-        this.probeBake = "failed";
-      } finally { room.dispose(); }
-    })();
-  }
-
   private disposeComposer(): void {
     this.composer?.dispose();
     this.composer = null;
@@ -1528,9 +1491,6 @@ export class Explorer {
   /** Stations share the composer when they use the same post-processing. */
   private setupComposer(): void {
     if (this.quality !== "high") return;
-    this.fountainPlaza = this.previewNext && this.station?.key === "ikebukuro"
-      ? this.stationScene?.root.getObjectByName("sunshine-fountain-plaza")
-      : undefined;
     const preset = this.previewNext ? POSTFX_NEXT : this.look && this.stationScene ? POSTFX_SHINJUKU_V2 : undefined;
     if (this.composer && this.composerPreset === preset) return;
     this.composer?.dispose();
@@ -1649,6 +1609,12 @@ export class Explorer {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(fencedUrlResolver(station.assetUrls, refused));
     const fenceError = (err: unknown) => refused.length ? new Error(`blocked asset request outside station folder: ${refused.join(", ")}`) : err;
+    const resolveAssetUrl = async (uri: string) => {
+      const url = station.assetUrls.get(uri) ?? await station.lazyAssetUrls?.get(uri)?.();
+      if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+      station.assetUrls.set(uri, url);
+      return url;
+    };
     const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
     const ctx: SceneContext = {
       THREE,
@@ -1669,9 +1635,8 @@ export class Explorer {
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
-      loadGlb: (uri) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) return Promise.reject(new Error(`asset not found in station folder: ${uri}`));
+      loadGlb: async (uri) => {
+        const url = await resolveAssetUrl(uri);
         const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setResourcePath(`${ASSET_SCHEME}${stationDir(uri)}/`).register(glbPrimitivePlugin);
         const gltf = fetchGlb(loader, url).catch((err: unknown) => { throw fenceError(err); });
         if (!this.qaSceneTarget) return gltf;
@@ -1683,8 +1648,7 @@ export class Explorer {
         });
       },
       loadTexture: async (uri, opts = {}) => {
-        const url = station.assetUrls.get(uri);
-        if (!url) throw new Error(`asset not found in station folder: ${uri}`);
+        const url = await resolveAssetUrl(uri);
         const tex = await new THREE.TextureLoader(manager).loadAsync(url);
         tex.colorSpace = opts.colorSpace === "linear" ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
         tex.flipY = opts.flipY ?? true;
@@ -2104,6 +2068,7 @@ export class Explorer {
    */
   setCreditLine(el: HTMLElement | null): void {
     this.creditEl = el;
+    this.declutterDirty = true;
     this.watchOccluders();
     this.refitOverview();
   }
@@ -3262,12 +3227,14 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
-    if (overview || dock) {
+    if (overview || dock || this.creditEl) {
       const host = this.host.getBoundingClientRect();
-      const rects = dock ? [dock] : [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.creditEl, this.legendEl]
+      const rects = dock ? [dock] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
-        .map((el) => el.getBoundingClientRect());
+        .map((el) => el.getBoundingClientRect()) : [];
       blocked = rects.map((q) => ({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top }));
+      const credit = this.creditInset(host);
+      if (credit > 0) blocked.push({ x0: 0, y0: vh - credit, x1: vw, y1: vh });
     }
     const p = new THREE.Vector3();
     const nextLabelNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
@@ -3750,12 +3717,8 @@ export class Explorer {
       const ribbon = this.routeGroup.getObjectByName("route-ribbon");
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
-    if (this.composer) {
-      const plaza = this.fountainPlaza;
-      const bounds = plaza?.userData.plazaBounds as THREE.Box3 | undefined;
-      const inPlaza = plaza !== undefined && bounds?.containsPoint(plaza.worldToLocal(this.camera.getWorldPosition(this.plazaCamera)));
-      this.composer.render(dt, inPlaza);
-    } else this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
     this.updateLabels(dt);
     this.labels.render(this.scene, this.camera);
   }
@@ -4407,10 +4370,14 @@ export class Explorer {
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1);
-    // The wide portrait release needs extra clearance above the last tread.
-    const landing = portrait ? THREE.MathUtils.smoothstep(1 - ride, 0, 0.035)
-      * (1 - THREE.MathUtils.smoothstep(1 - ride, 0.035, 0.38)) : 0;
-    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landing;
+    const release = 1 - ride;
+    const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) : 0;
+    const landing = landingStart * (1 - THREE.MathUtils.smoothstep(release, 0.035, 0.38));
+    // After a descent, the trailing lens is still over the moving treads as the cat crosses the landing.
+    const liftFade = this.escalatorAxis.y < 0
+      ? THREE.MathUtils.smoothstep(release, 0.75, 1)
+      : THREE.MathUtils.smoothstep(release, 0.035, 0.38);
+    const landingLift = this.catRidingEscalator() ? 0 : 0.10 * landingStart * (1 - liftFade);
     const followHeight = THREE.MathUtils.lerp(CAT_SCALE.levelHeight, CAT_SCALE.downhillHeight, downhill) + 0.06 * ride + landingLift;
     const height = THREE.MathUtils.lerp(Math.max(followHeight, CAT_SCALE.levelHeight + (stairRise ?? 0)), arrivalPose.height, arrival);
     const boom = distance * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
@@ -5008,8 +4975,18 @@ export class Explorer {
   }
 }
 
-/** Face size of the cube the environment probe is baked from: 9 SH coefficients need little more. */
-const PROBE_FACE_PX = 32;
+/** RGB spherical harmonics from the 32 px RoomEnvironment cube bake on f91f676e9. */
+const ROOM_ENV_SH = [
+  3.6138672115170984, 3.6138672115170984, 3.6138672115170984,
+  1.5634312758490883, 1.5634312758490883, 1.5634312758490883,
+  1.5949966870247405, 1.5949966870247405, 1.5949966870247405,
+  0.21931045755839434, 0.21931045755839434, 0.21931045755839434,
+  0.1493511067179885, 0.1493511067179885, 0.1493511067179885,
+  1.0336671005062514, 1.0336671005062514, 1.0336671005062514,
+  1.3879969513067907, 1.3879969513067907, 1.3879969513067907,
+  -0.28213200847740433, -0.28213200847740433, -0.28213200847740433,
+  -0.4645456276355529, -0.4645456276355529, -0.4645456276355529,
+];
 
 const AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
 
