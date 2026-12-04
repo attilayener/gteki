@@ -1,6 +1,7 @@
 import { goldenPixels, goldenPixelDiff } from "./goldenPixels";
 import { SceneQuery } from "./sceneQuery.ts";
 import * as THREE from "three";
+import type { RenderItem } from "three/src/renderers/webgl/WebGLRenderLists.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -2616,6 +2617,25 @@ export class Explorer {
 
   // ---- Routes & POIs -------------------------------------------------------------
 
+  private routeOpaqueLayer(item: RenderItem): number {
+    if (item.material.userData.routeFloorOverlay) return 1;
+    const player = this.avatarRig?.root;
+    for (let object: THREE.Object3D | null = item.object; object; object = object.parent) {
+      const role = object.userData.gteki_role;
+      if (object === player || role === "ambient_crowd" || role === "character") return 2;
+    }
+    return 0;
+  }
+
+  private sortRouteOpaque(a: RenderItem, b: RenderItem): number {
+    type MaterialWithId = THREE.Material & { readonly id: number };
+    // Keep Three's opaque ordering within each layer.
+    return this.routeOpaqueLayer(a) - this.routeOpaqueLayer(b)
+      || a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+      || (a.material as MaterialWithId).id - (b.material as MaterialWithId).id
+      || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
+  }
+
   showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = []): void {
     this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
@@ -2665,18 +2685,23 @@ export class Explorer {
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
     const nextGuideColor = 0xcfc5b2;
     const nextGuideWidth = 0.075;
-    const nextGuideLift = 0.01; // Clear the floor without lifting the band into the walker.
+    // Blend in the opaque list, after station geometry and before characters. The bands never write depth.
+    const bandBlending: THREE.MeshBasicMaterialParameters = this.previewNext ? {
+      transparent: false, blending: THREE.CustomBlending,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      userData: { routeFloorOverlay: true },
+    } : { transparent: true };
     // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
       ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
-      opacity: 0.45, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      ...bandBlending, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     }), this.previewNext ? undefined : CHEVRON);
     const ribbon = new THREE.Group();
     if (this.previewNext) {
       // Follow stationary treads, leave moving treads on the guide's path, and reserve gaps for the dashed band.
       routeNearFade(walkMat, 0.25, 1.1, this.routeStairCat);
       for (const run of routeRunsOutsideSpans(pts, gapSpans, 0, profile)) {
-        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, nextGuideLift), walkMat);
+        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, 0.15), walkMat);
         line.renderOrder = 5;
         ribbon.add(line);
       }
@@ -2719,11 +2744,10 @@ export class Explorer {
     if (gaps.length > 0) {
       this.noModelTexture ??= dashTexture();
       this.noModelTexture.repeat.set(1 / 1.6, 1);
-      // Depth-test the preview band so it cannot paint over the cat or modelled store floors.
-      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, transparent: true, opacity: this.previewNext ? 0.5 : 0.95, depthTest: this.previewNext || polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      const gapMat = this.trackOverlay(new THREE.MeshBasicMaterial({ map: this.noModelTexture, color: this.previewNext ? nextGuideColor : 0xffb547, ...bandBlending, opacity: this.previewNext ? 0.5 : 0.95, depthTest: this.previewNext || polyline.some(p => p.floorId.startsWith("depato-")), depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       if (this.previewNext) routeNearFade(gapMat, 0.25, 1.1, this.routeStairCat);
       for (const run of gaps) {
-        const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), this.previewNext ? nextGuideWidth : 0.5, this.previewNext ? nextGuideLift : 0.15), gapMat);
+        const band = new THREE.Mesh(ribbonGeometry(run.map((p) => R(p.x, p.y, p.z)), this.previewNext ? nextGuideWidth : 0.5, 0.15), gapMat);
         band.renderOrder = 21;
         band.name = "route-no-model";
         this.routeGroup.add(band);
@@ -2732,6 +2756,7 @@ export class Explorer {
     const start = this.beacon(pts[0]!, 0x7dffa0, 2.2);
     start.userData.routeStart = true;
     this.routeGroup.add(start, this.beacon(pts[pts.length - 1]!, 0xffc857, 5));
+    if (this.previewNext) this.renderer.setOpaqueSort(this.sortRouteOpaque.bind(this));
     this.setRouteMarkersVisible(this.routeMarkersVisible);
     this.routeGroup.userData = { symbolicHeights: symbolic, noModelRuns: gaps.length, greybox: routeUsesGreybox(polyline, this.greyboxSegments) };
     this.updateGreyboxLegend();
@@ -2840,6 +2865,7 @@ export class Explorer {
   /** Removing the route also ends any guidance along it: a recomputed or failed route never keeps the old guide. */
   clearRoute(): void {
     this.stopGuide();
+    if (this.previewNext) this.renderer.setOpaqueSort(null);
     for (const child of [...this.routeGroup.children]) {
       this.routeGroup.remove(child);
       child.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); const m = (o as THREE.Mesh).material; if (m && !Array.isArray(m)) m.dispose(); });
