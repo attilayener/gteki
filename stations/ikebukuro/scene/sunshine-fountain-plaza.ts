@@ -349,7 +349,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
   const audienceTile = paving.clone();
-  audienceTile.color.setHex(0xf8f6f1);
+  audienceTile.color.setHex(0xf8f6f1).multiply(paving.color);
   materials.push(audienceTile);
   plate([...audienceEdge, [6.5, audienceBack], [-6.5, audienceBack]], 0.008, audienceTile);
 
