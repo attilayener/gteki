@@ -23,7 +23,8 @@ export function buildTenantSigns(
     x = y = row = 0;
     return page;
   };
-  const faces = bays.flatMap(bay => !bay.dressed && !bay.kind
+  const openFashion = (bay: typeof bays[number]) => uniform && !bay.kind && bay.display === "fashion";
+  const faces = bays.flatMap(bay => !bay.dressed && !bay.kind && !openFashion(bay)
     ? [{ bay, end: false }]
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
@@ -105,13 +106,13 @@ export function buildTenantSigns(
       uv.setXY(i, (x + 1 + uv.getX(i) * (width - 2)) / atlasPx, 1 - (y + 1 + (1 - uv.getY(i)) * (height - 2)) / atlasPx);
     }
     if (end) {
-      geometry.rotateY(Math.PI);
-      const dx = fragrance ? 0.03 : bay.kind ? -0.63 : -0.02;
-      const dz = fragrance ? span / 2 - 0.191 : -span / 2 - 0.004;
+      if (!openFashion(bay)) geometry.rotateY(Math.PI);
+      const dx = openFashion(bay) ? 0 : fragrance ? 0.03 : bay.kind ? -0.63 : -0.02;
+      const dz = openFashion(bay) ? Math.min(3.35, span) / 2 + 0.004 : fragrance ? span / 2 - 0.191 : -span / 2 - 0.004;
       geometry.translate(bay.x + bay.facing * dx, signY, bay.z + dz);
       page.ends.push(geometry);
     } else {
-      const openDisplay = uniform && !bay.kind && bay.display === "fashion";
+      const openDisplay = openFashion(bay);
       if (openDisplay) {
         // These low displays are open on both sides of the counter row.
         const reverse = geometry.clone().rotateY(-bay.facing * Math.PI / 2);

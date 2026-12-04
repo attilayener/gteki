@@ -4,7 +4,7 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
-import { depatoBundle, depatoLayout, readDepatoFloors, type PlanPoint } from "./layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
 import { buildTobuInterior } from "./tobu-interior.ts";
@@ -108,14 +108,30 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
-    ...(parco ? { palette: { wall: "#fcfcfc", frame: "#34363d", floor: "#e2e5e8" }, floorTreatments: { B1: {
-      display: "categories" as const, finish: "retail-tile" as const, directory: "framed" as const,
-      // First sight from the station door. The two wider bays leave the public passage between them.
-      features: [
-        { point: [77.2, -108.1] as PlanPoint, listing: 1, facing: -1 }, // SNIDEL
-        { point: [83.6, -116.4] as PlanPoint, listing: 8, facing: -1 }, // Samantha Vega
-      ],
-    } } } : {}),
+    ...(parco ? { palette: { wall: "#fcfcfc", frame: "#34363d", floor: "#e2e5e8" }, floorTreatments: {
+      B2: {
+        display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+        // The two sweets cases share a frontage opposite the escalator landing.
+        features: [
+          { point: [82.5, -120.2], listing: 0 }, // ちいかわらんど
+          { point: [82.5, -116.2], listing: 2, goods: ["#ab2938", "#d84349", "#e86862"] }, // POMME d 'AMOUR TOKYO
+          { point: [82.5, -112.2], listing: 6, goods: ["#dd8a9c", "#d9a66e", "#e3bdca"] }, // Sylvanian Morino Kitchen
+          { point: [82.5, -108.2], listing: 1 }, // CAPCOM STORE IKEBUKURO
+          { point: [96, -118], listing: 3 }, // JUMP SHOP
+          { point: [96, -113.8], listing: 4 }, // ULTRAMAN STORE
+          { point: [96, -109.6], listing: 5 }, // AINZ＆TULPE
+        ],
+      },
+      B1: {
+        display: "categories", finish: "retail-tile", directory: "framed",
+        // First sight from the station door. The two wider bays leave the public passage between them.
+        features: [
+          { point: [77.2, -108.1], listing: 1, facing: -1 }, // SNIDEL
+          { point: [83.6, -116.4], listing: 8, facing: -1 }, // Samantha Vega
+        ],
+      },
+      "1F": { display: "categories", finish: "retail-tile", directory: "framed", features: [] },
+    } satisfies NonNullable<DepatoInput["floorTreatments"]> } : {}),
     store: { ...store, floors: store.floors.filter((f,i,all) =>
       (tobu || ["B2","B1","1F"].includes(f.level)) && all.findIndex(other => other.level === f.level) === i) } });
   // Keep accepted counter positions when a station entrance tie is skipped.

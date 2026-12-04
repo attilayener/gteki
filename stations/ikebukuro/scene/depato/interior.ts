@@ -392,7 +392,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       frames.push(...l.rails.map(g=>g.clone()));
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
-      if(!plan.input.entrances.some(e=>e.inward)) {
+      const squareDoors=!plan.input.entrances.some(e=>e.inward);
+      if(palette || squareDoors) {
       for(const axis of [0,1] as const){
         const cross=axis===0?1:0, lo=axis===0?plan.bounds.front:plan.bounds.left, hi=axis===0?plan.bounds.back:plan.bounds.right;
         for(let v=Math.ceil(lo/4.4)*4.4-2.2;v<hi;v+=4.4){
@@ -405,14 +406,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             const from=ends[i]!,to=ends[i+1]!, cut=axis===0?[plan.stair.x-plan.stair.width/2,plan.stair.x+plan.stair.width/2]:[plan.stair.from,plan.stair.to];
             const overWell=axis===0?v>plan.stair.from&&v<plan.stair.to:Math.abs(v-plan.stair.x)<plan.stair.width/2;
             const spans=l.index+1<levels.length&&overWell?[[from,Math.min(to,cut[0]!)],[Math.max(from,cut[1]!),to]]:[[from,to]];
-            for(const [a,b] of spans)if(b!>a!)bays.push(cube(axis===0?(a!+b!)/2:v,l.y+l.clear-0.08,axis===0?v:(a!+b!)/2,axis===0?b!-a!:0.1,0.16,axis===0?0.1:b!-a!));
+            const depth=palette ? 0.04 : 0.16;
+            for(const [a,b] of spans)if(b!>a!)bays.push(cube(axis===0?(a!+b!)/2:v,l.y+l.clear-depth/2,axis===0?v:(a!+b!)/2,axis===0?b!-a!:0.1,depth,axis===0?0.1:b!-a!));
           }
         }
       }
-      for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,plan.bounds.back-0.5]]){
+      }
+      if(squareDoors)for(const side of [-1,1])for(const [from,to] of [[plan.bounds.front+0.5,plan.stair.from],[plan.stair.to,plan.bounds.back-0.5]]){
         bays.push(cube(plan.aisleX+side*1.6,l.y+l.clear-0.18,(from!+to!)/2,0.18,0.36,to!-from!));
         lit.push(cube(plan.aisleX+side*1.48,l.y+l.clear-0.13,(from!+to!)/2,0.08,0.05,to!-from!));
-      }
       }
       const pages:ReturnType<typeof newPage>[]=[];
       const sections=new Map<number,ReturnType<typeof newPage>>();
@@ -495,7 +497,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const marker=panel(-1,[{text:l.floor.level,px:48}],accent,accentInk);
         signFace(marker,x,l.y+2.2,z,Math.PI);
       }
-      if(treatment?.display==="showcases"&&!phone){
+      if(!phone && l.counters.some(bay=>bay.dressed)){
         const panels=l.counters.filter(bay=>bay.dressed).flatMap(({x,z,facing,showcaseWidth=l.counterWidth})=>[
           cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
           ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
@@ -597,9 +599,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       // Keep the complete directory within a single phone reading frame.
       const bodyX=544, bodyWidth=128, bodyHeight=160, edge=4;
       if(framedDirectory && directoryPaint){
-        directoryPaint.fillStyle="#49413a";
+        directoryPaint.fillStyle=palette?.frame??"#49413a";
         directoryPaint.fillRect(bodyX,0,bodyWidth,bodyHeight);
-        directoryPaint.fillStyle="#e7ddcc";
+        directoryPaint.fillStyle=palette?.floor??"#e7ddcc";
         directoryPaint.fillRect(bodyX+edge,edge,bodyWidth-2*edge,bodyHeight-2*edge);
       }
       const directory=(x:number,z:number,yaw:number)=>{
@@ -649,7 +651,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
-      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic("#e5d9c4")));}
+      if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(palette?"#d3d6da":"#e5d9c4")));}
       if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(accent)));}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       let crowd:ReturnType<typeof buildCrowd>|null=null;

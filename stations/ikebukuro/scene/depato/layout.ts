@@ -125,6 +125,7 @@ type Counter = {
 
 function listingDisplay(category = ""): Display {
   const parts = category.toLowerCase().trim().split(/\s*[／/]\s*/u);
+  if (parts.some(part => /^(japanese candied apple|fresh cake|drink)$/u.test(part))) return "food";
   if (parts.some(part => /^(cafe|restaurant|restaurants|カフェ|レストラン)$/u.test(part))) return "dining";
   if (parts.some(part => /^(food|sweets|fresh cake|食品|菓子|グルメ＆スイーツ)$/u.test(part))) return "food";
   if (parts.some(part => /^(fragrance|cosmetics|beauty products|コスメ＆ビューティー)$/u.test(part))) return "beauty";
@@ -142,11 +143,12 @@ export function depatoFrontages(
   const paid = plan.input.paidListings?.[level] ?? 0;
   const treatment = plan.input.floorTreatments?.[level];
   const showcases = treatment?.display === "showcases";
+  const usesCase = (display: Display) => showcases || Boolean(plan.input.palette && display === "food");
   const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods }) => {
     const display = listingDisplay(tenants[listing]!.category);
     const kind = showcases ? undefined : display === "beauty" ? "fragrance" : display === "fashion" ? "boutique" :
       display === "accessories" ? "accessories" : undefined;
-    return { x, z, facing, listing, kind, display, goods, dressed: showcases, showcaseWidth: 4 };
+    return { x, z, facing, listing, kind, display, goods, dressed: usesCase(display), showcaseWidth: 4 };
   }) ?? [];
   if (treatment?.replaceStock) {
     const gap = tenants.length - new Set(featured.map(bay => bay.listing)).size;
@@ -218,12 +220,11 @@ export function depatoFrontages(
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
   if (!showcases && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
-  counters = [...featured, ...counters.map((counter, i) => ({
-    ...counter,
-    listing: listings[i],
-    dressed: showcases,
-    display: treatment?.display === "categories" || plan.input.palette ? listingDisplay(tenants[listings[i]!]?.category) : undefined,
-  }))];
+  counters = [...featured, ...counters.map((counter, i) => {
+    const listing = listings[i];
+    const display = treatment?.display === "categories" || plan.input.palette ? listingDisplay(tenants[listing!]?.category) : undefined;
+    return { ...counter, listing, dressed: usesCase(display ?? "neutral"), display };
+  })];
   const gap = tenants.length - placed - featured.length;
   const reasons = [
     ...(gap > paid ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
