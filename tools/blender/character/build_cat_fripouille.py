@@ -59,9 +59,6 @@ TURN_YAW = math.radians(45.0)   # yaw per turn cycle (calib.turn is derived from
 REACH_LIMIT = 0.98              # a paw may sit at most this share of its chain's rest length
 FORWARD_LIMIT = 0.90            # a forepaw's forward offset from its shoulder, same share
 HIND_STANCE_SHIFT = 0.030       # this rig's hind paw rests behind the hip; centre the stride on it
-SIT_PITCH = math.radians(32.0)  # sitting spine pitch before the rump search lowers it
-SIT_PITCH_STEP = math.radians(1.0)
-SIT_PITCH_FLOOR = math.radians(12.0)
 PELVIS_LIMIT = 0.010            # the sitting haunches sit within this of the floor
 TAIL_CLEARANCE = 0.015          # tail bones keep this far from the hind leg bones
 
@@ -1195,7 +1192,8 @@ def one_material(obj, images):
 # clips
 # --------------------------------------------------------------------------------------------
 
-def solve_leg(arm, leg, target, paw_angle, paw_yaw=None):
+def solve_leg(arm, leg, target, paw_angle, paw_yaw=None, *, bend_sign=None,
+              reach_ratio=STANCE_RATIO):
     """Two-bone IK in the leg plane plus the paw pitch, as in build_cat."""
     import bpy
     from mathutils import Matrix, Vector
@@ -1211,7 +1209,7 @@ def solve_leg(arm, leg, target, paw_angle, paw_yaw=None):
     l1, l2 = upper.bone.length, lower.bone.length
     delta = goal - head
     distance = delta.length
-    limit = STANCE_RATIO * (l1 + l2)
+    limit = reach_ratio * (l1 + l2)
     if distance > limit:
         goal = head + delta * (limit / distance)
         distance = limit
@@ -1228,7 +1226,8 @@ def solve_leg(arm, leg, target, paw_angle, paw_yaw=None):
         if bend.length < 1e-6:
             bend = Vector((0.0, 1.0, 0.0)) - direction * direction.y
     bend.normalize()
-    knee = head + direction * along + bend * (height * KNEE_SIGN[leg["key"]])
+    sign = KNEE_SIGN[leg["key"]] if bend_sign is None else bend_sign
+    knee = head + direction * along + bend * (height * sign)
     head, knee, goal = rotate @ head, rotate @ knee, rotate @ goal
 
     def orient(bone, start, end):
@@ -1430,51 +1429,58 @@ def turn_pose(sign, t):
                 paw_yaw=paw_yaw, yaw=sign * TURN_YAW * t / cycle)
 
 
-def sit_setup(arm, offsets, pitch=SIT_PITCH):
-    """Static sitting body: spine `pitch` up, forelegs vertical, hind hocks on the floor."""
+def sit_setup(arm, offsets):
+    """Hand-pose the seated silhouette from Douglas Edwards's Chartreux profile photo."""
     import bpy
     from mathutils import Vector
-    fk = {
-        "spine_01": (pitch, 0.0, 0.0),
-        "spine_02": (0.0, 0.0, 0.0),
-        "spine_03": (0.0, 0.0, 0.0),
-        "neck": (-0.42, 0.0, 0.0),
-        "head": (-0.22, 0.0, 0.0),
-        "ear_L": (0.0, 0.0, 0.0),
-        "ear_R": (0.0, 0.0, 0.0),
-        "tail_01": (-pitch - 0.28, 0.0, 0.85),
-        "tail_02": (0.53, 0.0, 0.55),
-        "tail_03": (0.63, 0.0, 0.45),
-        "tail_04": (0.66, 0.0, 0.30),
-        "tail_05": (0.30, 0.0, 0.18),
-        "tail_06": (0.20, 0.0, 0.10),
-    }
-    fore_wrist_z = REST_DISTAL[True][1] + offsets["fore_L"]
-    reach = STANCE_RATIO * (arm.data.bones["foreleg_upper_L"].length
-                            + arm.data.bones["foreleg_lower_L"].length)
+    bones = arm.pose.bones
+    kit.reset_pose(arm)
+    pitch = {"spine_01": 64, "spine_02": -46, "spine_03": 3, "neck": 17, "head": -35,
+             "foreleg_shoulder_L": -12, "foreleg_shoulder_R": -12}
+    set_fk(arm, {name: (math.radians(angle), 0.0, 0.0) for name, angle in pitch.items()})
+    bpy.context.view_layer.update()
 
-    def pose_at(root_z):
-        kit.reset_pose(arm)
-        arm.pose.bones["root"].location = (0.0, 0.0, root_z)
-        set_fk(arm, fk)
+    def point_bone(name, direction):
+        bone = bones[name]
+        rotation = bone.matrix.to_quaternion()
+        along = rotation @ Vector((0, 1, 0))
+        swing = along.rotation_difference(Vector(direction).normalized())
+        matrix = (swing @ rotation).to_matrix().to_4x4()
+        matrix.translation = bone.head
+        bone.matrix = matrix
         bpy.context.view_layer.update()
 
-    pose_at(0.0)
-    shoulder = arm.pose.bones["foreleg_upper_L"].head.copy()
-    root_z = fore_wrist_z + reach - shoulder.z
-    pose_at(root_z)
-    hip = arm.pose.bones["hindleg_hip_L"].head.copy()
-    hock = Vector((0.0, hip.y - 0.050, 0.012))
-    rest_dir = arm.data.bones["hindpaw_L"].tail_local - arm.data.bones["hindpaw_L"].head_local
-    flat = math.atan2(-rest_dir.z, rest_dir.y)
-    targets = {
-        "fore_L": (REST_TARGET["fore_L"][0], REST_TARGET["fore_L"][1], fore_wrist_z),
-        "fore_R": (REST_TARGET["fore_R"][0], REST_TARGET["fore_R"][1], fore_wrist_z),
-        "hind_L": (REST_TARGET["hind_L"][0], hock.y, hock.z),
-        "hind_R": (REST_TARGET["hind_R"][0], hock.y, hock.z),
-    }
-    return dict(root=(0.0, 0.0, root_z), fk=fk, targets=targets,
-                paw={"hind_L": flat, "hind_R": flat, "fore_L": 0.0, "fore_R": 0.0})
+    # Stand the forelegs under the chest with only a slight elbow bend.
+    fore_reach = 0.999
+    fore_length = bones["foreleg_upper_L"].length + bones["foreleg_lower_L"].length
+    wrist_z = REST_DISTAL[True][1]
+    shoulder_z = bones["foreleg_upper_L"].head.z
+    bones["root"].location.z = wrist_z + offsets["fore_L"] + fore_reach * fore_length - shoulder_z
+    bpy.context.view_layer.update()
+
+    # Lay the tail out past the haunch, then curl it forward and back toward the paws.
+    tail = ((.78, -.62, 0), (.70, .70, .01), (.20, .98, .01), (-.02, 1, 0),
+            (-.25, .96, 0), (-.87, .50, 0))
+    for index, direction in enumerate(tail, 1):
+        point_bone(f"tail_{index:02d}", direction)
+
+    for leg in LEGS:
+        key = leg["key"]
+        upper, _, paw = leg_names(leg["front"], leg["side"])
+        if leg["front"]:
+            head = bones[upper].head
+            solve_leg(arm, leg, (head.x, head.y, wrist_z + offsets[key]), 0.0,
+                      reach_ratio=fore_reach)
+        else:
+            suffix = key[-1]
+            point_bone(f"hindleg_hip_{suffix}", (leg["side"] * .06, -.94, -.33))
+            head = bones[upper].head
+            rest = arm.data.bones[paw]
+            direction = rest.tail_local - rest.head_local
+            flat = math.atan2(-direction.z, direction.y)
+            # The stifle folds forward over the low hock, in the sagittal plane.
+            solve_leg(arm, leg, (head.x, head.y + .043, .011), flat, bend_sign=1.0)
+    return {bone.name: (bone.location.copy(), bone.rotation_quaternion.copy()) for bone in bones}
 
 
 def blend_pose(a, b, t):
@@ -1489,24 +1495,14 @@ def blend_pose(a, b, t):
                 yaw=lerp(a.get("yaw", 0.0), b.get("yaw", 0.0), t))
 
 
-def sit_pose(t, sit):
-    breath = math.sin(math.tau * 1.5 * t)
-    fk = dict(sit["fk"])
-    fk["spine_02"] = (0.008 * breath, 0.0, 0.0)
-    fk["spine_03"] = (0.006 * breath, 0.0, 0.0)
-    fk["neck"] = (sit["fk"]["neck"][0] - 0.010 * breath, 0.0,
-                  math.radians(5.0) * math.sin(math.tau * t / 4.0))
-    fk["head"] = (sit["fk"]["head"][0] + 0.008 * breath, 0.0,
-                  math.radians(6.0) * math.sin(math.tau * t / 4.0))
-    return dict(sit, fk=fk)
-
-
 def frame_pose(arm, clip, frame, sit):
+    if clip == "sit":
+        for bone in arm.pose.bones:
+            bone.location, bone.rotation_quaternion = sit[bone.name]
+        return sit
     t = frame / FPS
     if clip == "idle":
         pose = idle_pose(t)
-    elif clip == "sit":
-        pose = sit_pose(t, sit)
     elif clip in AUTHORED_GAITS:
         pose = authored_pose(clip, t)
     elif clip in GAITS:
@@ -2054,8 +2050,8 @@ def legacy_clip_checks(checker, path, baseline):
         return result
     old_bin, new_bin = glb_binary(baseline), glb_binary(path)
     for name in CLIP_ORDER:
-        if name in ("walk", "turn_l", "turn_r"):
-            continue  # #1389 deliberately changes these shared gait channels.
+        if name in ("sit", "walk", "turn_l", "turn_r"):
+            continue  # #1830 replaces Sit. #1389 changed walk and turns.
         a, b = channels(old, old_bin, name), channels(new, new_bin, name)
         equal = a.keys() == b.keys()
         for key in a.keys() & b.keys():
@@ -2063,18 +2059,12 @@ def legacy_clip_checks(checker, path, baseline):
             for index,(left, right) in enumerate(zip(a[key][1:], b[key][1:])):
                 if name in ("start", "stop") and index == 1:
                     continue  # #1389 connects these values to the retuned walk endpoint.
-                tolerance = 1e-4 if name == "sit" and key[1] == "rotation" and index == 1 else 1e-5
                 equal &= len(left) == len(right) and all(
-                    abs(x-y) <= tolerance for xs, ys in zip(left, right) for x, y in zip(xs, ys))
-                if name == "sit" and key[1] == "rotation" and index == 1 and key[0] in (
-                        "hindleg_upper_L","hindleg_upper_R","hindpaw_L","hindpaw_R"):
-                    difference = max(abs(x-y) for xs,ys in zip(left,right) for x,y in zip(xs,ys))
-                    print(f"INFO legacy sit {key[0]} rotation: max quaternion component difference {difference:.9f} <= 0.000100000")
-        rule = "1e-4 for rotations; 1e-5 for all times/translations" if name == "sit" else "1e-5"
+                    abs(x-y) <= 1e-5 for xs, ys in zip(left, right) for x, y in zip(xs, ys))
         if name in ("start", "stop"):
             checker.check(equal, f"legacy {name} sampler channels/times/interpolation unchanged; walk-connected values retuned")
         else:
-            checker.check(equal, f"legacy {name} sampler times/values unchanged within {rule}")
+            checker.check(equal, f"legacy {name} sampler times/values unchanged within 1e-5")
     def calib(doc):
         return next(n["extras"]["gteki_cat"]["calib"] for n in doc["nodes"]
                     if n.get("extras", {}).get("gteki_cat"))
@@ -2187,16 +2177,16 @@ def exported_skin_checks(checker, path, snapped, baseline):
                 index = int(np.argmax(distances))
                 if distances[index] > results[region][0]:
                     results[region] = float(distances[index]),t,region_pairs[index]
-            if name in CLIP_ORDER:
+            if name in CLIP_ORDER and name != "sit":
                 displacement = max(displacement,float(np.max(np.linalg.norm(points[original]-old_skin(name,t)[correspondence],axis=1))))
         for region,region_pairs in (("shoulder/hip",pairs),("tail-root",tail_pairs)):
             worst,when,pair = results[region]
             print(f"| {region} {name} | {len(region_pairs)} | {pair[0]}/{pair[1]} | {when:.6f} | {worst*1000:.6f} |")
             checker.check(worst <= .0001+1e-8,
                           f"S1 {region} {name} worst pair {pair} t={when:.6f} s: {worst*1000:.6f} mm <= 0.1 mm")
-        if name in CLIP_ORDER:
+        if name in CLIP_ORDER and name != "sit":
             print(f"INFO legacy {name}: max skinned-vertex displacement {displacement*1000:.3f} mm vs shipped cat.glb")
-        if name in ("idle", "sit", "trot", "run"):
+        if name in ("idle", "trot", "run"):
             checker.check(displacement <= .0015,
                           f"legacy {name} max skinned-vertex displacement {displacement*1000:.3f} mm <= 1.5 mm")
 
@@ -3508,23 +3498,7 @@ def main():
                 fail("; ".join(checker.failures))
             return
 
-    pelvis = pelvis_indices(body)
-    sit_pitch = SIT_PITCH
-    while True:
-        sit = sit_setup(arm, OFF_EPS, sit_pitch)
-        apply_pose(arm, sit)
-        low = evaluated_lowest(body, pelvis)
-        if abs(low) <= PELVIS_LIMIT or sit_pitch <= SIT_PITCH_FLOOR:
-            break
-        sit_pitch -= SIT_PITCH_STEP
-    print(f"INFO sit: spine pitch {math.degrees(sit_pitch):.1f} deg, "
-          f"lowest pelvis vertex {low * 1000:+.1f} mm")
-    apply_pose(arm, sit)
-    data = kit.evaluated_paw_points(body, groups)
-    drop = -(data["hindpaw_L"][1] or 0.0)
-    for key in ("hind_L", "hind_R"):
-        x, y, z = sit["targets"][key]
-        sit["targets"][key] = (x, y, z + drop)
+    sit = sit_setup(arm, OFF_EPS)
 
     actions = {}
     for clip in CLIP_ORDER:
