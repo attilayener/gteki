@@ -45,6 +45,7 @@ function matchingFloor(store, row) {
 const key = text => text.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 const sameJa = (a, b) => key(a.ja) === key(b.ja);
 const sameEn = (a, b) => a.en && b.en && key(a.en) === key(b.en);
+const categoryNameKey = text => key(text).replace(/[\s・.'’]/gu, "");
 
 function importFloor(rows, floor, report) {
   const shops = rows.filter(row => row.kind === "shop");
@@ -83,9 +84,22 @@ function importFloor(rows, floor, report) {
   for (const row of listings) {
     const tenant = matched.get(row) ?? { ja: row.ja, en: row.en || row.ja };
     if (row.en && tenant.en === tenant.ja) tenant.en = row.en;
-    if (row.category) tenant.category ??= row.category;
+    tenant.ja ||= row.ja;
+    if (row.category) tenant.category ||= row.category;
     if (row.zone) tenant.zone_text ??= row.zone;
     if (!matched.has(row)) floor.tenants.push(tenant);
+  }
+
+  // Retained listings can use a different spelling of a name already paired
+  // above. Share the category when same-floor source spellings agree on it.
+  for (const tenant of existing) {
+    if (tenant.category) continue;
+    const ja = categoryNameKey(tenant.ja);
+    const en = categoryNameKey(tenant.en);
+    const categories = new Set(listings
+      .filter(row => row.category && ((ja && ja === categoryNameKey(row.ja)) || (en && en === categoryNameKey(row.en))))
+      .map(row => row.category));
+    if (categories.size === 1) tenant.category = [...categories][0];
   }
   return { source: listings.length, existingOnly: existing.size };
 }

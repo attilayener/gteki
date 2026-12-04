@@ -186,13 +186,13 @@ The [Brand Search](https://cp.mistore.jp/global/en/shinjuku/brand.html), [brand 
 
 Fetched 2026-12-04 JST. The Brand Search CSV, floor data JSON and ISETAN MEN'S net brand index were available. The Japanese shop and restaurant list feeds timed out (GAP). The ISETAN MEN'S net floor guide prints the rooftop label `SWING ISETAN GOLF SCHOOL`. The Men's RF row uses that exact text in its primary name field.
 
-| Floor | TSV rows | Blank categories before | Filled | UNKNOWN after | Blanks in preview floor data |
+| Floor | TSV rows | TSV blanks before → after | Preview blanks before | Preview filled | Preview UNKNOWN after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Main B1F | 198 | 0 | 0 | 0 | 76 |
-| Main 1F | 264 | 0 | 0 | 0 | 83 |
-| Men's 1F | 192 | 0 | 0 | 0 | 36 |
+| Main B1F | 198 | 0 → 0 | 76 | 17 | 59 |
+| Main 1F | 264 | 0 → 0 | 83 | 32 | 51 |
+| Men's 1F | 192 | 0 → 0 | 36 | 24 | 12 |
 
-The gaps reported in #1924 occur in the separate preview input, `stations/shinjuku/data/depato-floors.json`. The counts of categories filled and UNKNOWN above cover the tenant TSVs.
+The importer retains earlier listings in `stations/shinjuku/data/depato-floors.json`. It fills a retained listing's blank category when same-floor TSV names match after normalizing spacing and punctuation and the matching rows agree on the printed category. UNKNOWN covers retained listings with no such source match or with conflicting categories. The importer also carries the Men's RF primary name from the TSV into the preview.
 
 ### Live comparison
 

@@ -4,7 +4,9 @@
 //
 // The two E27 resources are the only inputs to the NWD-derived parts; the street context comes from PLATEAU alone,
 // filtered by the E27 exit nodes' positions. No file below is generated from OSM or field notes.
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -25,6 +27,42 @@ import { readDepatoFloors, type DepatoLayout } from "../../ikebukuro/scene/depat
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import shinjukuFloors from "../data/depato-floors.json";
 import { depatoPreviewBundle, layouts as shinjukuDepatoLayouts } from "../scene/depato.ts";
+
+it("imports an Isetan 1F category for an alternate printed name and fills the RF primary name", () => {
+  const temp = mkdtempSync(join(tmpdir(), "gteki-depato-import-"));
+  try {
+    const storeIds = ["isetan-shinjuku-main", "isetan-shinjuku-mens"];
+    const stores = structuredClone(shinjukuFloors.stores.filter(store => storeIds.includes(store.id)));
+    const main1F = stores.find(store => store.id === storeIds[0])!.floors.find(floor => floor.level === "1F")!;
+    const legacy = main1F.tenants.find(tenant => tenant.ja === "イヴ・サンローラン")!;
+    Object.assign(legacy, { category: undefined });
+    const mensRF = stores.find(store => store.id === storeIds[1])!.floors.find(floor => floor.level === "RF")!;
+    const roof = mensRF.tenants.find(tenant => tenant.en === "SWING ISETAN GOLF SCHOOL")!;
+    roof.ja = "";
+
+    const data = join(temp, "stations/shinjuku/data");
+    const importer = join(temp, "tools/depato/import-tenants.mjs");
+    mkdirSync(join(data, "depato-tenants"), { recursive: true });
+    mkdirSync(dirname(importer), { recursive: true });
+    copyFileSync(join(ROOT, "../../tools/depato/import-tenants.mjs"), importer);
+    for (const id of storeIds) {
+      const path = `depato-tenants/${id}.tsv`;
+      copyFileSync(join(ROOT, "data", path), join(data, path));
+    }
+    const output = join(data, "depato-floors.json");
+    writeFileSync(output, JSON.stringify({ stores }));
+
+    execFileSync(process.execPath, [importer]);
+
+    const actual = JSON.parse(readFileSync(output, "utf8")) as typeof shinjukuFloors;
+    const actualMain = actual.stores.find(store => store.id === storeIds[0])!.floors.find(floor => floor.level === "1F")!;
+    expect(actualMain.tenants.find(tenant => tenant.ja === legacy.ja)).toMatchObject({ category: "化粧品" });
+    const actualRoof = actual.stores.find(store => store.id === storeIds[1])!.floors.find(floor => floor.level === "RF")!;
+    expect(actualRoof.tenants).toEqual([{ ...roof, ja: "SWING ISETAN GOLF SCHOOL" }]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 it("reads version-1 depato tenant metadata and prints the preview floor inventory", () => {
   const [store] = shinjukuFloors.stores;
