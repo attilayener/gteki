@@ -405,9 +405,21 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
                 float panel = vInteriorJoint.x * (column ? 4. : 2.);
                 finish = enamelPanels(panel, deckHeight, vec3(.86, .77, .65)) * wash * (1. + .25 * light.r);
                 if (column) {
-                  float joint = jointLine((deckHeight - .225) / .60, .005);
                   float contact = 1. - smoothstep(0., .09, deckHeight);
-                  finish *= 1. - .16 * joint - .16 * contact;
+                  ${preview ? `
+                    vec2 tile = vec2(vInteriorJoint.x * 8., (deckHeight - .225) / .45);
+                    float grout = max(jointLine(tile.x, .012), jointLine(tile.y, .012));
+                    float bevel = max(jointLine(tile.x - .026, .008), jointLine(tile.y - .026, .008));
+                    float variation = fract(dot(mod(floor(tile), vec2(17., 19.)), vec2(.237, .381)));
+                    vec3 stone = vec3(.64, .65, .63) * (.90 + .18 * variation);
+                    float plinth = 1. - smoothstep(.225 - aa, .225 + aa, deckHeight);
+                    float faceLight = .92 + .08 * dot(N.xz, vec2(.8, .6));
+                    finish = mix(stone, vec3(.27, .285, .28), plinth) * wash * faceLight * (1. + .25 * light.r)
+                      * (1. - .31 * grout + .13 * bevel - .16 * contact);
+                  ` : `
+                    float joint = jointLine((deckHeight - .225) / .60, .005);
+                    finish *= 1. - .16 * joint - .16 * contact;
+                  `}
                 }
               ` : ""}
               ${surface === "floor" ? `
@@ -421,12 +433,8 @@ export function undergroundLook(layout: Layout, emitters: UndergroundEmitter[], 
               ${surface === "ceiling" ? "finish *= vec3(1.04, 1.02, 1.) * (.75 + .25 * light.r) * (1. - seam);" : ""}
               outgoingLight = finish + min(outgoingLight, vec3(1.)) * .045;
               ${preview && surface === "floor" ? `
-                float trofferPool = smoothstep(.46, .51, light.r);
-                outgoingLight += diffuseColor.rgb * (-.05 + .86 * light.r + .88 * trofferPool) * vec3(.96, 1., 1.05);
-                vec2 landingOffset = vInteriorPoint.xz - vec2(-19.59, -116.48);
-                vec2 landingAxes = vec2(dot(landingOffset, vec2(.277, .961)), dot(landingOffset, vec2(.961, -.277)));
-                float landingWash = 1. - smoothstep(.1, 1., length(landingAxes / vec2(2.4, 1.05)));
-                outgoingLight += landingWash * vec3(.30, .23, .15) * (1. - seam);
+                // The deck atlas already supplies soft troffer fill. Keep satin and the reflected strip separate from it.
+                outgoingLight += sheen * ivory * (1. - seam);
               ` : ""}
               ${reflectFloor ? `
                 if (abs(deckHeight) < .02 && flatFloor) {
