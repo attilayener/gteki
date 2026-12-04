@@ -1900,9 +1900,9 @@ export class App {
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
-    const card = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
+    const card: ReturnType<typeof guideCardText> = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
-      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true });
+      : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(), name: this.destinationLabel(), t: this.t, lang: this.s.lang, next: true, keepDistance: this.explorer.previewNext });
     const instruction = el("div", "hud-instruction");
     const line = el("span", "guide-card-line", card.line);
     instruction.append(line);
@@ -1913,7 +1913,14 @@ export class App {
       if (!card.detail && !overflow) return;
       const button = el("button", "hud-instruction guide-card");
       button.setAttribute("aria-expanded", "false");
-      const label = el("span", "guide-card-line", card.line);
+      const label = el("span", "guide-card-line");
+      const distanceIndex = card.distance === undefined ? -1 : card.line.indexOf(card.distance);
+      const compactLabel = card.distance === undefined ? [card.line] : [
+        el("span", "guide-card-action", card.line.slice(0, distanceIndex)),
+        el("span", "guide-card-distance", card.distance),
+        el("span", "guide-card-action", card.line.slice(distanceIndex + card.distance.length)),
+      ];
+      label.append(...compactLabel);
       const icon = el("span", "guide-card-icon", "ⓘ");
       icon.setAttribute("role", "img");
       icon.setAttribute("aria-label", this.t.dataNotes);
@@ -1921,7 +1928,7 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.textContent = open ? card.detail ?? card.line : card.line;
+        label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel));
       });
       instruction.replaceWith(button);
     });

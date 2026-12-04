@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import type * as T from "three";
+import type { DepatoLayout } from "./layout.ts";
+
+type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
+const styles: Record<string, Style> = {
+  "isetan-shinjuku-main": ["#1F5D4A", "#fff4db", "#463026", "cosmetics", ["ジバンシイ", "ボナベンチュラ", "アルビオン"]],
+  "isetan-shinjuku-mens": ["#B08D57", "#464344", "#292628"],
+  "takashimaya-shinjuku": ["#B5374F", "#fff0e2", "#603a3e"],
+  "shinjuku-marui-main": ["#E2472B", "#f8f5f0", "#252222"],
+  "shinjuku-marui-annex": ["#E2472B", "#f8f5f0", "#252222"],
+  "lumine-1-shinjuku": ["#3C8DBC", "#dddfe4", "#4b5962"],
+  "lumine-2-shinjuku": ["#2F9C95", "#dddfe4", "#405954"],
+  "lumine-est-shinjuku": ["#F0705A", "#fffaf3", "#563935", "arcade", ["LILY BROWN"]],
+  "newoman-shinjuku": ["#C9A227", "#fff5de", "#826044"],
+  "seibu-ikebukuro": ["#1E4FA3", "#e6ddcd", "#443c36"],
+  "tobu-ikebukuro": ["#7A2E3A", "#e6ddcd", "#513039"],
+  "sunshine-city-alpa": ["#F2B400", "#fff0cd", "#694b36", "concourse"],
+  "sunshine-city-world-import-mart": ["#1AA5C8", "#e0e7e9", "#435261", "attractions"],
+  "sunshine-city-60": ["#2D3A8C", "#5b5551", "#362e30", "observatory"],
+  "odakyu-shinjuku": ["#70548D", "#e6ddcd", "#4c3b54"],
+  "keio-shinjuku": ["#A33C75", "#e6ddcd", "#55364a"],
+  "lumine-ikebukuro": ["#4E7240", "#e0e4da", "#44533b"],
+  "esola-ikebukuro": ["#A75531", "#f1ded0", "#533a32"],
+  "ikebukuro-parco": ["#387675", "#e5e3da", "#3d514f"],
+  "ikebukuro-pparco": ["#675898", "#e6e1ea", "#49405d"],
+};
+
+export function retailStyle(id: string): Style {
+  return styles[id] ?? ["#1F5D4A", "#f4e6ce", "#4d3930"];
+}
+
+export function fasciaHeight(clear: number) {
+  return Math.min(2.3, clear - 0.55);
+}
+
+export function buildFrontageDisplay(
+  THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
+  bays: { x: number; z: number; facing: number; listing?: number }[],
+) {
+  const [accent, counter, trim, signature] = style;
+  const illustrated = floor.level === "1F" ? signature : undefined;
+  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[] = [];
+  const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
+  const fasciaY = fasciaHeight(clear);
+  const span = width - 0.16;
+  const fasciaSpan = Math.min(1.8, span);
+  bays.forEach(({ x, z, facing, listing }, i) => {
+    const tenant = listing === undefined ? undefined : floor.tenants[listing];
+    const category = `${tenant?.category ?? ""} ${tenant?.zone_text ?? ""} ${floor.category}`;
+    const food = /food|sweets|食品|菓子|弁当|惣菜|青果|和洋酒|生鮮/i.test(category);
+    const dining = !food && /restaurants|レストラン|飲食/i.test(category);
+    const fashion = !food && !dining && illustrated !== "cosmetics" &&
+      (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category));
+    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
+      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
+    box(0, 0.45, 0, 1.04, 0.9, span, counter);
+    box(0, 0.925, 0, 1.08, 0.05, span, trim);
+    box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
+    box(0.43, fasciaY, 0, 0.08, 0.46, fasciaSpan, illustrated === "arcade" ? accent : trim);
+    const column = Math.min(span / 2 - 0.07, fasciaSpan / 2);
+    for (const dz of [-column, column]) {
+      box(0.43, (0.95 + fasciaY) / 2, dz, 0.06, fasciaY - 0.95, 0.045, trim);
+    }
+    if (food) {
+      box(-0.43, 1.44, 0, 0.05, 0.72, fasciaSpan * 0.83, "#ffe2af");
+      box(0.07, 1.018, -span * 0.23, 0.35, 0.14, fasciaSpan * 0.31, goods[(i + 1) % goods.length]!);
+      box(-0.11, 1.07, span * 0.19, 0.4, 0.24, fasciaSpan * 0.36, goods[(i + 2) % goods.length]!);
+    } else if (dining) {
+      box(-0.43, fasciaY / 2, 0, 0.07, fasciaY, fasciaSpan, trim);
+      box(-0.38, 1.12, -span * 0.15, 0.04, 1.9, 0.58, "#e6bc88");
+      box(0.27, 1.16, span * 0.27, 0.045, 0.34, 0.27, "#f3eadf");
+    } else if (fashion) {
+      box(-0.42, 1.57, 0, 0.05, 1.16, fasciaSpan * 0.87, "#fdf0da");
+      box(0.14, 1.81, 0, 0.06, 0.04, fasciaSpan * 0.88, trim);
+      for (const side of [-1, 1]) box(0.13, 1.55, side * fasciaSpan * 0.2, 0.045, 0.49, 0.27, goods[(i + side + goods.length) % goods.length]!);
+      if (illustrated === "arcade" && width === 4) {
+        const portal = i % 2 === 0 ? 3 : 6;
+        box(-0.37, 2.53, 0, 0.14, 0.14, portal, accent);
+        for (const side of [-1, 1]) box(-0.37, 1.3, side * (portal / 2 - 0.07), 0.14, 2.6, 0.14, counter);
+      }
+    } else {
+      box(-0.44, 1.47, 0, 0.05, 0.88, fasciaSpan * 0.75, illustrated === "concourse" ? "#c4e1da" : "#e2f4ef");
+      box(-0.405, 1.48, 0, 0.026, 0.62, fasciaSpan * 0.47, "#a1b9bd");
+      box(0.14, 1.06, -span * 0.19, 0.19, 0.22, 0.19, goods[i % goods.length]!);
+      box(0.16, 1.02, span * 0.17, 0.27, 0.14, 0.27, "#d5a977");
+    }
+  });
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const normal = geometry.getAttribute("normal");
+  const shade = Array.from({ length: normal.count }, (_, i) => {
+    const value = normal.getY(i) > 0 ? 1 : normal.getZ(i) !== 0 ? 0.72 : 0.88;
+    return [value, value, value];
+  }).flat();
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(shade, 3));
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  const mesh = new THREE.InstancedMesh(geometry, material, boxes.length);
+  const matrix = new THREE.Matrix4(), color = new THREE.Color();
+  boxes.forEach(({ x, y, z, w, h, d, color: hex }, i) => {
+    mesh.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z));
+    mesh.setColorAt(i, color.set(hex));
+  });
+  mesh.computeBoundingSphere();
+  return mesh;
+}

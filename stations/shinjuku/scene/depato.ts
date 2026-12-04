@@ -34,18 +34,21 @@ export const layouts = rollout.stores.map(row => {
   const street = row.entrance.elevation;
   const elevations: Record<string, number> = { "1F": street, ...(roof === undefined ? {} : { RF: roof }) };
   let floors = fullStore || odakyuOrKeio || roof !== undefined ? store.floors : store.floors.filter(f => f.level === "1F" || f.level === "B1");
-  if (row.id === "isetan-shinjuku-main") {
-    // Keep the authored 1F frontage count while the source directory includes more listings.
-    floors = floors.map(f => f.level === "1F" ? { ...f, tenants: f.tenants.slice(0, 191) } : f);
-  }
+  const paidListings: Record<string, number> = {};
   if (lumineStores.has(row.id)) {
     floors = store.floors.filter((f, i, rows) => rows.findIndex(other => other.level === f.level) === i);
     if (row.id === "newoman-shinjuku") {
       // The three station areas are directory entries on 2F, including the paid-side listing.
       floors = floors.map(f => {
         if (f.level !== "2F") return f;
-        const labels = store.floors.filter(other => other.level === f.level).map(other => other.label);
-        return { ...f, label: { ja: labels.map(l => l.ja).join(" / "), en: labels.map(l => l.en).join(" / ") } };
+        const sections = store.floors.filter(other => other.level === f.level);
+        const paid = sections.find(section => section.label.en === "Inside ticket gates")!;
+        paidListings[f.level] = paid.tenants.length;
+        return { ...f,
+          label: { ja: sections.map(s => s.label.ja).join(" / "), en: sections.map(s => s.label.en).join(" / ") },
+          tenants: [...sections.filter(s => s !== paid), paid].flatMap(s =>
+            s.tenants.map(tenant => ({ ...tenant, zone_text: tenant.zone_text ?? s.label.en }))),
+        };
       });
       // Both mezzanine flights need headroom above their lower runs.
       elevations.M2 = elevations["1F"]! + 3.2;
@@ -80,6 +83,7 @@ export const layouts = rollout.stores.map(row => {
     sourceId: row.sourceTile,
     elevations,
     circulation: row.circulation,
+    paidListings,
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });
@@ -104,19 +108,6 @@ export const layouts = rollout.stores.map(row => {
     const onCrossAisle = x > crossAisleLeft && x < crossAisleRight && Math.abs(z - crossAisleZ) < 2.4;
     return !onEntry && !onCrossAisle;
   });
-  if (row.id === "isetan-shinjuku-main") {
-    // Four double-sided rows east of the escalators, with 2.8 m between rows.
-    // Leave both ends open and break each row at the 4 m cross-aisle.
-    const width = 1.5;
-    const pitch = 1.55;
-    const nearToFar = [-495, -517.55].flatMap(start =>
-      Array.from({ length: 12 }, (_, i) => start - width / 2 - i * pitch));
-    const positions = [470, 475, 480, 485].flatMap(center =>
-      [-1, 1].flatMap(facing => (facing < 0 ? nearToFar : [...nearToFar].reverse()).map(z =>
-        ({ x: center + facing * 0.55, z, facing }))));
-    const floor = layout.floors.find(f => f.level === "1F")!;
-    layout.floorBays = { "1F": { width, positions: positions.slice(0, floor.tenants.length) } };
-  }
   return layout;
 });
 
@@ -297,6 +288,10 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
   return {
     ...scene,
     walkable: [...scene.walkable, ...pavement],
+    insideIllustrativeInterior(position) {
+      for (const interior of interiors.values()) if (interior.occupies(position)) return true;
+      return false;
+    },
     approach(position) {
       scene.approach?.(position);
       for (const i of pending) {

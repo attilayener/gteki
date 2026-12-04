@@ -21,11 +21,12 @@ const signFaces = signSpecs.flatMap(sign => {
 });
 const opening = openingsFile.openings.find(o => o.polygon_ids.includes(placements.portal))!;
 const sourceColumn = columnsFile.columns.find(c => c.id === "col_035")!;
-const names = ["column", "cove", "lightbox", "shopfront"] as const;
+const roundColumn = columnsFile.columns.find(c => c.id === "col_244")!;
+const names = ["column", "column-round", "cove", "lightbox", "shopfront"] as const;
 const deg = Math.PI / 180;
 
 async function install(
-  ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[],
+  ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[], env: Three.Texture,
 ) {
   const { THREE, quality } = ctx;
   const loader = new GLTFLoader();
@@ -60,6 +61,13 @@ async function install(
     owned.add(m);
     for (const map of [m.map, m.aoMap, m.emissiveMap, m.normalMap, m.roughnessMap, m.metalnessMap]) {
       if (map) owned.add(map);
+    }
+    if (m.name === "gteki_central_plinth") {
+      // The station hemisphere is deliberately dim because the surveyed surfaces carry a lightmap.
+      // Light the new finish from the station's fixture environment and keep the GLB's baked AO.
+      m.envMap = env;
+      m.envMapIntensity = 4;
+      continue;
     }
     m.roughness = Math.max(m.roughness, .56);
     m.envMapIntensity = 0;
@@ -120,9 +128,11 @@ async function install(
     };
     for (const id of zone.columns) {
       const c = columnsFile.columns.find(c => c.id === id)!;
-      place("column", pose(at(c.centre[0]!, c.centre[1]!, c.base_z), yaw(c.rotation_deg * deg),
-        (c.width + .04) / (sourceColumn.width + .04), c.height / sourceColumn.height,
-        (c.depth + .04) / (sourceColumn.depth + .04)));
+      const round = c.shape === "round";
+      const source = round ? roundColumn : sourceColumn;
+      place(round ? "column-round" : "column", pose(at(c.centre[0]!, c.centre[1]!, c.base_z), yaw(c.rotation_deg * deg),
+        (c.width + .04) / (source.width + .04), c.height / source.height,
+        (c.depth + .04) / (source.depth + .04)));
     }
     const beam = -20 * deg;
     for (const [i, j, top] of zone.fixtures as [number, number, number][]) {
@@ -180,6 +190,11 @@ async function install(
           const infill = new THREE.PlaneGeometry(bay.width + .024, bay.height + .024)
             .translate(0, bay.height / 2, .028);
           add(new THREE.Mesh(infill, finish), bayMount);
+        } else {
+          // Meet the recessed display soffit at the top of each surveyed window.
+          const header = new THREE.PlaneGeometry(bay.width + .024, .14)
+            .translate(0, bay.height - .058, .028);
+          add(new THREE.Mesh(header, finish), bayMount);
         }
       }
       const spill = new THREE.PlaneGeometry(quality === "high" ? 9.2 : 7.2, 6.8, 12, 12)
