@@ -39,7 +39,8 @@
       "kind": "node",
       "node": "c_g2",
       "headingDeg": 0,
-      "expect": "Ikebukuro passage and station features at c_g2 are visible."
+      "pitch": 0.16,
+      "expect": "Ikebukuro passage and station features at c_g2 are visible; the JR Central 2 Gate sign panel clears the top bar."
     },
     {
       "id": "ike-w_c",
