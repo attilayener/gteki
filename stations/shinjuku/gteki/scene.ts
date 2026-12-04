@@ -27,7 +27,7 @@ import { loadShopKit, type LoadedShopKit, type Opening, type Shop } from "../../
 import type { KitManifest } from "../../ikebukuro/scene/kit.ts";
 import { createTrainSound } from "./train-sound.ts";
 import { createEscalatorSound } from "./escalator-sound.ts";
-import { crowdEdges } from "./explorer-crowd.ts";
+import { crowdEdges, EXIT_1_OPENING_WALK } from "./explorer-crowd.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
@@ -741,7 +741,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       timeBand, [], crowdInterior && contactShadow(.43, .48), options.exitLook && exitDressing(built.escalators), ctx.previewNext,
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
       source => { forEachCommuterUpperBody = source; },
-      ctx.previewNext ? { id: "e:b503c7d9461a4f239a60bbd4011022e9", forward: false } : undefined)
+      ctx.previewNext ? EXIT_1_OPENING_WALK : undefined)
     : null;
   if (crowd) {
     if (crowdInterior) {

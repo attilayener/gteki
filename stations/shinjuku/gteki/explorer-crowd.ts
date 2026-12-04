@@ -14,6 +14,12 @@ const WALK_MODES: readonly string[] = ["walk", "stairs", "ramp", "gate"];
 /** Half-width of the constant lane per mode (m). The crowd keeps 0.2 m of it as shoulder room: 0.6 / 0.25. */
 const HALF_WIDTH_M: Record<string, number> = { walk: 0.8, stairs: 0.45, ramp: 0.8, gate: 0.8 };
 
+export const EXIT_1_OPENING_WALK = {
+  id: "e:b503c7d9461a4f239a60bbd4011022e9",
+  forward: false,
+  inCorridor: ({ x, z }: { x: number; z: number }) => z >= -212 && z <= -199 && Math.abs(x + 59.5) < 1,
+};
+
 /**
  * The walkable part of `bundle` as `buildCrowd` input: mode/verification/closure/presence filtered edges and
  * one constant lane each. Shinjuku's edge polylines carry no heights (`z: null`), which `buildCrowd` would
