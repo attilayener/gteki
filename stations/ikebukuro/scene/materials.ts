@@ -632,7 +632,7 @@ function beyondMaterial(THREE: ThreeNS) {
 /** Interior visible through the two Central survey caps, with the cap still writing its own depth. */
 function centralMouthMaterial(THREE: ThreeNS, distantView = false) {
   const m = new THREE.MeshBasicMaterial({ side: roleSide(THREE, "portal_beyond"), fog: false,
-    transparent: distantView, depthWrite: !distantView });
+    alphaHash: distantView });
   m.onBeforeCompile = (sh) => {
     const varyings = "varying vec2 vBand; varying vec3 vWorldP; varying vec4 vMouth;";
     sh.vertexShader = sh.vertexShader
@@ -754,6 +754,7 @@ export interface StationMaterials {
   byRole: Record<string, THREE_NS.Material> & { light_fixtures: THREE_NS.MeshBasicMaterial };
   setCentralWallFinish(): void;
   centralEastApproach(): (enabled: boolean) => void;
+  centralWestViewMaterial(): THREE_NS.MeshBasicMaterial;
   setLightmap(tex: THREE_NS.Texture | null, intensity: number): void;
   dispose(): void;
 }
@@ -843,7 +844,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     // opening's own floor and ceiling heights, ray-traced per pixel behind the opening (no geometry, no
     // layout claims), so it reads as "the station continues" with parallax instead of a flat bright wall.
     portal_beyond: beyondMaterial(THREE),
-    ...(previewNext ? { central_mouth: centralMouthMaterial(THREE), central_west_view: centralMouthMaterial(THREE, true) } : {}),
+    ...(previewNext ? { central_mouth: centralMouthMaterial(THREE) } : {}),
   };
   return {
     byRole,
@@ -856,6 +857,9 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
       return enabled => {
         for (const patch of patches) patch(enabled);
       };
+    },
+    centralWestViewMaterial() {
+      return centralMouthMaterial(THREE, true);
     },
     setLightmap(t, intensity) {
       for (const m of lit) {

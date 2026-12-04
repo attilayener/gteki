@@ -917,14 +917,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(mouths);
   }
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env, centralLook?.ceilingLift);
-  const westView = ctx.previewNext ? centralWestView(THREE, mats.byRole.central_west_view!) : null;
-  const westViewDepth = westView ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : null;
-  if (westView && westViewDepth) {
-    westViewDepth.allowOverride = false;
-    westView.userData.gteki_gtao_twin = westViewDepth;
-    extra.push(westView);
-    root.add(westView);
-  }
+  let westView: ReturnType<typeof centralWestView> | undefined;
+  let westViewDepth: THREE_NS.MeshBasicMaterial | undefined;
   const setCentralEastApproach = ctx.previewNext ? mats.centralEastApproach() : undefined;
   let centralEastActive = false;
   const viewDirection = new THREE.Vector3();
@@ -1021,12 +1015,21 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
           setCentralEastApproach(active);
           centralEastActive = active;
         }
+        const facing = -.927 * viewDirection.x - .375 * viewDirection.z;
+        const across = Math.abs(-.375 * x + .927 * z + 53);
+        const opacity = THREE.MathUtils.smoothstep(x, 5, 24) *
+          (1 - THREE.MathUtils.smoothstep(across, 6, 13)) * THREE.MathUtils.smoothstep(facing, .55, .83);
+        if (opacity > 0 && !westView) {
+          westView = centralWestView(THREE, mats.centralWestViewMaterial());
+          westViewDepth = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+          westViewDepth.allowOverride = false;
+          root.userData.gteki_gtao_depth_twins.push({ mesh: westView, twin: westViewDepth, original: westView.material });
+          extra.push(westView);
+          root.add(westView);
+        }
         if (westView) {
-          const facing = -.927 * viewDirection.x - .375 * viewDirection.z;
-          const across = Math.abs(-.375 * x + .927 * z + 53);
-          westView.material.opacity = THREE.MathUtils.smoothstep(x, 5, 24) *
-            (1 - THREE.MathUtils.smoothstep(across, 6, 13)) * THREE.MathUtils.smoothstep(facing, .55, .83);
-          westView.visible = westView.material.opacity > 0;
+          westView.material.opacity = opacity;
+          westView.visible = opacity > 0;
         }
       }
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
@@ -1084,6 +1087,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       }
       crowd.dispose();
       mats.dispose();
+      westView?.material.dispose();
       westViewDepth?.dispose();
       centralLook?.lamps.dispose();
       centralLook?.joints.dispose();
