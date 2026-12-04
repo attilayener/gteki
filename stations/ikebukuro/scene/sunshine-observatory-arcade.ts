@@ -270,7 +270,7 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   const signs = [
     { at: plan.plazaExit, turn: Math.atan2(0.835, 0.55), width: 2.4, y: 2.82 },
     { at: plan.towerOpening, turn: Math.atan2(0.835, 0.55), width: 2.25, y: 2.43 },
-    { at: [liftX - 0.65, liftZ + 0.36], turn: Math.PI, width: 1.15, y: 1.95 },
+    { at: [liftX - 0.65, liftZ + 0.23], turn: Math.PI, width: 1.15, y: 1.95 },
   ].map(({ at, turn, width, y }) => {
     const plane = new THREE.PlaneGeometry(width, width / 4);
     const g = plane.toNonIndexed();
