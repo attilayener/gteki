@@ -553,15 +553,15 @@ function buildSunshineLobby(ctx: SceneContext, base: number) {
   const stone = document.createElement("canvas");
   stone.width = stone.height = 256;
   const tile = stone.getContext("2d")!;
-  tile.fillStyle = "#c0af99";
+  tile.fillStyle = "#a99d8e";
   tile.fillRect(0, 0, 256, 256);
-  for (const [i, tint] of ["#e5d8c6", "#ebdfcd", "#e8dac7", "#e3d6c2"].entries()) {
+  for (const [i, tint] of ["#cbc2b5", "#d2c9bc", "#cec5b8", "#c9c0b3"].entries()) {
     const x = (i % 2) * 128, y = Math.floor(i / 2) * 128;
     const gradient = tile.createLinearGradient(x, y, x + 128, y + 128);
     gradient.addColorStop(0, tint);
-    gradient.addColorStop(1, "#eae0d0");
+    gradient.addColorStop(1, "#d8cfc2");
     tile.fillStyle = gradient;
-    tile.fillRect(x + 1, y + 1, 127, 127);
+    tile.fillRect(x + 2, y + 2, 126, 126);
   }
   const floorMap = new THREE.CanvasTexture(stone);
   floorMap.colorSpace = THREE.SRGBColorSpace;
@@ -582,7 +582,7 @@ function buildSunshineLobby(ctx: SceneContext, base: number) {
       float pool = exp(-8.0 * dot(offset, offset));
       float grazing = 1.0 - max(normalize(lobbyView).y, 0.0);
       diffuseColor.rgb *= 0.95 + 0.045 * pool;
-      diffuseColor.rgb += vec3(1.0, 0.92, 0.8) * pool * (0.012 + 0.022 * grazing * grazing);
+      diffuseColor.rgb += vec3(1.0, 0.96, 0.9) * pool * (0.012 + 0.022 * grazing * grazing);
     `);
   };
   batch([new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2)
@@ -601,15 +601,17 @@ function buildSunshineLobby(ctx: SceneContext, base: number) {
   ink.fillText("OFFICE DIRECTORY", 445, 76);
   ink.fillStyle = "#cdb694";
   ink.fillRect(43, 111, 938, 3);
-  for (const [i, [level, tenant]] of [["18F", "Aonagi Studio"], ["27F", "Kasane Design"], ["36F", "Koharu Research"]].entries()) {
+  const observatoryFloor = floorStores.find(store => store.id === stores[0].id)!.floors.find(floor => floor.level === "60F")!;
+  ink.fillStyle = "#e1cba4";
+  ink.font = "600 39px sans-serif";
+  ink.fillText(observatoryFloor.level, 45, 179);
+  ink.fillStyle = "#f3ebde";
+  ink.font = "500 42px sans-serif";
+  ink.fillText(`${observatoryFloor.label.ja}  /  ${observatoryFloor.label.en}`, 211, 179);
+  for (let i = 0; i < 3; i++) {
     const y = 179 + i * 82;
-    ink.fillStyle = "#e1cba4";
-    ink.font = "600 39px sans-serif";
-    ink.fillText(level!, 45, y);
-    ink.fillStyle = "#f3ebde";
-    ink.font = "500 42px sans-serif";
-    ink.fillText(tenant!, 211, y);
     ink.fillStyle = "#637065";
+    if (i > 0) ink.fillRect(45, y - 17, 370, 10);
     ink.fillRect(43, y + 22, 938, 2);
   }
   ink.fillStyle = "#514b43";
