@@ -4,15 +4,41 @@ import { readFileSync } from "node:fs";
 import type { SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { enuToRenderer } from "../../../packages/geo/src/index.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { depatoFrontages } from "../../ikebukuro/scene/depato/layout.ts";
+import { buildTenantSigns } from "../../ikebukuro/scene/depato/tenant-signs.ts";
 import graph from "../gteki/graph.json";
 import pois from "../gteki/pois.json";
 import manifest from "../gteki/station.json";
 import tenants from "../gteki/tenants.json";
 import { depatoPreviewBundle, layouts } from "./depato.ts";
+
+it("fits the sourced OFFICINE UNIVERSELLE BULY sign on both faces at word boundaries", () => {
+  const name = "OFFICINE UNIVERSELLE BULY";
+  const lines: string[] = [];
+  const widths: [number, number][] = [];
+  const paint = {
+    font: "",
+    measureText(text: string) {
+      return { width: text.length * Number.parseFloat(this.font.split(" ")[1]!) * 0.75 };
+    },
+    fillText(text: string, _x: number, _y: number, width: number) {
+      lines.push(text);
+      widths.push([this.measureText(text).width, width]);
+    },
+  };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => paint }) });
+  try {
+    buildTenantSigns(THREE, "1F", 2, 4, [{ x: 0, z: 0, facing: 1, dressed: true, listing: 0 }],
+      [{ ja: name, en: name }], 2, 2, true, false, true);
+    expect(lines).toEqual(["OFFICINE", "UNIVERSELLE BULY", "OFFICINE", "UNIVERSELLE BULY"]);
+    for (const [measured, available] of widths) expect(measured).toBeLessThanOrEqual(available);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it("places all sourced NEWoMan 1F names on dressed frontages within the phone-low budget", () => {
   const station = parseStationFiles(manifest, graph, pois, tenants);

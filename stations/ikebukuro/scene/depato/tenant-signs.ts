@@ -8,7 +8,7 @@ import type { depatoFrontages } from "./layout.ts";
 export function buildTenantSigns(
   THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: ReturnType<typeof depatoFrontages>["counters"],
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY, fragranceFasciaY = showcaseFasciaY,
-  uniform = false, lumine = false,
+  uniform = false, lumine = false, spaceOnly = false,
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
   const retail = uniform || bays.some(bay => bay.kind !== undefined);
@@ -48,12 +48,12 @@ export function buildTenantSigns(
     };
     const endPrimary = bay.kind ? 28 : 37;
     const wrapEnd = end && measure(name.ja, endPrimary) > maxWidth - padding;
-    const primary = uniform ? 40 : end ? (wrapEnd ? 22 : endPrimary) : bay.kind ? 32 : showcase ? 46 : 28;
+    let primary = uniform ? 40 : end ? (wrapEnd ? 22 : endPrimary) : bay.kind ? 32 : showcase ? 46 : 28;
     const secondary = uniform || end || bay.kind || name.en === name.ja ? "" : name.en;
     let names = [name.ja];
     if (wrapEnd || ((uniform || !showcase && !secondary) && measure(name.ja, primary) > maxWidth - padding)) {
       let best = measure(name.ja, primary);
-      const breaks = end ? /(?<=・)\s*|\s+/gu : /\s+|(?=[(（【「［])|(?<=[)）】」］])/gu;
+      const breaks = spaceOnly ? / +/gu : end ? /(?<=・)\s*|\s+/gu : /\s+|(?=[(（【「［])|(?<=[)）】」］])/gu;
       for (const { index } of name.ja.matchAll(breaks)) {
         const pair = [name.ja.slice(0, index).trimEnd(), name.ja.slice(index).trimStart()];
         const widest = Math.max(...pair.map(text => measure(text, primary)));
@@ -62,7 +62,9 @@ export function buildTenantSigns(
           best = widest;
         }
       }
-      if (end && best > maxWidth - padding) {
+      if (spaceOnly && best > maxWidth - padding) {
+        primary = Math.floor(primary * (maxWidth - padding) / best);
+      } else if (end && best > maxWidth - padding) {
         const chars = [...name.ja];
         const middle = Math.ceil(chars.length / 2);
         const pair = [chars.slice(0, middle).join(""), chars.slice(middle).join("")];

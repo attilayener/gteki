@@ -52,7 +52,7 @@ const newomanTreatments: DepatoInput["floorTreatments"] = {
     palette: {
       accent: "#526a65",
       band: "#c7d6d0",
-      floor: "dark-concrete",
+      floor: "warm-grey",
     },
     display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
     // The east door opens between the coffee counter and the stair approach.
