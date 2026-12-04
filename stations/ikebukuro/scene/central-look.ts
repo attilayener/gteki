@@ -36,7 +36,8 @@ const k2Bands = [
 ];
 
 // Two continuous surveyed soffits run 0.245 m below the surrounding Central
-// ceiling. Join them to the main ceiling in the preview and feather their ends.
+// ceiling. Their long western triangles need a full lift at both ends to meet
+// the adjoining tile grid. Feather the separate transition at the east end.
 const soffitCos = Math.cos(23.3 * Math.PI / 180), soffitSin = Math.sin(23.3 * Math.PI / 180);
 function ceilingLift(x: number, y: number, z: number) {
   const u = soffitCos * x - soffitSin * y, v = soffitSin * x + soffitCos * y;
@@ -45,7 +46,8 @@ function ceilingLift(x: number, y: number, z: number) {
   const inStrip = u >= 19.08 ? v >= 47.99 && v < 65.81
     : (v > 53.11 && v < 54.44) || (v > 59.31 && v < 60.72);
   if (!inStrip || Math.abs(z - soffit) >= .035) return 0;
-  const taper = Math.max(0, Math.min(1, (u + 77.75) / 2, (20.44 - u) / 1.34));
+  if (u < -77.75) return 0;
+  const taper = Math.max(0, Math.min(1, (20.44 - u) / 1.34));
   return taper * (.245 + ramp * .00094);
 }
 
@@ -337,10 +339,11 @@ ${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), 
         .replace("#include <opaque_fragment>", `
 float gtBlend = gtCentralBlend();
 if (gtBlend > 0.0) {
-  ${role === "ceiling" ? `// Share the same warm diffuse fill across both quality tiers.
-  float gtEastFill = .07 * smoothstep(.62, .84, vCentralUVW.x);
-  vec3 gtCream = diffuseColor.rgb * (vec3(.80, .72, .62) + gtEastFill);
-  outgoingLight = mix(outgoingLight, max(outgoingLight, gtCream), gtBlend);` : `
+  ${role === "ceiling" ? `// Preserve the tile texture in a neutral-white diffuse fill on both tiers.
+  const vec3 luma = vec3(.2126, .7152, .0722);
+  float gtEastFill = .045 * smoothstep(.62, .84, vCentralUVW.x);
+  float gtWhite = dot(diffuseColor.rgb, luma) * (.87 + gtEastFill);
+  outgoingLight = mix(outgoingLight, vec3(max(dot(outgoingLight, luma), gtWhite)), gtBlend);` : `
   vec3 uvw = vCentralUVW;
   float gtPool = texture(centralLamps, uvw).r;
   // Linear fixture-white tint from the bake's 4000 K emitter.
