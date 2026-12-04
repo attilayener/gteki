@@ -218,7 +218,7 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
   if (weight > 0.0) {
     vec2 uv = centralInset + vec2(local.x, 1.0 - local.y) * (1.0 - 2.0 * centralInset);
     vec3 baked = texture2D(centralAtlas, uv).rgb;
-    light += weight * (.28 * albedo * baked - .10 * light);
+    light += weight * (.54 * albedo * baked - .12 * light);
   }
   return light;
 }`;
