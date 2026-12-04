@@ -27,6 +27,7 @@ const deg = Math.PI / 180;
 
 async function install(
   ctx: SceneContext, root: Three.Group, roles: ReadonlyMap<string, Three.Mesh[]>, walkable: Three.Object3D[], env: Three.Texture,
+  ceilingLift: ((x: number, y: number, z: number) => number) | undefined,
 ) {
   const { THREE, quality } = ctx;
   const loader = new GLTFLoader();
@@ -138,6 +139,7 @@ async function install(
     for (const [i, j, top] of zone.fixtures as [number, number, number][]) {
       const point = at(i * 2.4 * Math.cos(beam) - j * 3 * Math.sin(beam),
         i * 2.4 * Math.sin(beam) + j * 3 * Math.cos(beam), top);
+      point.y += ceilingLift?.(point.x, -point.z, top) ?? 0;
       const mount = pose(point, yaw(beam));
       place("cove", mount.clone().multiply(translate(0, -sourceColumn.height, 0)));
       cut(mount, new THREE.Vector3(-.72, -.09, -.273), new THREE.Vector3(.72, .035, .273), ["ceiling", "light_fixtures"]);

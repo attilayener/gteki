@@ -5,19 +5,23 @@ import { buildStationLookFields, wallCreaseGLSL, type StationLookEmitter, type S
 import type { FloorIndex } from "./geomattrs.ts";
 import { SLEEVE_MARGIN_M, type Column } from "./kit_columns.ts";
 import type { SignLayout } from "./signs.ts";
+import placements from "./central-kit-placements.json";
 
-// ENU metres, with Ikebukuro's absolute B1 elevation (Tokyo Peil).
+// Same plan axes and footprint as the Central B1 bake, at Tokyo Peil elevation.
 const FLOOR_Z = 27.91;
-const min = { x: -64, y: 58, z: FLOOR_Z - .15 };
-const max = { x: -9, y: 92, z: 31.5 };
-const grid = { min, max, spacing: .25, heightStep: .25, reach: 3.0, edgeReach: .5 };
-const inside = ({ x, y, z }: { x: number; y: number; z: number }) =>
-  x >= min.x && x <= max.x && y >= min.y && y <= max.y && z >= min.z && z <= max.z;
-
-// Shipped fixture grid and K2 ceiling reservations (#1840, central-kit-placements.json).
 const alongX = Math.cos(Math.PI / 9), alongY = -Math.sin(Math.PI / 9);
 const along = (x: number, y: number) => alongX * x + alongY * y;
 const across = (x: number, y: number) => alongX * y - alongY * x;
+const plan = ({ x, y }: { x: number; y: number }) => ({ x: along(x, y), y: across(x, y) });
+const min = { x: -92, y: 44, z: FLOOR_Z - .15 };
+const max = { x: 22, y: 70, z: 31.5 };
+const grid = { min, max, spacing: .25, heightStep: .25, reach: 3.0, edgeReach: .5 };
+const inside = ({ x, y, z }: { x: number; y: number; z: number }) => {
+  const p = plan({ x, y });
+  return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && z >= min.z && z <= max.z;
+};
+
+// Shipped fixture grid and K2 ceiling reservations (#1840, central-kit-placements.json).
 const pitch = 2.4, rowPitch = 3, halfTroffer = .6;
 const coveSlots = [
   [-34, 19, 30.69], [-30, 19, 30.69], [-24, 19, 30.255], [-23, 19, 30.255],
@@ -30,6 +34,47 @@ const k2Bands = [
   [-56.20, 80.15, -.9648, .2631, 4.81],
   [-27.64, 73.793, .9138, -.4061, 4.87],
 ];
+
+// Two continuous surveyed soffits run 0.245 m below the surrounding Central
+// ceiling. Join them to the main ceiling in the preview and feather their ends.
+const soffitCos = Math.cos(23.3 * Math.PI / 180), soffitSin = Math.sin(23.3 * Math.PI / 180);
+function ceilingLift(x: number, y: number, z: number) {
+  const u = soffitCos * x - soffitSin * y, v = soffitSin * x + soffitCos * y;
+  const ramp = Math.max(0, Math.min(u, 19.095) - 3.067);
+  const soffit = 30.255 + ramp * .0317 + Math.max(0, u - 19.095) * .039;
+  const inStrip = u >= 19.08 ? v >= 47.99 && v < 65.81
+    : (v > 53.11 && v < 54.44) || (v > 59.31 && v < 60.72);
+  if (!inStrip || Math.abs(z - soffit) >= .035) return 0;
+  const taper = Math.max(0, Math.min(1, (u + 77.75) / 2, (20.44 - u) / 1.34));
+  return taper * (.245 + ramp * .00094);
+}
+
+function alignCeiling(THREE: typeof import("three"), ceilings: readonly THREE.Mesh[]) {
+  const point = new THREE.Vector3();
+  for (const { geometry, matrixWorld } of ceilings) {
+    const position = geometry.attributes.position!, index = geometry.index!;
+    const inverse = matrixWorld.clone().invert();
+    const lifted = new Map<number, number>();
+    const read = (id: number) => point.fromBufferAttribute(position, id).applyMatrix4(matrixWorld);
+    for (let i = 0; i < index.count; i += 3) {
+      const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      const lifts = ids.map(id => {
+        read(id);
+        return ceilingLift(point.x, -point.z, point.y);
+      });
+      if (lifts.every(lift => lift > 0)) ids.forEach((id, j) => lifted.set(id, lifts[j]!));
+    }
+    for (const [id, lift] of lifted) {
+      read(id).y += lift;
+      point.applyMatrix4(inverse);
+      position.setXYZ(id, point.x, point.y, point.z);
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+}
 
 function arrangeTroffers(
   THREE: typeof import("three"),
@@ -97,7 +142,8 @@ function arrangeTroffers(
         return (Math.abs(next.u - u) - .02) / 2 - halfTroffer;
       };
       const left = extension(-1), right = extension(1);
-      const end = (s: number) => ({ x: alongX * s - alongY * v, y: alongY * s + alongX * v, z: z - .02 });
+      const lift = ceilingLift(alongX * u - alongY * v, alongY * u + alongX * v, z + .05);
+      const end = (s: number) => ({ x: alongX * s - alongY * v, y: alongY * s + alongX * v, z: z + lift - .02 });
       // Keep the bake's pool at reserved cove slots. The runner ends at the edge of the reservation.
       addEmitter(end(u - halfTroffer - left), end(u + halfTroffer + right), .85);
       if (hidden) continue;
@@ -105,6 +151,7 @@ function arrangeTroffers(
         p.fromBufferAttribute(position, vert).applyMatrix4(matrixWorld);
         const delta = along(p.x, -p.z) < u ? -left : right;
         p.x += alongX * delta;
+        p.y += lift;
         p.z -= alongY * delta;
         p.applyMatrix4(inverse);
         position.setXYZ(vert, p.x, p.y, p.z);
@@ -138,9 +185,12 @@ export function buildCentralLook(
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2;
     if (!inside({ x, y, z })) return;
     const floor = floors.below(x, -y, z);
-    if (Math.abs(floor - FLOOR_Z) < .2) emitters.push({ a, b, strength, ground: { x, y, z: floor } });
+    if (Math.abs(floor - FLOOR_Z) < .25) {
+      emitters.push({ a: { ...plan(a), z: a.z }, b: { ...plan(b), z: b.z }, strength, ground: { ...plan({ x, y }), z: floor } });
+    }
   };
   arrangeTroffers(THREE, roles, floors, signs, addEmitter);
+  alignCeiling(THREE, roles.get("ceiling")!);
   for (const { position: { x, y, z }, facing, widthM } of signs) {
     const dx = -facing.y * widthM / 2, dy = facing.x * widthM / 2;
     addEmitter({ x: x - dx, y: y - dy, z }, { x: x + dx, y: y + dy, z }, .16);
@@ -150,7 +200,7 @@ export function buildCentralLook(
   // the wall's run through both halves of a quad, without tracing triangle diagonals.
   const slice = FLOOR_Z + .05;
   const addContact = (a: StationLookSegment["a"], b: StationLookSegment["b"]) =>
-    walls.push({ a, b, zMin: FLOOR_Z, zMax: FLOOR_Z + .2 });
+    walls.push({ a: plan(a), b: plan(b), zMin: FLOOR_Z, zMax: FLOOR_Z + .2 });
   for (const role of ["wall", "barriers"]) {
     for (const mesh of roles.get(role) ?? []) {
       const position = mesh.geometry.attributes.position!;
@@ -158,8 +208,6 @@ export function buildCentralLook(
       for (let i = 0; i < count; i += 3) {
         const tri = [vertex(mesh, i), vertex(mesh, i + 1), vertex(mesh, i + 2)];
         if (tri.every(p => p.z > slice) || tri.every(p => p.z <= slice)) continue;
-        if (tri.every(p => p.x < min.x) || tri.every(p => p.x > max.x) ||
-            tri.every(p => p.y < min.y) || tri.every(p => p.y > max.y)) continue;
         const [a, b] = tri.flatMap((p, j) => {
           const q = tri[(j + 1) % 3]!;
           if ((p.z <= slice) === (q.z <= slice)) return [];
@@ -172,9 +220,10 @@ export function buildCentralLook(
   }
   // Kit sleeves extend past the shell, so their contact also follows the
   // measured section plus the sleeve margin, including the rounded columns.
+  const centralColumns = new Set(Object.values(placements.zones).flatMap(zone => zone.columns));
   for (const c of columns) {
     const [x, y] = c.centre;
-    if (!c.kit || !inside({ x, y, z: c.base_z })) continue;
+    if ((!c.kit && !centralColumns.has(c.id)) || !inside({ x, y, z: c.base_z })) continue;
     const round = c.shape === "round";
     const w = (c.diameter ?? c.width) / 2 + SLEEVE_MARGIN_M;
     const d = (c.diameter ?? c.depth) / 2 + SLEEVE_MARGIN_M;
@@ -186,7 +235,7 @@ export function buildCentralLook(
     const points = outline.map(([u, v]) => ({ x: x + u! * cos - v! * sin, y: y + u! * sin + v! * cos }));
     points.forEach((a, i) => addContact(a, points[(i + 1) % points.length]!));
   }
-  return buildStationLookFields(emitters, walls, grid, Math.hypot);
+  return { ...buildStationLookFields(emitters, walls, grid, Math.hypot), ceilingLift };
 }
 
 type CentralProjection = { origin: [number, number]; span: [number, number]; axis: [number, number]; inset: number };
@@ -249,31 +298,37 @@ uniform highp sampler3D jointField;
 uniform vec3 centralBase, centralScale;
 // Renderer (east, up, -north) to ENU at the station's original elevation.
 vec3 gtCentralUVW() {
-  return (vec3(vWP.x, -vWP.z, vWP.y) - centralBase) * centralScale;
+  vec2 enu = vec2(vWP.x, -vWP.z);
+  const vec2 axis = vec2(${alongX.toFixed(8)}, ${alongY.toFixed(8)});
+  vec2 plan = vec2(dot(enu, axis), dot(enu, vec2(-axis.y, axis.x)));
+  return (vec3(plan, vWP.y) - centralBase) * centralScale;
 }
 float gtCentralBlend() {
   vec3 uvw = gtCentralUVW();
   vec2 edge = min(uvw.xy, 1.0 - uvw.xy) / centralScale.xy;
   return step(0.0, uvw.z) * step(uvw.z, 1.0) * smoothstep(0.0, 1.25, min(edge.x, edge.y));
 }
-${wallCreaseGLSL(grid.spacing, grid.edgeReach)}
+${role === "ceiling" ? "" : wallCreaseGLSL(grid.spacing, grid.edgeReach, .30)}
 ${role === "floor" ? floorAtlasGLSL : ""}`)
         .replace("#include <map_fragment>", `#include <map_fragment>
-${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), gtCentralBlend());" :
-    role === "ceiling" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.20, 1.09, .91), gtCentralBlend());" : ""}`)
+${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), gtCentralBlend());" : ""}`)
         .replace("#include <opaque_fragment>", `
 float gtBlend = gtCentralBlend();
 if (gtBlend > 0.0) {
+  ${role === "ceiling" ? `// Share the same warm diffuse fill across both quality tiers.
+  vec3 gtCream = diffuseColor.rgb * vec3(.75, .70, .61);
+  outgoingLight = mix(outgoingLight, max(outgoingLight, gtCream), gtBlend);` : `
   vec3 uvw = gtCentralUVW();
   float gtPool = texture(centralLamps, uvw).r;
   // Linear fixture-white tint from the bake's 4000 K emitter.
-  vec3 gtFill = (${role === "ceiling" ? ".36 + .16 * gtPool" : role === "wall" ? ".19 + .38 * gtPool" :
-    role === "floor" ? ".075 + .34 * gtPool" : ".20 * gtPool"}) * vec3(1.0, .86, .72) * diffuseColor.rgb;
-  float gtCrease = ${role === "ceiling" ? "0.0" : role === "floor" ? "wallCrease(uvw)" :
+  vec3 gtFill = (${role === "wall" ? ".19 + .38 * gtPool" :
+    role === "floor" ? ".075 + .34 * gtPool" : ".09 + .20 * gtPool"}) * vec3(1.0, .86, .72) * diffuseColor.rgb;
+  outgoingLight += gtBlend * gtFill;
+  ${role === "floor" ? "if (centralBaked) outgoingLight = gtCentralBake(outgoingLight, diffuseColor.rgb);" : ""}
+  float gtCrease = ${role === "floor" ? "wallCrease(uvw)" :
     "wallCrease(uvw) * vFloorOk * vVert * (1.0 - smoothstep(.025, .26, abs(vPanelUv.y)))"};
-  outgoingLight += gtBlend * (gtFill - .59 * gtCrease * (outgoingLight + gtFill));
+  outgoingLight *= 1.0 - gtBlend * ${role === "floor" ? ".70" : ".59"} * gtCrease;`}
 }
-${role === "floor" ? "if (centralBaked) outgoingLight = gtCentralBake(outgoingLight, diffuseColor.rgb);" : ""}
 #include <opaque_fragment>`);
     };
   }

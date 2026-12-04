@@ -112,7 +112,7 @@ export const floorGlossGLSL = `float floorGloss(vec3 view) {
             return (.04 + .26 * fresnel) * smoothstep(.12, .36, view.y);
           }`;
 
-export const wallCreaseGLSL = (spacing: number, edgeReach: number) => `float wallCrease(vec3 uvw) {
+export const wallCreaseGLSL = (spacing: number, edgeReach: number, width = .19) => `float wallCrease(vec3 uvw) {
           ivec3 size = textureSize(jointField, 0);
           vec3 at = uvw * vec3(size);
           ivec3 cell = clamp(ivec3(floor(at)), ivec3(0), size - 1);
@@ -120,7 +120,7 @@ export const wallCreaseGLSL = (spacing: number, edgeReach: number) => `float wal
           vec2 delta = (fract(at.xy) - .5) * ${spacing} - (wall.rg * 2. - 1.) * ${edgeReach};
           float angle = (wall.b - .5) * 6.2831853;
           float distance = wall.a > .75 ? abs(dot(delta, vec2(-sin(angle), cos(angle)))) : length(delta);
-          return step(.25, wall.a) * (1. - smoothstep(.035, .19, distance));
+          return step(.25, wall.a) * (1. - smoothstep(.035, ${width}, distance));
         }`;
 
 export const satinSheenGLSL = `float grazing = pow(1. - max(dot(V, N), 0.), 2.);
