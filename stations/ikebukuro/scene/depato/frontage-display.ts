@@ -91,11 +91,12 @@ export function buildFrontageDisplay(
         case 1: {
           box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, caseTones ? "#b7b2ad" : trim);
           for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, caseTones ? "#b7b2ad" : trim);
+          if (caseTones) box(dx - 0.24, 1.015, 0, 0.44, 0.22, 2.24 * spread, "#b7b2ad");
           for (const [j, color] of (caseTones ?? ["#344568", "#537ca6", "#7692b9"]).entries()) {
             const dz = (j - 1) * 0.74;
-            for (const row of caseTones ? [-0.24, 0.22] : [0]) {
+            for (const [row, rise] of caseTones ? [[-0.24, 0.22], [0.22, 0]] as const : [[0, 0]] as const) {
               for (let layer = 0; layer < 3; layer++) {
-                box(dx + row + layer * 0.025, 0.945 + layer * 0.083, dz * spread, (caseTones ? 0.4 : 0.67) - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
+                box(dx + row + layer * 0.025, 0.945 + rise + layer * 0.083, dz * spread, (caseTones ? 0.4 : 0.67) - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
               }
             }
           }
@@ -191,8 +192,8 @@ export function buildFrontageDisplay(
             box(-0.70, 1.22, dz, 0.11, 0.44, 0.39, "#26252b");
             box(-0.63, 1.083, dz, 0.035, 0.04, 0.24, tone);
             for (const side of [-1, 1]) box(-0.63, 1.21, dz + side * 0.115, 0.035, 0.27, 0.04, tone, 1, side * 0.25);
-            box(-0.12, 0.97, dz, 0.52, 0.06, 0.78, "#26252b");
-            for (const offset of [-0.24, 0, 0.24]) box(-0.12, 1.03, dz + offset, 0.12, 0.06, 0.12, tone);
+            box(-0.12, 1.025, dz, 0.52, 0.17, 0.78, "#26252b");
+            for (const offset of [-0.24, 0, 0.24]) box(-0.03, 1.15, dz + offset, 0.12, 0.08, 0.12, tone);
           }
         } else {
           for (const shelf of [0.62, 1.26]) {
