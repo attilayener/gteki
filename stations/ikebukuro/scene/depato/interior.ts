@@ -165,8 +165,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const counterWidth=signs?1.5:width;
     for(const {x,z,facing,showcaseWidth,kind} of counters){
       const span=showcaseWidth??counterWidth;
-      if(kind==="boutique")physical(cube(x-facing*0.31,y+0.99,z,0.48,1.98,span),colliders);
-      else physical(cube(x,y+0.475,z,1.1,0.95,span),colliders);
+      if(kind==="boutique"){
+        physical(cube(x-facing*1.49,y+1.17,z,0.16,2.34,span-0.16),colliders);
+        for(const side of [-1,1])physical(cube(x-facing*0.5,y+1.17,z+side*(span/2-0.135),2.02,2.34,0.11),colliders);
+      }else physical(cube(x,y+(kind==="fragrance"?0.55:0.475),z,1.1,kind==="fragrance"?1.1:0.95,span),colliders);
     }
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
@@ -307,15 +309,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         fm.map=pool;
         worldFloorUV(l.floorG);
       }
-      if(seibuB1){
-        // Bake the tile joints and warm aisle into the existing floor draw. Repeat along the hall.
+      if(seibuB1||retailHall){
+        // Bake the tile joints into the existing floor draw. Repeat along the hall.
         const {left,right}=plan.bounds, span=right-left, width=2048, height=176;
         const data=new Uint8Array(width*height*4);
         const aisleLeft=plan.aisleX-2;
         const groutDistance=(coordinate:number,tile:number)=>Math.abs(coordinate-Math.round(coordinate/tile)*tile);
         for(let x=0;x<width;x++){
           const worldX=left+(x+0.5)*span/width, across=worldX-aisleLeft;
-          const stone=across>=0&&across<4?[211,185,151]:[181,179,174];
+          const stone=retailHall?[235,225,209]:across>=0&&across<4?[211,185,151]:[181,179,174];
           const poolX=groutDistance(worldX,4.4)*64/4.4;
           for(let z=0;z<height;z++){
             const worldZ=(z+0.5)*4.4/height, poolZ=groutDistance(worldZ,4.4)*64/4.4;
@@ -358,7 +360,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       floorMesh.name=`retail-floor-${l.floor.level}`;shellMesh.name=`retail-shell-${l.floor.level}`;
       const shellGroup=new THREE.Group();shellGroups.push(shellGroup);shellGroup.add(floorMesh,shellMesh);root.add(shellGroup);
       const pad=cube(plan.aisleX,l.y-0.035,plan.stair.to+1,5,0.07,2);
-      if(seibuB1)worldFloorUV(pad);
+      if(seibuB1||retailHall)worldFloorUV(pad);
       retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
       const discs:{x:number;y:number;z:number}[]=[];
       if(!l.rooftop)for(let z=Math.ceil(plan.bounds.front/4.4)*4.4;z<plan.bounds.back;z+=4.4)for(let x=Math.ceil(plan.bounds.left/4.4)*4.4;x<plan.bounds.right;x+=4.4){
@@ -373,6 +375,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
+      for(const {x,z,facing,kind} of l.counters){
+        if(kind!=="fragrance")continue;
+        const span=l.counterWidth-0.22;
+        glassPieces.push(cube(x+facing*0.06,l.y+1.08,z,0.9,0.024,span));
+        glassPieces.push(cube(x+facing*0.51,l.y+0.90,z,0.018,0.326,span));
+        for(const side of [-1,1])glassPieces.push(cube(x+facing*0.06,l.y+0.90,z+side*span/2,0.9,0.326,0.018));
+      }
       frames.push(...l.rails.map(g=>g.clone()));
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
       if(!plan.input.entrances.some(e=>e.inward)) {

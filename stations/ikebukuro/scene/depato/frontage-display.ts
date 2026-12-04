@@ -44,7 +44,7 @@ export function retailStyle(id: string): Style {
 }
 
 export function fasciaHeight(clear: number, showcase = false, fragrance = false) {
-  return fragrance ? 0.76 : Math.min(showcase ? 2.25 : 2.3, clear - 0.55);
+  return fragrance ? 1.88 : Math.min(showcase ? 2.25 : 2.3, clear - 0.55);
 }
 
 export function buildFrontageDisplay(
@@ -62,45 +62,52 @@ export function buildFrontageDisplay(
     const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
     if (kind) {
-      const fragrance = kind === "fragrance";
-      const signY = fasciaHeight(clear, true, fragrance);
-      const ivory = "#faf0df", brass = "#987956", plinth = "#c1ac91";
-      box(-0.02, signY, 0, 0.98, 0.29, span, ivory);
-      box(-0.02, signY + 0.139, 0, 0.986, 0.018, span + 0.006, trim);
-      if (fragrance) {
-        box(-0.02, 0.31, 0, 0.93, 0.62, span, ivory);
-        box(-0.02, 0.077, 0, 0.95, 0.154, span, plinth);
-        box(-0.02, 0.915, 0, 1.03, 0.04, span, "#fff9ed");
-        box(-0.04, 0.989, 0, 0.78, 0.11, span * 0.87, plinth);
-        for (const dz of [-1.18, 0.15, 1.12]) {
-          box(-0.24, 1.35, dz, 0.07, 0.62, 0.53, brass);
-          box(-0.196, 1.35, dz, 0.025, 0.54, 0.45, "#cadbdc");
+      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fff1d1";
+      if (kind === "fragrance") {
+        box(0, 0.045, 0, 0.84, 0.09, span - 0.14, "#82715d");
+        box(0, 0.395, 0, 1, 0.61, span, ivory);
+        box(0, 0.715, 0, 1.08, 0.03, span, brass);
+        box(0.51, 1.075, 0, 0.03, 0.026, span, brass);
+        for (const dz of [-span / 2 + 0.015, span / 2 - 0.015]) {
+          box(0, 1.075, dz, 1.04, 0.026, 0.03, brass);
+          box(0.51, 0.905, dz, 0.03, 0.315, 0.03, brass);
         }
+        // A lit back with a short return at the far end faces visitors coming from the landing.
+        box(-0.47, 1.465, 0, 0.12, 1.47, span, brass);
+        box(-0.401, 1.59, 0, 0.02, 1.15, span - 0.14, lit);
+        box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, brass);
+        box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit);
         const bottles = phone ? 6 : 9;
-        const tones = ["#c19054", "#426460", "#b5756a", "#c1a57c"];
+        const tones = ["#ad7748", "#406567", "#934e49", "#bda46c"];
         for (let j = 0; j < bottles; j++) {
-          const dz = (j / (bottles - 1) - 0.5) * span * 0.77;
+          const dz = (j / (bottles - 1) - 0.5) * span * 0.83;
           const tall = j % 2 === 0;
           const h = tall ? 0.21 : 0.14, w = tall ? 0.13 : 0.19;
-          box(0.21, 1.044 + h / 2, dz, 0.15, h, w, tones[(i + j) % tones.length]!);
-          box(0.21, 1.063 + h, dz, 0.083, 0.038, 0.081, "#49413b");
+          box(0.18, 0.73 + h / 2, dz, 0.15, h, w, tones[(i + j) % tones.length]!);
+          box(0.18, 0.749 + h, dz, 0.083, 0.038, 0.081, "#49413b");
         }
       } else {
-        box(-0.34, 0.12, 0, 0.42, 0.24, span, plinth);
-        box(-0.5, 1.09, 0, 0.08, 1.74, span, ivory);
+        const signY = fasciaHeight(clear, true);
+        box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, "#eed7ad");
         for (const side of [-1, 1]) {
-          box(-0.39, 1.06, side * (span / 2 - 0.075), 0.18, 2.12, 0.15, brass);
+          const dz = side * (span / 2 - 0.055);
+          box(-0.54, 1.17, dz, 1.94, 2.34, 0.11, "#b9a186");
+          box(0.39, 1.17, dz, 0.20, 2.34, 0.11, brass);
         }
-        box(-0.24, 1.78, -0.68, 0.05, 0.036, 1.94, trim);
-        for (const [j, dz] of [-1.38, -0.91, -0.44, 0.03].entries()) {
-          const color = ["#535c56", "#8c635e", "#a88666", "#646779"][(i + j) % 4]!;
-          box(-0.24, 1.35, dz, 0.055, 0.71, 0.23, color);
-          box(-0.24, 1.57, dz, 0.055, 0.23, 0.4, color);
+        box(0.34, signY, 0, 0.28, 0.31, span, ivory);
+        box(-0.06, signY - 0.164, 0, 0.65, 0.018, span - 0.22, lit);
+        box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, ivory);
+        box(-0.93, 1.79, 0.32, 0.045, 0.034, 2.38, trim);
+        for (const [dz, length, color] of [[-0.48, 1.0, "#312e2b"], [0.23, 0.83, "#a7784e"], [0.99, 0.94, "#fff4e1"]] as const) {
+          box(-0.93, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
+          box(-0.93, 1.64, dz, 0.10, 0.12, 0.49, color);
+          for (const side of [-1, 1]) box(-0.94, 1.43, dz + side * 0.218, 0.085, 0.42, 0.095, color);
         }
-        box(-0.27, 1.0, 1.04, 0.41, 0.045, 1.17, plinth);
-        for (const dz of [0.81, 1.27]) {
-          box(-0.24, 1.15, dz, 0.22, 0.24, 0.31, "#624740");
-          box(-0.24, 1.29, dz, 0.14, 0.045, 0.17, brass);
+        box(-1.04, 0.84, -1.28, 0.75, 0.065, 0.97, brass);
+        for (const dz of [-1.52, -1.08]) {
+          box(-0.92, 0.99, dz, 0.22, 0.24, 0.31, "#654738");
+          for (const side of [-1, 1]) box(-0.89, 1.14, dz + side * 0.068, 0.04, 0.09, 0.025, brass);
+          box(-0.89, 1.185, dz, 0.04, 0.025, 0.15, brass);
         }
       }
       return;

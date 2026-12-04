@@ -10,7 +10,7 @@ export function buildTenantSigns(
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY, fragranceFasciaY = showcaseFasciaY,
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
-  const font = (px: number) => `600 ${px}px "GTEki Sign JP"`;
+  const retail = bays.some(bay => bay.kind !== undefined);
   const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; ends: T.BufferGeometry[]; listings: number[] }[] = [];
   let x = 0, y = 0, row = 0;
   const newPage = () => {
@@ -26,10 +26,13 @@ export function buildTenantSigns(
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
     if (bay.listing === undefined) continue;
+    const fragrance = bay.kind === "fragrance";
+    const font = (px: number) => `${bay.kind ? 500 : 600} ${px}px "GTEki Sign JP"`;
     const showcase = bay.dressed || bay.kind !== undefined;
-    const signY = bay.kind === "fragrance" ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
+    const signY = fragrance ? fragranceFasciaY : showcase ? showcaseFasciaY : fasciaY;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
-    const maxWidth = Math.floor((end ? 0.92 : showcase ? span : Math.min(1.8, span)) * pxPerMetre);
+    const endSpan = fragrance ? 0.79 : bay.kind === "boutique" ? 1.5 : 0.92;
+    const maxWidth = Math.floor((end ? endSpan : showcase ? span : Math.min(1.8, span)) * pxPerMetre);
     const padding = showcase ? 4 : 16;
     let page = pages.at(-1) ?? newPage();
     let paint = page.canvas?.getContext("2d");
@@ -39,8 +42,9 @@ export function buildTenantSigns(
       return paint.measureText(text).width;
     };
     const name = tenants[bay.listing]!;
-    const wrapEnd = end && measure(name.ja, 37) > maxWidth - padding;
-    const primary = end ? (wrapEnd ? 22 : 37) : showcase ? 46 : 28;
+    const endPrimary = bay.kind ? 28 : 37;
+    const wrapEnd = end && measure(name.ja, endPrimary) > maxWidth - padding;
+    const primary = end ? (wrapEnd ? 22 : endPrimary) : bay.kind ? 32 : showcase ? 46 : 28;
     const secondary = end || bay.kind || name.en === name.ja ? "" : name.en;
     let names = [name.ja];
     if (wrapEnd || (!showcase && !secondary && measure(name.ja, primary) > maxWidth - padding)) {
@@ -61,7 +65,7 @@ export function buildTenantSigns(
         if (Math.max(...pair.map(text => measure(text, primary))) < best) names = pair;
       }
     }
-    const lines = names.map(text => ({ text, px: primary, step: showcase ? (wrapEnd ? 22 : 44) : 32 }));
+    const lines = names.map(text => ({ text, px: primary, step: wrapEnd ? 22 : bay.kind ? 36 : showcase ? 44 : 32 }));
     if (secondary && !showcase) lines.push({ text: secondary, px: primary * 0.55, step: 18 });
     const inlineEnglish = showcase && secondary ? secondary : "";
     const englishWidth = inlineEnglish ? Math.min(maxWidth * 0.3, Math.ceil(measure(inlineEnglish, 14)) + 12) : 0;
@@ -73,9 +77,11 @@ export function buildTenantSigns(
       paint = page.canvas?.getContext("2d");
     }
     if (paint) {
-      paint.fillStyle = end ? "#d6cdbd" : showcase ? "#e9e0cf" : "#EFE9DD";
-      paint.fillRect(x, y, width, height);
-      paint.fillStyle = LANDMARK_SIGN.band;
+      if (!bay.kind) {
+        paint.fillStyle = end ? "#d6cdbd" : showcase ? "#e9e0cf" : "#EFE9DD";
+        paint.fillRect(x, y, width, height);
+      }
+      paint.fillStyle = bay.kind ? "#635145" : LANDMARK_SIGN.band;
       paint.textAlign = "center";
       paint.textBaseline = "middle";
       let baseline = y + padding / 2;
@@ -96,11 +102,14 @@ export function buildTenantSigns(
     }
     if (end) {
       geometry.rotateY(Math.PI);
-      geometry.translate(bay.x - bay.facing * 0.02, signY, bay.z - span / 2 - 0.004);
+      const dx = fragrance ? 0.03 : bay.kind === "boutique" ? -0.63 : -0.02;
+      const dz = fragrance ? span / 2 - 0.191 : -span / 2 - 0.004;
+      geometry.translate(bay.x + bay.facing * dx, signY, bay.z + dz);
       page.ends.push(geometry);
     } else {
       geometry.rotateY(bay.facing * Math.PI / 2);
-      geometry.translate(bay.x + bay.facing * 0.475, signY, bay.z);
+      const dx = fragrance ? -0.388 : bay.kind === "boutique" ? 0.484 : 0.475;
+      geometry.translate(bay.x + bay.facing * dx, signY, bay.z);
       page.pieces.push(geometry);
       page.listings.push(bay.listing);
     }
@@ -110,7 +119,7 @@ export function buildTenantSigns(
   return pages.map(({ canvas, pieces, ends, listings }) => {
     const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
     if (texture) texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshBasicMaterial({ color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false });
+    const material = new THREE.MeshBasicMaterial({ color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false, alphaTest: retail ? 0.3 : 0 });
     const makeMesh = (faces: T.BufferGeometry[], name: string) => {
       const mesh = new THREE.Mesh(mergeGeometries(faces), material);
       faces.forEach(face => face.dispose());
