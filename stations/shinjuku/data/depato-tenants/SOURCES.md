@@ -182,6 +182,18 @@ The [Brand Search](https://cp.mistore.jp/global/en/shinjuku/brand.html), [brand 
 | [RF](https://www.imn.jp/floorguide) | 1 | 0 | 0 | 1 | 1 | 0 | 1 | complete |
 | **Total** | | **15** | **1** | **1** | **17** | **719** | **736** | |
 
+### Category and rooftop name check (#1924)
+
+Fetched 2026-12-04 JST. The Brand Search CSV, floor data JSON and ISETAN MEN'S net brand index were available. The Japanese shop and restaurant list feeds timed out (GAP). The ISETAN MEN'S net floor guide prints the rooftop label `SWING ISETAN GOLF SCHOOL`. The Men's RF row uses that exact text in its primary name field.
+
+| Floor | TSV rows | Blank categories before | Filled | UNKNOWN after | Blanks in preview floor data |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Main B1F | 198 | 0 | 0 | 0 | 76 |
+| Main 1F | 264 | 0 | 0 | 0 | 83 |
+| Men's 1F | 192 | 0 | 0 | 0 | 36 |
+
+The gaps reported in #1924 occur in the separate preview input, `stations/shinjuku/data/depato-floors.json`. The counts of categories filled and UNKNOWN above cover the tenant TSVs.
+
 ### Live comparison
 
 On 2026-11-27 JST, visually checked Main B1F (17 cards, including グランアルチザン and フードコレクション), Main 7F (four named shops, the restaurant group and the rooftop link), and Men's 8F (レジデンス, スイング and リジーグ). Compared every indoor floor's rendered card names and link paths with the building-filtered shop results and the restaurant results. All agreed after expanding the 7F restaurant group and assigning the roof garden to RF. The separate Men's index spot checks covered 2F, 3F and 8F by floor anchor.
