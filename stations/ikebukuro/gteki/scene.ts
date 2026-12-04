@@ -18,23 +18,24 @@ export const buildScene: BuildScene = async ctx => {
   const stores: Store[] = [];
   const scene = await rail.buildRailScene(ctx, context => sunshine.buildSunshineScene(context,
     context => pilot.buildPilotScene(context, baseScene, stores), stores));
-  let avatar: { x: number; y: number; z: number } | null = null;
-  let active: Store | undefined;
   const cameraPoint = new ctx.THREE.Vector3();
+  let walker: typeof cameraPoint | undefined;
+  let active: Store | undefined;
   return {
     ...scene,
     insideIllustrativeInterior(position) {
       return stores.some(store => store.occupies(position));
     },
-    setCameraFocus(...args) {
-      scene.setCameraFocus?.(...args);
-      avatar = args[3] ?? null;
+    approach(position) {
+      scene.approach?.(position);
+      // The rendered avatar still holds its old position on a teleport frame.
+      walker = position;
     },
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
       if (!camera) return;
       camera.getWorldPosition(cameraPoint);
-      const point = avatar ?? { x: cameraPoint.x, y: cameraPoint.y - 2, z: cameraPoint.z };
+      const point = walker ?? { x: cameraPoint.x, y: cameraPoint.y - 2, z: cameraPoint.z };
       let next: Store | undefined;
       let occupied = false;
       let distance = Infinity;
