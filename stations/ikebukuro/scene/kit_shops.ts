@@ -15,7 +15,7 @@
 // brand artwork. All quads share one canvas atlas and one unlit material (lit from within): one draw call.
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { SceneContext } from "@gteki/scene-api";
+import { markPostFxEmitter, type SceneContext } from "@gteki/scene-api";
 import { KIT_ENV_INTENSITY, type KitManifest, mergeByMaterial, pieceUri, visibleParts } from "./kit.ts";
 import { FONT } from "./signs.ts";
 type ThreeNS = typeof THREE_NS;
@@ -413,7 +413,7 @@ export interface LoadedShopKit {
   dispose(): void;
 }
 
-type Host = Pick<SceneContext, "assetUrl" | "loadGlb">;
+type Host = Pick<SceneContext, "assetUrl" | "loadGlb" | "previewNext">;
 
 /** Loads the shopfront pieces for this tier. Never throws: a piece that cannot be used drops its own rows only. */
 export async function loadShopKit(
@@ -451,6 +451,10 @@ export async function loadShopKit(
     }
   }
   const placements = wanted.filter((p) => assets.has(p.piece));
+  const bayLight = (shop: string) => host.previewNext
+    ? shop === "ph-ikb-b1e-08" ? "warm" : shop === "ph-ikb-b1e-09" ? "cool" : undefined
+    : undefined;
+  const litBays = placements.some((p) => bayLight(p.shop));
   // A sign belongs to a drawn shopfront: it is anchored only on rows whose piece loaded, so a shop whose pieces all
   // failed keeps the bare PLATEAU panels and no sign.
   const loaded = Object.fromEntries(Object.entries(pieces).filter(([id]) => assets.has(id)));
@@ -488,6 +492,7 @@ export async function loadShopKit(
       };
       const base = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
       const triOf = (g: THREE_NS.BufferGeometry) => (g.index ? g.index.count : g.getAttribute("position").count) / 3;
+      let displayLamp: THREE_NS.Mesh | undefined;
 
       if (placements.length) {
         const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: p.yawDeg * DEG, p }));
@@ -572,7 +577,7 @@ export async function loadShopKit(
           g.restore();
         }
         const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-        const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
+        const material = new THREE.MeshBasicMaterial({ map: texture, vertexColors: litBays, toneMapped: false, side: THREE.DoubleSide }); owned.push(texture, material);
         const parts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         const mapCell = (geo: THREE_NS.BufferGeometry, index: number) => {
           const uv = geo.getAttribute("uv") as THREE_NS.BufferAttribute;
@@ -586,10 +591,42 @@ export async function loadShopKit(
           const rect = INTERIOR_RECTS[pieces[p.piece]!.use];
           if (!rect) continue;
           const [left, right, bottom, top] = rect;
-          const geo = new THREE.PlaneGeometry(right - left, top - bottom);
-          geo.translate((left + right) / 2, (bottom + top) / 2, 0.025); mapCell(geo, index);
+          const light = bayLight(p.shop);
+          const geo = new THREE.PlaneGeometry(right - left, top - bottom, light ? 8 : 1, light ? 8 : 1);
+          geo.translate((left + right) / 2, (bottom + top) / 2, 0.025);
           q.setFromAxisAngle(up, p.yawDeg * DEG); s.set(p.sx, p.sy, p.sz);
-          parts.push({ geometry: geo, material, matrix: new THREE.Matrix4().compose(toRenderer(p.x,p.y,p.z),q,s) });
+          const matrix = new THREE.Matrix4().compose(toRenderer(p.x,p.y,p.z),q,s);
+          if (light) {
+            const uv = geo.getAttribute("uv"), position = geo.getAttribute("position");
+            const tint = light === "warm" ? new THREE.Color(1.08, 0.89, 0.69) : new THREE.Color(0.68, 0.81, 0.99);
+            const colours: number[] = [];
+            for (let i = 0; i < uv.count; i++) {
+              const u = uv.getX(i), v = uv.getY(i);
+              // Fold the edges toward the shop frame and shade the returns around the display.
+              const edge = Math.min(u, 1 - u, v, 1 - v);
+              const reveal = clamp(1 - edge * 8, 0, 1);
+              const fill = 0.36 + 0.64 * (1 - reveal) * (1 - 0.75 * Math.abs(v - 0.62));
+              position.setZ(i, 0.025 + 0.062 * reveal);
+              colours.push(tint.r * fill, tint.g * fill, tint.b * fill);
+              // Crop the painted strip from these cards so the lamp below is the visible source.
+              uv.setY(i, v * 0.88);
+            }
+            geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+            if (light === "warm" && k === 0) {
+              const face = new THREE.PlaneGeometry(0.47, 0.055);
+              face.rotateX(Math.PI / 10);
+              face.translate(-0.31, top - 0.14, 0.077);
+              face.applyMatrix4(matrix);
+              const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffe0b5").multiplyScalar(2.2), toneMapped: false });
+              markPostFxEmitter(lamp);
+              displayLamp = new THREE.Mesh(face, lamp);
+              displayLamp.name = "kit_shop_display_lamp";
+              displayLamp.userData = { gteki_role: "kit_shop" };
+              owned.push(face, lamp);
+            }
+          }
+          mapCell(geo, index);
+          parts.push({ geometry: geo, material, matrix });
         }
         for (const board of boards) for (const angle of [-12, 12]) {
           const geo = new THREE.PlaneGeometry(0.5, 0.9); mapCell(geo, 20 + boardDisplays.indexOf(board.display));
@@ -597,24 +634,63 @@ export async function loadShopKit(
           const normal = (board.yawDeg - 90) * DEG, offset = -Math.sin(angle * DEG) * 0.45;
           parts.push({ geometry: geo, material, matrix: new THREE.Matrix4().compose(toRenderer(board.x + Math.cos(normal) * offset,board.y + Math.sin(normal) * offset,board.z + 0.45 * Math.cos(12 * DEG)), rotation, new THREE.Vector3(1,1,1)) });
         }
-        const merged = mergeByMaterial(THREE, parts); for (const part of parts) part.geometry.dispose();
-        if (merged.length) { const geo = merged[0]!.geometry; const mesh = new THREE.Mesh(geo, material); owned.push(geo); mesh.name = "kit_shop_interiors"; mesh.userData = { gteki_role: "kit_shop" }; group.add(mesh); stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length; }
+        const merged = mergeByMaterial(THREE, parts);
+        if (merged.length) {
+          const geo = merged[0]!.geometry;
+          if (litBays) {
+            const colours = parts.flatMap(({ geometry }) => {
+              const colour = geometry.getAttribute("color");
+              return colour ? Array.from(colour.array) : new Array<number>(geometry.getAttribute("position").count * 3).fill(1);
+            });
+            geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+          }
+          const mesh = new THREE.Mesh(geo, material);
+          owned.push(geo); mesh.name = "kit_shop_interiors"; mesh.userData = { gteki_role: "kit_shop" }; group.add(mesh);
+          stats.interiorDrawCalls = 1; stats.interiorTriangles = triOf(geo); stats.aBoards = boards.length;
+        }
+        for (const part of parts) part.geometry.dispose();
         const spillCanvas = document.createElement("canvas"); spillCanvas.width = 2; spillCanvas.height = 64;
         const sg = spillCanvas.getContext("2d", { willReadFrequently: true })!; const gradient = sg.createLinearGradient(0,0,0,64); gradient.addColorStop(0,"rgba(255,255,255,0.35)"); gradient.addColorStop(1,"rgba(255,255,255,0)"); sg.fillStyle = gradient; sg.fillRect(0,0,2,64);
         const st = new THREE.CanvasTexture(spillCanvas); const sm = new THREE.MeshBasicMaterial({ map: st, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: low }); owned.push(st,sm);
+        const colourSize = litBays ? 4 : 3;
+        if (litBays) {
+          // Keep the existing additive pass. Negative vertex alpha identifies the pools that add RGB only,
+          // leaving the HDR alpha coverage for the opaque lamp rather than marking the floor as an emitter.
+          sm.blending = THREE.CustomBlending;
+          sm.blendSrc = THREE.OneFactor;
+          sm.blendDst = THREE.OneFactor;
+          sm.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace("#include <dithering_fragment>", `
+              #include <dithering_fragment>
+              gl_FragColor.rgb *= abs(gl_FragColor.a);
+              if (vColor.a < 0.0) gl_FragColor.a = 0.0;
+            `);
+          };
+        }
         const spillParts: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material; matrix: THREE_NS.Matrix4 }[] = [];
         for (const polygon of new Set(placements.map((p) => p.polygon))) {
           const row = rowOf(openings, polygon)!; const p = placements.find((p) => p.polygon === polygon)!; const display = shops.find((shop) => shop.id === p.shop)!.display;
-          const geo = new THREE.PlaneGeometry(row.width, 1.4); const colour = new THREE.Color(display === "pharmacy" || display === "department" ? "#e7f3ff" : "#ffe0af");
-          const colors = new Float32Array(geo.getAttribute("position").count * 3); for (let i=0; i<colors.length; i+=3) { colors[i]=colour.r; colors[i+1]=colour.g; colors[i+2]=colour.b; } geo.setAttribute("color", new THREE.BufferAttribute(colors,3));
-          const normal = row.normal_deg * DEG; const centre = toRenderer(row.centre[0]+Math.cos(normal)*0.7,row.centre[1]+Math.sin(normal)*0.7,row.base_z+0.01);
+          const light = bayLight(p.shop), depth = light === "warm" ? 0.95 : light === "cool" ? 0.74 : 1.4;
+          const geo = new THREE.PlaneGeometry(row.width * (light ? 0.88 : 1), depth, light ? 12 : 1, light ? 4 : 1);
+          const colour = new THREE.Color(light === "warm" ? "#ffd59b" : light === "cool" || display === "pharmacy" || display === "department" ? "#e7f3ff" : "#ffe0af");
+          const uv = geo.getAttribute("uv"), colours: number[] = [];
+          for (let i = 0; i < uv.count; i++) {
+            colours.push(colour.r, colour.g, colour.b);
+            if (litBays) {
+              const strength = light === "warm" ? 0.64 : 0.38;
+              const edge = Math.max(0, 1 - (2 * uv.getX(i) - 1) ** 2) ** 2;
+              colours.push(light ? -strength * edge * (0.65 + 0.35 * uv.getY(i)) : 1);
+            }
+          }
+          geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, colourSize));
+          const normal = row.normal_deg * DEG; const centre = toRenderer(row.centre[0]+Math.cos(normal)*depth/2,row.centre[1]+Math.sin(normal)*depth/2,row.base_z+0.01);
           const rotation = new THREE.Quaternion().setFromAxisAngle(up,p.yawDeg*DEG).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2));
           spillParts.push({ geometry: geo, material: sm, matrix: new THREE.Matrix4().compose(centre,rotation,new THREE.Vector3(1,1,1)) });
         }
         const spill = mergeByMaterial(THREE,spillParts);
         if (spill.length) {
           const colors = new Float32Array(spillParts.flatMap((part) => Array.from((part.geometry.getAttribute("color") as THREE_NS.BufferAttribute).array)));
-          spill[0]!.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+          spill[0]!.geometry.setAttribute("color", new THREE.BufferAttribute(colors, colourSize));
         }
         for (const part of spillParts) part.geometry.dispose();
         if (spill.length) { const geo=spill[0]!.geometry; const mesh=new THREE.Mesh(geo,sm); owned.push(geo); mesh.name="kit_shop_spill"; mesh.userData={ gteki_role: "kit_shop" }; group.add(mesh); stats.spillDrawCalls=1; }
@@ -692,11 +768,13 @@ export async function loadShopKit(
           const geometry = mesh.geometry.clone(), count = geometry.getAttribute("position").count;
           const source = mesh.material.map, slot = slots.get(source)!;
           const uv = geometry.getAttribute("uv") ?? new THREE.BufferAttribute(new Float32Array(count * 2), 2);
+          const colour = geometry.getAttribute("color");
           for (let i = 0; i < count; i++) {
             const u = source ? uv.getX(i) : 0.5;
             const v = source ? (source.flipY ? 1 - uv.getY(i) : uv.getY(i)) : 0.5;
             uv.setXY(i, (slot.x + 0.5 + u * (slot.w - 1)) / canvas.width, 1 - (slot.y + 0.5 + v * (slot.h - 1)) / canvas.height);
-            colours.push(mesh.material.color.r, mesh.material.color.g, mesh.material.color.b);
+            if (colour) colours.push(colour.getX(i), colour.getY(i), colour.getZ(i));
+            else colours.push(mesh.material.color.r, mesh.material.color.g, mesh.material.color.b);
           }
           geometry.setAttribute("uv", uv);
           // Preserve two-sided pieces/interiors while keeping the sign text's paired faces unmirrored.
@@ -725,6 +803,12 @@ export async function loadShopKit(
         // Phone draw totals count the shared opaque batch once, with spill as the second draw.
         stats.drawCallsAllTiles = 1; stats.interiorDrawCalls = 0; stats.signDrawCalls = 0;
         stats.trianglesAllTiles = triOf(geometry); stats.trianglesWorstTile = stats.trianglesAllTiles;
+      }
+      if (displayLamp) {
+        group.add(displayLamp);
+        stats.drawCallsAllTiles++;
+        stats.trianglesAllTiles += triOf(displayLamp.geometry);
+        stats.trianglesWorstTile = stats.trianglesAllTiles;
       }
       return { group, stats };
     },
