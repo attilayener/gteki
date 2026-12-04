@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
+import { stubRenderer } from "../../../packages/godot/src/headless-dom.ts";
 import { loadBundle } from "../../../packages/godot/src/load-bundle.ts";
 import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
 
@@ -17,6 +18,26 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
     });
     const [hit] = ray.intersectObjects(meshes, false);
     expect(hit?.point.y, hit?.object.name).toBeCloseTo(lowerTurn.y, 2);
+
+    // Feed the street camera to the scene's render hook so it attaches the overlay.
+    const world = new THREE.Scene();
+    world.fog = new THREE.Fog(0, 25, 180);
+    world.add(scene.root);
+    const streetCamera = new THREE.PerspectiveCamera();
+    streetCamera.position.copy(camera);
+    streetCamera.updateMatrixWorld();
+    const floor = scene.walkable?.find(object => (object.userData.gteki_role ?? object.name) === "floor");
+    assert(floor instanceof THREE.Mesh && floor.material instanceof THREE.Material, "Expected the station floor render probe");
+    floor.onBeforeRender(stubRenderer(), world, streetCamera, floor.geometry, floor.material, null as never);
+    scene.update?.(0, 0);
+
+    const railway = scene.root.getObjectByName("ctx_rail_all");
+    assert(railway instanceof THREE.Mesh && railway.material instanceof THREE.Material, "Expected the built railway overlay");
+    // CPU raycasts ignore clipping. For intersection clipping, every plane must clip this point.
+    const { clippingPlanes, clipIntersection } = railway.material;
+    const clipsLowerTurn = clipIntersection && clippingPlanes != null && clippingPlanes.length > 0
+      && clippingPlanes.every(plane => plane.distanceToPoint(lowerTurn) < 0);
+    expect(clipsLowerTurn, "Railway overlay must clip the x39 lower turn").toBe(true);
   } finally {
     scene.dispose?.();
   }
