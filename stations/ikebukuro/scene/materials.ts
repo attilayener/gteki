@@ -629,6 +629,71 @@ function beyondMaterial(THREE: ThreeNS) {
   return m;
 }
 
+/** Interior visible through the two Central survey caps, with the cap still writing its own depth. */
+function centralMouthMaterial(THREE: ThreeNS) {
+  const m = new THREE.MeshBasicMaterial({ side: roleSide(THREE, "portal_beyond"), fog: false });
+  m.onBeforeCompile = (sh) => {
+    const varyings = "varying vec2 vBand; varying vec3 vWorldP; varying vec4 vMouth;";
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>\nattribute vec2 band; attribute vec4 mouth;\n${varyings}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+        vBand = band;
+        vWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vMouth = mouth;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\n${varyings}\n${GLSL_PULSE}`)
+      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `
+        vec3 eye = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
+        vec2 offset = vWorldP.xz - eye.xz;
+        vec2 right = vMouth.zw;
+        float width = abs(vMouth.y);
+        bool west = vMouth.y < 0.0;
+        float height = vBand.y - vBand.x;
+        float y = vWorldP.y - vBand.x;
+        float gap = max(0.1, abs(dot(offset, vec2(right.y, -right.x))));
+        // Retain view-dependent parallax while giving the first bays enough screen space
+        // to read from the west end of the long eastbound sightline.
+        float focal = min(gap, west ? 6.0 : 4.6);
+        float mid = 0.42 * height;
+        vec2 local = vec2(vMouth.x, y - mid);
+        vec2 ray = local / focal + vec2(dot(offset, right) - local.x, mid + vBand.x - eye.y) / gap;
+
+        float end = west ? 8.5 : 12.0;
+        float bendAt = 3.5;
+        float bend = west ? 0.34 : 0.0; // NW from Central towards the west hall
+        float tFloor = y / max(-ray.y, 0.001);
+        float tCeil = (height - y) / max(ray.y, 0.001);
+        float signX = ray.x < 0.0 ? -1.0 : 1.0;
+        float tWall = (width - signX * local.x) / max(abs(ray.x), 0.001);
+        if (tWall > bendAt) {
+          float atBend = local.x + ray.x * bendAt;
+          float slope = ray.x - bend;
+          signX = slope < 0.0 ? -1.0 : 1.0;
+          tWall = bendAt + (width - signX * atBend) / max(abs(slope), 0.001);
+        }
+        float t = min(end, min(tWall, min(tFloor, tCeil)));
+        float x = local.x + ray.x * t - bend * max(0.0, t - bendAt);
+
+        // Neutral ceiling panels and recessed troffers above the warm stone tile floor.
+        vec2 grid = vec2(x, t) / 0.6;
+        vec2 cell = vec2(x / 2.4, (t - 1.35) / 3.0);
+        vec2 gw = fwidth(grid), cw = fwidth(cell);
+        float joint = max(gtPulse(grid.x, 0.021, gw.x), gtPulse(grid.y, 0.021, gw.y));
+        float lamp = gtPulse(cell.x, 0.085, cw.x) * gtPulse(cell.y, 0.24, cw.y);
+        float edge = smoothstep(0.72, 1.0, abs(x) / width);
+        vec3 floorColor = vec3(0.38, 0.356, 0.309) * (1.0 - 0.12 * joint - 0.17 * edge);
+        vec3 ceilingColor = vec3(0.48) * (1.0 - 0.14 * joint - 0.15 * edge);
+        ceilingColor = mix(ceilingColor, vec3(0.97), lamp);
+        float wallY = clamp((y + ray.y * t) / height, 0.0, 1.0);
+        vec3 wallColor = vec3(0.41, 0.38, 0.32) * mix(0.61, 1.0, smoothstep(0.0, 0.27, wallY));
+        vec3 surface = t == tWall ? wallColor : (ray.y < 0.0 ? floorColor : ceilingColor);
+        vec3 litDistance = vec3(0.31, 0.30, 0.275);
+        vec4 diffuseColor = vec4(mix(surface, litDistance, smoothstep(0.56 * end, end, t)), opacity);`);
+  };
+  m.customProgramCacheKey = () => "gteki-ikebukuro-central-mouth";
+  return m;
+}
+
 export interface StationMaterials {
   byRole: Record<string, THREE_NS.Material> & { light_fixtures: THREE_NS.MeshBasicMaterial };
   setCentralWallFinish(): void;
@@ -721,6 +786,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     // opening's own floor and ceiling heights, ray-traced per pixel behind the opening (no geometry, no
     // layout claims), so it reads as "the station continues" with parallax instead of a flat bright wall.
     portal_beyond: beyondMaterial(THREE),
+    ...(previewNext ? { central_mouth: centralMouthMaterial(THREE) } : {}),
   };
 
   return {
