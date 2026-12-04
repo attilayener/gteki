@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../../../shinjuku/data/bundle.ts";
 import { depatoPreviewBundle, layouts as shinjukuLayouts } from "../../../shinjuku/scene/depato.ts";
+import floorData from "../../data/depato-floors.json";
 import manifest from "../../gteki/station.json";
 import graph from "../../gteki/graph.json";
 import pois from "../../gteki/pois.json";
@@ -57,3 +58,46 @@ it("builds tenant board atlases for every department-store preview", () => {
     vi.unstubAllGlobals();
   }
 }, 30_000);
+
+it("keeps Lumine 1F phone-low within budget with every sourced fascia and clear public nodes", () => {
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const bundle = previewBundle(station.bundle);
+  const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "lumine-ikebukuro")!;
+  const source = floorData.stores.find(store => store.id === plan.input.store.id)!.floors.find(floor => floor.level === "1F")!;
+  const { root, setAvatar, update, colliders, dispose } = buildDepatoInterior(ctx, plan);
+  const height = plan.height("1F");
+  try {
+    const [x, z] = plan.input.entrances[0]!.point;
+    setAvatar({ x, y: height, z });
+    update(new THREE.PerspectiveCamera());
+    let triangles = 0, draws = 0;
+    const listings: number[] = [];
+    root.traverseVisible(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const geometry = object.geometry;
+      triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3 *
+        (object instanceof THREE.InstancedMesh ? object.count : 1);
+      draws++;
+      if (object.name === "retail-tenant-signs-1F" && object.getObjectByName("retail-tenant-end-signs-1F")) {
+        listings.push(...object.userData.listings);
+      }
+    });
+    console.info(`Lumine 1F phone-low: ${triangles} triangles / ${draws} draws / ${listings.length} of ${source.tenants.length} names`);
+    expect(listings.sort((a, b) => a - b)).toEqual(source.tenants.map((_, i) => i));
+    expect(triangles).toBeLessThanOrEqual(22_000);
+    expect(draws).toBeLessThanOrEqual(23);
+
+    const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0), 0, 2.45);
+    const publicIds = new Set(station.bundle.nodes.map(node => node.id));
+    for (const { id, position } of bundle.nodes) {
+      if (!publicIds.has(id) && !id.startsWith("depato-lumine")) continue;
+      if (position.z == null || Math.abs(position.z - height) >= 1 || !plan.contains([position.x, -position.y])) continue;
+      ray.ray.origin.set(position.x, position.z + 2.5, -position.y);
+      expect(ray.intersectObjects(colliders, false), id).toHaveLength(0);
+    }
+  } finally {
+    dispose();
+  }
+});

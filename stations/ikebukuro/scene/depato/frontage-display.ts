@@ -77,7 +77,9 @@ export function buildFrontageDisplay(
         case 0: {
           box(dx, 1.79, 0, 0.045, 0.034, 2.5 * spread, trim);
           for (const side of [-1, 1]) box(dx, 0.89, side * 1.22 * spread, 0.045, 1.78, 0.045, trim);
-          for (const [dz, skirt, color] of [[-0.78, 0.59, "#efb9cf"], [0, 0, "#bdbde7"], [0.78, 0.67, "#b9ddcf"]] as const) {
+          const tones = caseTones ?? ["#efb9cf", "#bdbde7", "#b9ddcf"];
+          for (const [j, [dz, skirt]] of ([[-0.78, 0.59], [0, 0], [0.78, 0.67]] as const).entries()) {
+            const color = tones[j]!;
             box(dx, 1.53, dz * spread, 0.10, 0.27, 0.32 * spread, color);
             box(dx, 1.34, dz * spread, 0.10, 0.16, 0.23 * spread, color);
             for (const side of [-1, 1]) {
@@ -104,14 +106,15 @@ export function buildFrontageDisplay(
         }
         case 2: {
           const dz = 0.48 * spread;
+          const [jacket, sleeve, trousers] = caseTones ?? ["#b85a36", "#ce744c", "#65423a"] as const;
           box(dx, 0.055, dz, 0.93, 0.11, 1.02 * spread, trim);
           box(dx, 1.57, dz, 0.23, 0.24, 0.21, "#e9ded3");
-          box(dx, 1.26, dz, 0.33, 0.31, 0.42, "#b85a36");
-          box(dx, 1.04, dz, 0.30, 0.14, 0.28, "#b85a36");
-          box(dx, 0.92, dz, 0.32, 0.13, 0.37, "#b85a36");
+          box(dx, 1.26, dz, 0.33, 0.31, 0.42, jacket);
+          box(dx, 1.04, dz, 0.30, 0.14, 0.28, jacket);
+          box(dx, 0.92, dz, 0.32, 0.13, 0.37, jacket);
           for (const side of [-1, 1]) {
-            box(dx, 1.12, dz + side * 0.25, 0.24, 0.47, 0.12, "#ce744c", 1, -side * 0.19);
-            box(dx, 0.49, dz + side * 0.105, 0.25, 0.76, 0.17, "#65423a");
+            box(dx, 1.12, dz + side * 0.25, 0.24, 0.47, 0.12, sleeve, 1, -side * 0.19);
+            box(dx, 0.49, dz + side * 0.105, 0.25, 0.76, 0.17, trousers);
           }
           break;
         }
@@ -183,7 +186,7 @@ export function buildFrontageDisplay(
               }
             }
           }
-        } else if (caseTones && tenantCategory === "Jewelry") {
+        } else if (caseTones && /^(Jewelry|ジュエリー・アクセサリー)$/u.test(tenantCategory)) {
           const caseSpan = span - 0.5;
           box(-0.44, 0.27, 0, 1.18, 0.54, caseSpan, ivory);
           box(-0.44, 0.54, 0, 1.18, 0.025, caseSpan, "#b7b2ad");
@@ -244,14 +247,24 @@ export function buildFrontageDisplay(
         }
         box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, retailShell.floors[palette.floor]);
         const apples = tenantCategory === "Japanese Candied apple";
+        const coffee = tenantCategory === "カフェ";
+        const crepes = tenantCategory === "クレープリー";
         const items = phone ? 5 : 9;
         for (const [dx, shelfY] of [[0.29, 0.59], [-0.16, 0.71]] as const) {
           for (let j = 0; j < items; j++) {
             const dz = (j - (items - 1) / 2) * caseSpan / (items + 1);
             const tone = tones[j % tones.length]!;
-            box(dx, shelfY + 0.055, dz, 0.15, 0.11, 0.16, tone);
-            box(dx, shelfY + 0.116, dz, 0.11, 0.024, 0.125, apples ? tone : retailShell.wall);
-            box(dx, shelfY + 0.142, dz, 0.019, 0.04, 0.02, apples ? "#926c49" : tone);
+            if (coffee) {
+              box(dx, shelfY + 0.08, dz, 0.12, 0.16, 0.13, tone);
+              box(dx, shelfY + 0.166, dz, 0.14, 0.022, 0.15, retailShell.wall);
+            } else if (crepes) {
+              box(dx, shelfY + 0.09, dz, 0.09, 0.18, 0.10, tone, 1, 0.28);
+              box(dx, shelfY + 0.17, dz + 0.022, 0.12, 0.06, 0.14, retailShell.wall, 1, 0.28);
+            } else {
+              box(dx, shelfY + 0.055, dz, 0.15, 0.11, 0.16, tone);
+              box(dx, shelfY + 0.116, dz, 0.11, 0.024, 0.125, apples ? tone : retailShell.wall);
+              box(dx, shelfY + 0.142, dz, 0.019, 0.04, 0.02, apples ? "#926c49" : tone);
+            }
           }
         }
         return;

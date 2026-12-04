@@ -97,6 +97,23 @@ const luminePlan = () => depatoLayout({
   elevations: { "1F": lumineY },
   circulation: { aisleX: -190, from: 96, to: 108 },
   entrances: [{ level: "1F", point: lumineDoor, outsideNode: lumineStreet, inward: lumineInward }],
+  floorTreatments: {
+    "1F": {
+      palette: { accent: "#285a83", band: "#adcbe4", floor: "limestone" },
+      display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+      // Two facing runs leave the west-door crosswalk and the stair approach open.
+      features: [
+        { point: [-197.8, 87], listing: 0, facing: -1, goods: ["#c89655", "#ddae68", "#e9c786"] }, // gelato pique cafe creperie
+        { point: [-205, 87], listing: 1, facing: 1, goods: ["#f4ece1", "#704735", "#b37b51"] }, // TULLY’S COFFEE
+        { point: [-197.8, 96.7], listing: 2, facing: -1, goods: ["#e2b07f", "#ead6b0", "#bd6d76"] }, // HARBS
+        { point: [-205, 96.7], listing: 3, facing: 1 }, // IL BISONTE
+        { point: [-197.8, 101.1], listing: 4, facing: -1, goods: ["#c8ae97", "#ebe0cf", "#a78475"] }, // Mila Owen
+        { point: [-205, 101.1], listing: 5, facing: 1, goods: ["#284054", "#4d6574", "#b0b6bd"] }, // TOMORROWLAND
+        { point: [-197.8, 105.5], listing: 6, facing: -1, goods: ["#dde4b4", "#956b3f", "#8b4c49"] }, // BEAMS
+        { point: [-205, 105.5], listing: 7, facing: 1, goods: ["#e8c779", "#c1c5ca", "#c99079"] }, // ete
+      ],
+    },
+  },
 });
 
 // Store palettes and arrival displays are illustrative.
