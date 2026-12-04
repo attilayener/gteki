@@ -13,7 +13,7 @@
 export type Vec3 = [number, number, number];
 
 /** The grade slice that is a pure per-pixel colour map (see postfx.ts GradeShader). */
-export interface GradeParams { contrast: number; saturation: number; lift: number }
+export interface GradeParams { contrast: number; saturation: number; lift: number; shadowToe?: number }
 
 /** Upper linear-input clamp of the solve: HDR emitters stay finite. */
 const IN_MAX = 64;
@@ -71,7 +71,10 @@ export function forwardDisplay(linear: Vec3, exposure: number, grade?: GradePara
     c = c.map((v) => {
       const s = luma + (v - luma) * grade.saturation;
       const k = clamp01((s - 0.5) * grade.contrast + 0.5);
-      return k + grade.lift * (1 - k);
+      const lifted = k + grade.lift * (1 - k);
+      if (!grade.shadowToe) return lifted;
+      const t = clamp01((k - 0.04) / (grade.shadowToe - 0.04));
+      return lifted * (t * t * (3 - 2 * t));
     }) as Vec3;
   }
   return c;

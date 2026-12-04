@@ -14,11 +14,12 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { FLOOR_REFLECTION_DEFAULTS, FloorReflectionPass, type FloorReflectionSettings } from "./floorReflectionPass.ts";
 import { avatarDitherActive, ditherFade, sanitizeAvatarFade } from "./avatarDither.ts";
+import type { GradeParams } from "./toneComp.ts";
 
 export interface PostFxSettings {
   bloom: { strength: number; radius: number; threshold: number; emittersOnly?: boolean };
   ao: { blend: number; radius: number; distanceFallOff: number; thickness: number };
-  grade: { contrast: number; saturation: number; vignette: number; lift: number };
+  grade: GradeParams & { vignette: number };
   msaa: number;
   /** Screen-space floor reflections (reuse GTAO's depth/normal buffers). */
   reflections: boolean;
@@ -45,7 +46,7 @@ export const POSTFX_NEXT: PostFxSettings = {
   ...POSTFX_HIGH,
   bloom: { strength: 0.16, radius: 0, threshold: 1.05, emittersOnly: true },
   ao: { ...POSTFX_HIGH.ao, blend: 0.45, radius: 0.36 },
-  grade: { contrast: 1.06, saturation: 1.12, vignette: 0.06, lift: 0.036 },
+  grade: { contrast: 1.06, saturation: 1.12, vignette: 0.06, lift: 0.036, shadowToe: 0.28 },
   reflectionSettings: { ...FLOOR_REFLECTION_DEFAULTS, blur: 2.2, emittersOnly: true },
 };
 
@@ -95,6 +96,7 @@ export const GradeShader = {
     uSaturation: { value: 1 },
     uVignette: { value: 0 },
     uLift: { value: 0 },
+    uShadowToe: { value: 0 },
     uAspect: { value: 1 },
   },
   vertexShader: /* glsl */ `
@@ -102,7 +104,7 @@ export const GradeShader = {
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uContrast, uSaturation, uVignette, uLift, uAspect;
+    uniform float uContrast, uSaturation, uVignette, uLift, uShadowToe, uAspect;
     varying vec2 vUv;
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
@@ -111,7 +113,10 @@ export const GradeShader = {
       col = mix(vec3(luma), col, uSaturation);
       // Contrast pivots around mid-grey in display space; highlights and blacks keep their ends.
       col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
-      col = col + uLift * (1.0 - col);
+      vec3 lifted = col + uLift * (1.0 - col);
+      // Anchor preview shadows to black and blend back into the existing grade below mid-grey.
+      if (uShadowToe > 0.0) lifted *= smoothstep(0.04, uShadowToe, col);
+      col = lifted;
       vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
       float v = smoothstep(0.35, 1.05, length(d) * 1.25);
       col *= 1.0 - uVignette * v;
@@ -268,6 +273,7 @@ export class PostFx {
     this.grade.uniforms.uSaturation!.value = g.saturation;
     this.grade.uniforms.uVignette!.value = g.vignette;
     this.grade.uniforms.uLift!.value = g.lift;
+    this.grade.uniforms.uShadowToe!.value = g.shadowToe ?? 0;
     this.grade.uniforms.uAspect!.value = size.x / Math.max(1, size.y);
     this.composer.addPass(this.grade);
   }
