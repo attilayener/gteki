@@ -66,7 +66,9 @@ export function buildFrontageDisplay(
     for (const letter of tenant) hash = (Math.imul(hash, 31) + letter.codePointAt(0)!) >>> 0;
     return hash % 3;
   };
-  const apparel = (box: ReturnType<typeof placeBox>, dx: number, span: number, variant: number, caseTones?: readonly string[]) => {
+  const apparel = (
+    box: ReturnType<typeof placeBox>, dx: number, span: number, variant: number, caseTones?: (typeof bays)[number]["goods"],
+  ) => {
     const spread = Math.min(1, span / 3);
     switch (variant) {
       case 0: {
