@@ -1965,8 +1965,6 @@ def pack_surface_attributes(doc, binary):
 
 def write_variant_calibration(path, measured):
     """Attach measured speeds and pack surface attributes after the animation round trip."""
-    import json
-    import struct
     doc, binary = kit.glb_json(path), glb_binary(path)
     holder = next(n["extras"]["gteki_cat"] for n in doc["nodes"]
                   if n.get("extras", {}).get("gteki_cat"))
@@ -1978,12 +1976,155 @@ def write_variant_calibration(path, measured):
                 "nominal_speed_mps": measured[name]}
         for alias, name in sphynx.VARIANTS.items()
     }
-    binary = pack_surface_attributes(doc, binary)
+    write_glb(path, doc, pack_surface_attributes(doc, binary))
+
+
+def write_glb(path, doc, binary):
+    import json
+    doc["buffers"][0]["byteLength"] = len(binary)
     encoded = json.dumps(doc, separators=(",", ":")).encode()
     encoded += b" " * (-len(encoded) % 4)
     path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(encoded) + len(binary))
                      + struct.pack("<II", len(encoded), 0x4E4F534A) + encoded
                      + struct.pack("<II", len(binary), 0x004E4942) + binary)
+
+
+def add_sit_haunch(path):
+    """Sculpt the posed haunch, then put its displacement back into the bind mesh."""
+    import numpy as np
+    from mathutils import Matrix, Quaternion, Vector
+
+    doc, binary = kit.glb_json(path), bytearray(glb_binary(path))
+    mesh, skin = doc["meshes"][0], doc["skins"][0]
+    primitive = mesh["primitives"][0]
+    attrs = primitive["attributes"]
+    widths = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+    def read(index):
+        values, accessor = glb_accessor(doc, binary, index, widths)
+        values = np.asarray(values)
+        if accessor.get("normalized"):
+            values = values / {5120: 127, 5123: 65535}[accessor["componentType"]]
+        return values
+
+    sit = next(animation for animation in doc["animations"] if animation["name"] == "sit")
+    channels = {(channel["target"]["node"], channel["target"]["path"]):
+                read(sit["samplers"][channel["sampler"]]["output"])[0] for channel in sit["channels"]}
+    parents = {child: i for i, node in enumerate(doc["nodes"]) for child in node.get("children", [])}
+    world = {}
+
+    def transform(i):
+        if i not in world:
+            node = doc["nodes"][i]
+            location = channels.get((i, "translation"), node.get("translation", (0, 0, 0)))
+            q = channels.get((i, "rotation"), node.get("rotation", (0, 0, 0, 1)))
+            scale = channels.get((i, "scale"), node.get("scale", (1, 1, 1)))
+            local = (np.array(node["matrix"]).reshape(4, 4).T if "matrix" in node else
+                     np.asarray(Matrix.LocRotScale(Vector(location), Quaternion((q[3], *q[:3])), Vector(scale))))
+            world[i] = transform(parents[i]) @ local if i in parents else local
+        return world[i]
+
+    positions = read(attrs["POSITION"])
+    normals = read(attrs["NORMAL"])
+    triangles = read(primitive["indices"]).reshape(-1, 3)
+    joints, weights = read(attrs["JOINTS_0"]), read(attrs["WEIGHTS_0"])
+    inverse_bind = read(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+    matrices = np.array([transform(i) for i in skin["joints"]]) @ inverse_bind
+    blended = np.sum(matrices[joints] * weights[:, :, None, None], axis=1)
+    basis = blended[:, :3, :3]
+    posed = np.einsum("vij,vj->vi", basis, positions) + blended[:, :3, 3]
+    x, height, back = posed.T
+    _, rest_height, rest_back = positions.T
+    tail_joints = [i for i, node in enumerate(skin["joints"]) if doc["nodes"][node]["name"].startswith("tail_")]
+    tail = np.sum(weights * np.isin(joints, tail_joints), axis=1)
+
+    def ramp(value, low, high):
+        t = np.clip((value - low) / (high - low), 0, 1)
+        return t * t * (3 - 2 * t)
+
+    # Work in the held Sit pose so the sculpt targets the floor and hock directly.
+    # Bind-height and tail masks keep the plantar mesh and tail out of the sculpt.
+    side = np.abs(x)
+    body = ramp(rest_height, .067, .126) * ramp(rest_back, -.048, .045) * (1 - tail)
+    haunch = body * (1 - ramp(height, .084, .187)) * ramp(back, -.059, .016)
+    lower_flank = ramp(height, .006, .041) * (1 - ramp(height, .073, .151))
+    belly = (ramp(rest_height, .085, .115) * (1 - ramp(rest_height, .149, .185))
+             * ramp(rest_back, -.108, -.044) * ramp(back, -.094, -.038)
+             * (1 - ramp(back, .021, .099)) * (1 - ramp(side, .031, .073)) * (1 - tail))
+    hock = (ramp(rest_height, .016, .051) * (1 - ramp(rest_height, .100, .151))
+            * ramp(rest_back, .039, .086) * (1 - tail))
+    spread = np.maximum(.104 * np.tanh(side / .055) - side, 0)
+    delta = np.column_stack((
+        np.sign(x) * (spread * haunch - .019 * hock),
+        -np.minimum(np.maximum(height, 0), .174 * belly + .018 * haunch + .72 * np.maximum(height, 0) * hock),
+        -.041 * haunch * lower_flank * ramp(side, .024, .060) - .008 * hock,
+    ))
+
+    # The GLB has split vertices at UV seams. Treat coincident positions as one surface
+    # when moving or averaging normals, without merging the vertices or changing their UVs.
+    _, welded, counts = np.unique(np.round(positions, 5), axis=0, return_inverse=True, return_counts=True)
+
+    def weld(values):
+        merged = np.zeros((len(counts), 3))
+        np.add.at(merged, welded, values)
+        return (merged / counts[:, None])[welded]
+
+    def unit(values):
+        length = np.linalg.norm(values, axis=1, keepdims=True)
+        return values / np.maximum(length, 1e-12)
+
+    def surface_normals(points):
+        a, b, c = points[triangles].transpose(1, 0, 2)
+        face = np.cross(b - a, c - a)
+        at_vertex = np.zeros_like(points)
+        for corner in triangles.T:
+            np.add.at(at_vertex, corner, face)
+        return unit(weld(at_vertex))
+
+    delta = weld(delta)
+    bind_delta = np.linalg.solve(basis, delta[:, :, None])[:, :, 0]
+    smoothing = ramp(rest_back, -.005, .093) * (1 - ramp(tail, .12, .70))
+    smooth = unit(weld(normals))
+    base_normals = unit(normals + (smooth - normals) * smoothing[:, None])
+    normal_accessor = doc["accessors"][attrs["NORMAL"]]
+    view = doc["bufferViews"][normal_accessor["bufferView"]]
+    offset = view["byteOffset"] + normal_accessor.get("byteOffset", 0)
+    packed = np.ndarray(normals.shape, dtype="i1", buffer=binary, offset=offset, strides=(view["byteStride"], 1))
+    affected = smoothing > 0
+    packed[affected] = np.rint(base_normals[affected] * 127)
+    base_normals = packed.copy() / 127
+    del packed
+
+    moved = np.any(delta != 0, axis=1)
+    adjacent = np.unique(triangles[np.any(moved[triangles], axis=1)])
+    normal_shift = surface_normals(posed + delta) - surface_normals(posed)
+    posed_normals = unit(np.einsum("vij,vj->vi", basis, base_normals))
+    new_normals = unit(np.linalg.solve(basis, unit(posed_normals + normal_shift)[:, :, None])[:, :, 0])
+    normal_delta = np.zeros_like(normals)
+    normal_delta[adjacent] = (new_normals - base_normals)[adjacent]
+
+    def append(values, kind, *, bounds=False):
+        payload = values.astype("<f4").tobytes()
+        view_index = len(doc["bufferViews"])
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(payload)})
+        index = len(doc["accessors"])
+        accessor = {"bufferView": view_index, "componentType": 5126, "count": len(values), "type": kind}
+        if bounds:
+            accessor.update(min=values.min(axis=0).tolist(), max=values.max(axis=0).tolist())
+        doc["accessors"].append(accessor)
+        binary.extend(payload)
+        return index
+
+    primitive["targets"] = [{"POSITION": append(bind_delta, "VEC3", bounds=True),
+                              "NORMAL": append(normal_delta, "VEC3")}]
+    mesh["weights"] = [0]
+    mesh.setdefault("extras", {})["targetNames"] = ["SitHaunch"]
+    sit_times = sit["samplers"][0]["input"]
+    sampler = len(sit["samplers"])
+    sit["samplers"].append({"input": sit_times, "output": append(np.ones(len(read(sit_times))), "SCALAR")})
+    mesh_node = next(i for i, node in enumerate(doc["nodes"]) if node.get("mesh") == 0)
+    sit["channels"].append({"sampler": sampler, "target": {"node": mesh_node, "path": "weights"}})
+    write_glb(path, doc, binary)
 
 
 def legacy_clip_checks(checker, path, baseline):
@@ -1996,6 +2137,8 @@ def legacy_clip_checks(checker, path, baseline):
         for channel in animation["channels"]:
             sampler = animation["samplers"][channel["sampler"]]
             target = channel["target"]
+            if target["path"] == "weights":
+                continue  # The legacy comparison is for the skeletal pose.
             result[(doc["nodes"][target["node"]]["name"], target["path"])] = (
                 sampler.get("interpolation", "LINEAR"),
                 *(glb_accessor(doc, binary, sampler[k], widths)[0] for k in ("input", "output")))
@@ -3473,6 +3616,7 @@ def main():
     out = kit.export_glb(arm, body, args.out / "cat.glb")
     exported_speeds = exported_planted_speeds(out)
     write_variant_calibration(out, exported_speeds)
+    add_sit_haunch(out)
     report_exported_leg_steps(out)
     triangles, size = glb_checks(checker, out, exported_speeds, baseline)
     exported_skin_checks(checker, out, snapped, baseline)
