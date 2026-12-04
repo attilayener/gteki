@@ -488,11 +488,15 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // of the lower flight at 31.84 m, leaving the passage below it clear.
   panel(x39(168.1, -178.31, 31.84), x39(176.35, -178.31, 31.84), x39(176.35, -178.31), x39(168.1, -178.31), wall);
   // Continue that wall to the floor on either side of the lower passage.
+  const returnBase = 29.29;
   for (const [west, east] of [[168.1, 172.5], [174.7, 176.35]] as const) {
-    panel(x39(west, -178.31, 29.3), x39(east, -178.31, 29.3),
+    panel(x39(west, -178.31, returnBase), x39(east, -178.31, returnBase),
       x39(east, -178.31, 31.84), x39(west, -178.31, 31.84), wall);
   }
-  panel(x39(176.35, -178.31, 29.3), x39(176.35, -182.55, 29.3), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
+  panel(x39(176.35, -178.31, returnBase), x39(176.35, -182.55, returnBase), x39(176.35, -182.55, 32.79), x39(176.35, -178.31, 32.79), wall);
+  // Join the east return to the surveyed floor, overlapping just below its 29.30 m surface.
+  panel(x39(174.7, -178.31, returnBase), x39(176.35, -178.31, returnBase),
+    x39(176.35, -179.25, returnBase), x39(174.7, -179.25, returnBase), slab);
   for (const y of [-178.4, -181.25]) {
     panel(x39(169.2, y, 35.025), x39(173.6, y, 35.025), x39(173.6, y + 0.09, 35.025), x39(169.2, y + 0.09, 35.025), lamp);
   }

@@ -33,14 +33,16 @@ it("closes the x39 enclosure and slab edge in the golden view", async () => {
     const westWall = [172.387, 30.706, 178.31];
     // The sliver beside the upper slab looks through its exposed 0.32 m edge.
     const slabEdge = [174.405, 32.63, 180.035];
-    const points = [...eastWall, westWall, slabEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
+    // Between bottom probes, a ray passes below the east return beyond the surveyed floor.
+    const floorEdge = [175.308, 29.29, 178.442];
+    const points = [...eastWall, westWall, slabEdge, floorEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
     const covered = points.map(point => {
       const distance = desktop.distanceTo(point);
       const ray = new THREE.Raycaster(desktop, point.clone().sub(desktop).normalize(), 0, distance + 0.01);
       const [hit] = ray.intersectObject(enclosure, false);
       return !!hit && hit.point.distanceTo(point) < 0.01;
     });
-    expect(covered, "east return, east return, west return, upper slab fascia").toEqual([true, true, true, true]);
+    expect(covered, "east return, east return, west return, upper slab fascia, floor edge").toEqual([true, true, true, true, true]);
   } finally {
     scene.dispose?.();
   }
