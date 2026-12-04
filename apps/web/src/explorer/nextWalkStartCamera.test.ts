@@ -64,7 +64,18 @@ it.each([
     camera.updateMatrixWorld();
     const corners = boxCorners(box).map((p) => p.project(camera));
     const xs = corners.map((p) => p.x), ys = corners.map((p) => p.y);
-    const share = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) / 4;
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const area = (maxX - minX) * (maxY - minY);
+    const share = area / 4;
     expect.soft(share, time).toBeLessThanOrEqual(1 / 3);
+
+    const centre = box.getCenter(new THREE.Vector3()).applyMatrix4(camera.matrixWorldInverse);
+    expect.soft(centre.z, `cat is in front of the camera ${time}`).toBeLessThan(0);
+    expect.soft(Math.abs((minX + maxX) / 2), `projected centre x ${time}`).toBeLessThanOrEqual(1);
+    expect.soft(Math.abs((minY + maxY) / 2), `projected centre y ${time}`).toBeLessThanOrEqual(1);
+    const visibleWidth = Math.max(0, Math.min(1, maxX) - Math.max(-1, minX));
+    const visibleHeight = Math.max(0, Math.min(1, maxY) - Math.max(-1, minY));
+    expect.soft(visibleWidth * visibleHeight / area, `on-screen share ${time}`).toBeGreaterThanOrEqual(0.8);
   }
 });
