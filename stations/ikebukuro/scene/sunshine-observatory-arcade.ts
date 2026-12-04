@@ -159,7 +159,9 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
     const roof = slab(a, b, c, d, ceiling);
     roofs.push(roof);
     paint.push(colors(roof.clone(), 0xf2e9d6));
-    for (const [start, end] of [[a, d], [b, c]] as const) {
+    for (const [start, corner] of [[a, d], [b, c]] as const) {
+      // Stop the last display at the hall mouth so its back clears both lift leaves.
+      const end = i === normals.length - 1 && start === a ? corner.clone().add(new THREE.Vector2(1.55, 0)) : corner;
       const wall = quad(vertex(start, 0), vertex(end, 0), vertex(end, ceiling), vertex(start, ceiling));
       walls.push(wall);
       bar(start, end, 0.10, 0.20, 0.10, 0x766458);
@@ -215,10 +217,73 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   bar(new THREE.Vector2(returnB.x + 0.15, returnB.y), new THREE.Vector2(returnA.x + 0.15, returnA.y),
     ceiling - 0.125, 0.035, 0.11, 0xffedba, emitters);
   bar(hallD, hallC, 2.63, 0.48, 0.8, 0x5a4943);
-  const doors = [new THREE.Vector2(liftX - 1, liftZ + 0.79), new THREE.Vector2(liftX + 1, liftZ + 0.79)] as const;
-  for (const door of doors) bar(door, door.clone().add(new THREE.Vector2(0, -0.48)), 1.15, 2.30, 0.17, 0xb49979);
+  const fascia = (x: number, y: number, z: number, w: number, h: number, depth: number, tint: number) =>
+    bar(new THREE.Vector2(liftX + x - w / 2, liftZ + z), new THREE.Vector2(liftX + x + w / 2, liftZ + z), y, h, depth, tint);
+  for (const side of [-1, 1]) {
+    fascia(side * 1.08, 1.17, 0.49, 0.36, 2.30, 0.46, 0xb49979);
+    fascia(side * 0.92, 1.10, 0.34, 0.042, 2.16, 0.20, 0x766458);
+  }
+  fascia(0, 2.27, 0.49, 2.52, 0.16, 0.46, 0xb49979);
+  fascia(0, 2.17, 0.34, 1.84, 0.042, 0.20, 0x766458);
+  fascia(0, 0.043, 0.42, 1.84, 0.042, 0.32, 0x909491);
+  fascia(0, 1.105, 0.39, 1.84, 2.15, 0.10, 0x25292a);
+  fascia(0, 2.59, 0.44, 0.58, 0.205, 0.12, 0x282724);
+  fascia(-1.09, 1.22, 0.24, 0.14, 0.27, 0.07, 0x5c5650);
   const canopy = [new THREE.Vector2(liftX - 1.2, liftZ + 0.39), new THREE.Vector2(liftX + 1.2, liftZ + 0.39)] as const;
   bar(...canopy, 2.37, 0.055, 0.15, 0xffe8ae, emitters);
+
+  // One texture and one draw for both brushed leaves and the two inset displays.
+  const liftAtlas = document.createElement("canvas");
+  liftAtlas.width = liftAtlas.height = 256;
+  const ink = liftAtlas.getContext("2d")!;
+  const steel = ink.createLinearGradient(0, 0, 128, 0);
+  steel.addColorStop(0, "#737b7d");
+  steel.addColorStop(0.32, "#bfc4c2");
+  steel.addColorStop(0.74, "#a0a7a8");
+  steel.addColorStop(1, "#808789");
+  ink.fillStyle = steel;
+  ink.fillRect(0, 0, 128, 256);
+  for (let x = 1; x < 128; x += 2) {
+    ink.fillStyle = x % 5 < 2 ? "#ffffff18" : "#171c2014";
+    ink.fillRect(x, 0, 1, 256);
+  }
+  ink.fillStyle = "#1d2222";
+  ink.fillRect(132, 0, 124, 58);
+  ink.fillStyle = "#ffd788";
+  ink.font = "bold 40px monospace";
+  ink.textBaseline = "middle";
+  ink.fillText("60", 146, 30);
+  ink.fillText("↑", 211, 30);
+  ink.fillStyle = "#5c5650";
+  ink.fillRect(132, 66, 72, 128);
+  ink.fillStyle = "#d0cdc0";
+  ink.beginPath();
+  ink.arc(168, 130, 25, 0, 2 * Math.PI);
+  ink.fill();
+  ink.fillStyle = "#2c3130";
+  ink.beginPath();
+  ink.arc(168, 130, 20, 0, 2 * Math.PI);
+  ink.fill();
+  ink.fillStyle = "#ffd788";
+  ink.beginPath();
+  ink.moveTo(168, 118);
+  ink.lineTo(179, 137);
+  ink.lineTo(157, 137);
+  ink.fill();
+  const liftTexture = new THREE.CanvasTexture(liftAtlas);
+  liftTexture.colorSpace = THREE.SRGBColorSpace;
+  const liftMaterial = new THREE.MeshBasicMaterial({ map: liftTexture, fog: false, toneMapped: false });
+  const liftFace = (x: number, y: number, z: number, w: number, h: number, uvRect: readonly [number, number, number, number]) => {
+    const plane = new THREE.PlaneGeometry(w, h);
+    const g = plane.toNonIndexed();
+    plane.dispose();
+    const [u, v, tw, th] = uvRect;
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (u + tw * uv.getX(i)) / 256, 1 - (v + th * (1 - uv.getY(i))) / 256);
+    }
+    return g.rotateY(Math.PI).translate(liftX + x, base + y, liftZ + z);
+  };
 
   const canvas = document.createElement("canvas");
   canvas.width = 128; canvas.height = 64;
@@ -254,6 +319,13 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   batch(paint, opaque);
   batch(emitters, light);
   batch(glazing, glass);
+  const lift = batch([
+    liftFace(-0.453, 1.113, 0.30, 0.89, 2.10, [2, 2, 124, 252]),
+    liftFace(0.453, 1.113, 0.30, 0.89, 2.10, [2, 2, 124, 252]),
+    liftFace(0, 2.59, 0.378, 0.50, 0.16, [136, 4, 116, 50]),
+    liftFace(-1.09, 1.22, 0.203, 0.12, 0.23, [135, 69, 66, 122]),
+  ], liftMaterial);
+  lift.name = "sunshine-observatory-lift-faces";
 
   const board = document.createElement("canvas");
   board.width = 512; board.height = 128;
@@ -285,9 +357,10 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
     dispose() {
       root.removeFromParent();
       for (const mesh of root.children as T.Mesh[]) mesh.geometry.dispose();
-      for (const material of [opaque, light, glass, floorMaterial, collision.material, signMaterial]) material.dispose();
+      for (const material of [opaque, light, glass, floorMaterial, collision.material, signMaterial, liftMaterial]) material.dispose();
       tiles.dispose();
       signTexture.dispose();
+      liftTexture.dispose();
     },
   };
 }
