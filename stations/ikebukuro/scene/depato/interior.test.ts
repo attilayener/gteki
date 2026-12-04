@@ -38,9 +38,9 @@ it("builds tenant board atlases for every department-store preview", () => {
   try {
     const camera = new THREE.PerspectiveCamera();
     for (const { bundle, layouts } of previews) {
-      const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
       for (const layout of layouts) {
         const store = layout.input.store.id;
+        const ctx = { THREE, bundle, enuToRenderer, quality: store === "tobu-ikebukuro" ? "high" : "low" } as SceneContext;
         const build = store === "tobu-ikebukuro" ? buildTobuInterior : buildDepatoInterior;
         const interior = build(ctx, layout, store === "tobu-ikebukuro" ? new THREE.Texture() : undefined);
         try {
