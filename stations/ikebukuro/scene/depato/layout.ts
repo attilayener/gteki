@@ -113,14 +113,20 @@ export function depatoDirectories(
   anchors: readonly { x: number; z: number; yaw: number }[], well?: DepatoLayout["stair"],
 ) {
   const floorId = `depato-${plan.input.store.id}-${level}-floor`;
-  const nodes = new Set(bundle.nodes.filter(node => node.floorId === floorId).map(node => node.id));
-  const links = bundle.edges.filter(edge => edge.mode === "walk" && (nodes.has(edge.from) || nodes.has(edge.to)))
-    .flatMap(edge => edge.geometry.slice(1).map((end, i) => {
-      const start = edge.geometry[i]!;
+  const nodes = new Map(bundle.nodes.map(node => [node.id, node]));
+  const links = bundle.edges.flatMap(edge => {
+    if (edge.mode !== "walk") return [];
+    const from = nodes.get(edge.from)!;
+    const to = nodes.get(edge.to)!;
+    if (from.floorId !== floorId && to.floorId !== floorId) return [];
+    const geometry = edge.geometry ?? [from.position, to.position];
+    return geometry.slice(1).map((end, i) => {
+      const start = geometry[i]!;
       const origin = new THREE.Vector3(start.x, 0, -start.y);
       const delta = new THREE.Vector3(end.x, 0, -end.y).sub(origin);
       return { ray: new THREE.Ray(origin, delta.clone().normalize()), length: delta.length() };
-    }));
+    });
+  });
   const { contains } = plan.plate(level);
   const hit = new THREE.Vector3(), clearance = WALKER_BODY.radiusM + 0.03;
   const offsets = [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, 2.5, -3, 3, -3.5, 3.5, -4, 4];
