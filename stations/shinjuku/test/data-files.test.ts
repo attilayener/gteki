@@ -101,6 +101,7 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
   const storeId = "isetan-shinjuku-main";
   const layout: DepatoLayout = shinjukuDepatoLayouts.find(plan => plan.input.store.id === storeId)!;
   const floor = layout.floors.find(floor => floor.level === "1F")!;
+  const listings = shinjukuFloors.stores.find(store => store.id === storeId)!.floors.find(f => f.level === "1F")!.tenants;
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const scene = buildDepatoInterior({ THREE, bundle, enuToRenderer, quality: "low" } as SceneContext, layout);
   try {
@@ -110,7 +111,7 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
     scene.setAvatar({ x: doorX + nx, y, z: doorZ + nz });
     scene.update(new THREE.PerspectiveCamera());
     const signs = tenantSigns(scene.root, floor.level);
-    expect(signs.map(sign => sign.listing).sort((a, b) => a - b)).toEqual(Array.from({ length: 347 }, (_, i) => i));
+    expect(signs.map(sign => sign.listing).sort((a, b) => a - b)).toEqual(listings.map((_, i) => i));
     const boxes = scene.colliders.map(mesh => new THREE.Box3().setFromObject(mesh))
       .filter(box => Math.abs(box.min.y - y) < 1e-4 && box.max.y < y + WALKER_BODY.bodyTopM);
     const footprints = signs.map(({ x, z }) => {
@@ -152,7 +153,8 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
       const standX = facing > 0 ? footprints[i]!.max.x : footprints[i]!.min.x;
       return reachable.has(cell(standX + facing * (clearance + step), z).join(","));
     });
-    expect(signedFrontages).toHaveLength(signs.length);
+    expect(signedFrontages).toHaveLength(listings.length);
+    expect(listings).toHaveLength(347);
   } finally {
     scene.dispose();
   }
