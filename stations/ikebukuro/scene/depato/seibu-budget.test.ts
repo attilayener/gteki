@@ -19,11 +19,16 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
   const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low" } as SceneContext;
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "seibu-ikebukuro")!;
   const floor = plan.floors.find(floor => floor.level === "B1")!;
-  const { counters } = depatoFrontages(plan, floor, ctx.bundle, plan.counters);
+  const { counters, capacity } = depatoFrontages(plan, floor, ctx.bundle, plan.counters);
+  expect(capacity.gap).toBe(0);
+  const dressedListings = counters.flatMap(bay => bay.dressed && bay.listing !== undefined ? [bay.listing] : []);
+  expect(dressedListings).toHaveLength(107);
+  expect(new Set(dressedListings).size).toBe(107);
   for (const side of [-1, 1]) {
     const continuation = counters.filter(bay => bay.showcaseWidth === undefined && bay.z > 140 &&
       Math.abs(bay.x - (plan.aisleX + side * 2.3)) < 0.01);
     expect(continuation.length, `stock counters beyond the dressed rows on side ${side}`).toBeGreaterThan(1);
+    expect(continuation.every(bay => bay.dressed), `aisle-facing counters on side ${side}`).toBe(true);
   }
   const { root, setAvatar, update, dispose } = buildDepatoInterior(ctx, plan);
   const camera = new THREE.PerspectiveCamera();
@@ -53,12 +58,15 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
     update(camera);
     root.updateMatrixWorld(true);
     const signs: { name: string; x: number; y: number; z: number }[] = [];
+    let endSignCount = 0;
     const instances: THREE.InstancedMesh[] = [];
     root.traverseVisible(object => {
       if (object instanceof THREE.InstancedMesh) instances.push(object);
       if (!(object instanceof THREE.Mesh) || object.name !== "retail-tenant-signs-B1") return;
       const positions = object.geometry.getAttribute("position");
-      (object.userData.listings as number[]).forEach((listing, i) => {
+      const listings = object.userData.listings as number[];
+      endSignCount += positions.count / 6 - listings.length;
+      listings.forEach((listing, i) => {
         const face = new THREE.Box3();
         for (let v = i * 6; v < (i + 1) * 6; v++) {
           face.expandByPoint(new THREE.Vector3().fromBufferAttribute(positions, v));
@@ -68,6 +76,8 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
         signs.push({ name: `${ja} / ${en}`, x, y, z });
       });
     });
+    expect(signs).toHaveLength(107);
+    expect(endSignCount).toBe(107);
     for (const [name, bayX, z] of [
       ["デメル / DEMEL", 24.6055, 131],
       ["ドンク / DONQ", 29.2055, 131],

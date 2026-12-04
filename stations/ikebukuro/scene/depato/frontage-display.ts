@@ -33,6 +33,11 @@ const showcaseGoods: Record<string, readonly [string, string, string]> = {
   花一会: ["#567148", "#769454", "#a5b474"],
   "ピエール・エルメ・パリ": ["#974964", "#c16a87", "#de99ad"],
 };
+const goodsFamilies = [
+  showcaseGoods.デメル!, showcaseGoods.ドンク!, showcaseGoods.花一会!, showcaseGoods["ピエール・エルメ・パリ"]!,
+  ["#79536e", "#a57398", "#c59aba"],
+  ["#89514c", "#bb7464", "#d99d84"],
+] as const;
 
 export function retailStyle(id: string): Style {
   return styles[id] ?? ["#1F5D4A", "#f4e6ce", "#4d3930"];
@@ -44,7 +49,7 @@ export function fasciaHeight(clear: number, showcase = false) {
 
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
-  bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number }[],
+  bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number; dressed?: boolean }[], phone = false,
 ) {
   const [accent, counter, trim, signature] = style;
   const illustrated = floor.level === "1F" ? signature : undefined;
@@ -53,30 +58,33 @@ export function buildFrontageDisplay(
   const fasciaY = fasciaHeight(clear);
   const span = width - 0.16;
   const fasciaSpan = Math.min(1.8, span);
-  bays.forEach(({ x, z, facing, listing, showcaseWidth }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed }, i) => {
     const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
-    if (showcaseWidth !== undefined) {
-      const caseSpan = showcaseWidth - 0.16, signY = fasciaHeight(clear, true);
-      const tones = showcaseGoods[floor.tenants[listing!]!.ja]!;
+    if (dressed) {
+      const caseSpan = (showcaseWidth ?? width) - 0.16, signY = fasciaHeight(clear, true);
+      const tenant = listing === undefined ? undefined : floor.tenants[listing]!;
+      const family = goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
+      const tones = tenant ? showcaseGoods[tenant.ja] ?? family : family;
       box(0, 0.275, 0, 1.04, 0.55, caseSpan, "#f4e6cf");
-      box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#ffe1ab");
+      box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#ffdf9a");
       box(0.51, 0.93, 0, 0.024, 0.02, caseSpan, "#ead8ba");
       box(-0.02, signY, 0, 0.98, 0.29, caseSpan, "#f7eddb");
-      box(-0.02, signY - 0.144, 0, 0.96, 0.012, caseSpan - 0.02, "#fff2d2");
+      box(-0.02, signY - 0.144, 0, 0.96, 0.012, caseSpan - 0.02, "#ffedc2");
       box(-0.02, signY + 0.139, 0, 0.986, 0.018, caseSpan + 0.006, trim);
       for (const side of [-1, 1]) {
-        box(0, 0.93, side * (caseSpan / 2 - 0.01), 1.04, 0.02, 0.02, "#ead8ba");
+        if (!phone) box(0, 0.93, side * (caseSpan / 2 - 0.01), 1.04, 0.02, 0.02, "#ead8ba");
         box(-0.47, (signY - 0.145 + 0.93) / 2, side * (caseSpan / 2 - 0.06),
           0.06, signY - 0.145 - 0.93, 0.06, "#d6bd9b");
       }
-      box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffd495");
-      box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff0c6");
-      box(0.066, 0.699, 0, 0.014, 0.022, caseSpan - 0.06, "#fff2ce");
+      box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffda9d");
+      box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff2c2");
+      box(0.066, 0.699, 0, 0.014, 0.032, caseSpan - 0.06, "#fff5d4");
+      const items = phone ? 4 : 14;
       for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
-        for (let j = 0; j < 14; j++) {
+        for (let j = 0; j < items; j++) {
           const h = 0.09 + (j % 3) * 0.015;
-          box(dx, shelfY + h / 2, (j - 6.5) * caseSpan / 15, 0.16, h, 0.17, tones[j % tones.length]!);
+          box(dx, shelfY + h / 2, (j - (items - 1) / 2) * caseSpan / (items + 1), 0.16, h, 0.17, tones[j % tones.length]!);
         }
       }
       return;

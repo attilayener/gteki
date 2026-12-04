@@ -112,7 +112,7 @@ export function depatoLayout(input: DepatoInput) {
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
-type Counter = { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number };
+type Counter = { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number; dressed?: boolean };
 
 export function depatoFrontages(
   plan: DepatoLayout, floor: DepatoLayout["floors"][number], bundle: StationBundle,
@@ -177,7 +177,7 @@ export function depatoFrontages(
     for (const { point: [x, z], tenant } of showcase.bays) {
       const listing = tenants.findIndex(name => name.ja === tenant);
       if (listing < 0) throw new Error(`Missing ${level} showcase tenant: ${tenant}`);
-      featured.push({ x, z, facing: Math.sign(bank.x - x), listing, showcaseWidth: showcase.width });
+      featured.push({ x, z, facing: Math.sign(bank.x - x), listing, showcaseWidth: showcase.width, dressed: true });
     }
     // Replace the four overlapping stock counters and keep the rest of the aisle.
     counters = counters.filter(({ x, z }) => !featured.some(bay =>
@@ -188,7 +188,11 @@ export function depatoFrontages(
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
   if (!showcase && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
-  counters = [...featured, ...counters.map((counter, i) => ({ ...counter, listing: listings[i] }))];
+  counters = [...featured, ...counters.map((counter, i) => ({
+    ...counter,
+    listing: listings[i],
+    dressed: showcase !== undefined && (i < placed || Math.abs(counter.x - bank.x) < 3),
+  }))];
   const gap = tenants.length - placed - featured.length;
   const reasons = [
     ...(gap > paid ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),

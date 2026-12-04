@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { LANDMARK_SIGN } from "../landmark-style.ts";
 
 export function buildTenantSigns(
-  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number }[],
+  THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number; dressed?: boolean }[],
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY,
 ) {
   const atlasPx = 1024, pxPerMetre = 168;
@@ -20,12 +20,12 @@ export function buildTenantSigns(
     x = y = row = 0;
     return page;
   };
-  const faces = bays.flatMap(bay => bay.showcaseWidth === undefined
+  const faces = bays.flatMap(bay => !bay.dressed
     ? [{ bay, end: false }]
     : [{ bay, end: false }, { bay, end: true }]);
   for (const { bay, end } of faces) {
     if (bay.listing === undefined) continue;
-    const showcase = bay.showcaseWidth !== undefined;
+    const showcase = bay.dressed;
     const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
     const maxWidth = Math.floor((end ? 0.92 : showcase ? span : Math.min(1.8, span)) * pxPerMetre);
     const padding = showcase ? 4 : 16;
@@ -43,7 +43,7 @@ export function buildTenantSigns(
     let names = [name.ja];
     if (wrapEnd || (!showcase && !secondary && measure(name.ja, primary) > maxWidth - padding)) {
       let best = measure(name.ja, primary);
-      const breaks = end ? /(?<=・)/gu : /\s+|(?=[(（【「［])|(?<=[)）】」］])/gu;
+      const breaks = end ? /(?<=・)\s*|\s+/gu : /\s+|(?=[(（【「［])|(?<=[)）】」］])/gu;
       for (const { index } of name.ja.matchAll(breaks)) {
         const pair = [name.ja.slice(0, index).trimEnd(), name.ja.slice(index).trimStart()];
         const widest = Math.max(...pair.map(text => measure(text, primary)));
@@ -52,11 +52,17 @@ export function buildTenantSigns(
           best = widest;
         }
       }
+      if (end && best > maxWidth - padding) {
+        const chars = [...name.ja];
+        const middle = Math.ceil(chars.length / 2);
+        const pair = [chars.slice(0, middle).join(""), chars.slice(middle).join("")];
+        if (Math.max(...pair.map(text => measure(text, primary))) < best) names = pair;
+      }
     }
     const lines = names.map(text => ({ text, px: primary, step: showcase ? (wrapEnd ? 22 : 44) : 32 }));
     if (secondary && !showcase) lines.push({ text: secondary, px: primary * 0.55, step: 18 });
     const inlineEnglish = showcase && secondary ? secondary : "";
-    const englishWidth = inlineEnglish ? Math.ceil(measure(inlineEnglish, 14)) + 12 : 0;
+    const englishWidth = inlineEnglish ? Math.min(maxWidth * 0.3, Math.ceil(measure(inlineEnglish, 14)) + 12) : 0;
     const width = Math.min(maxWidth, Math.ceil(Math.max(...lines.map(line => measure(line.text, line.px)))) + padding + englishWidth);
     const height = lines.reduce((sum, line) => sum + line.step, padding);
     if (x + width > atlasPx) { x = 0; y += row; row = 0; }
@@ -78,7 +84,7 @@ export function buildTenantSigns(
       }
       if (inlineEnglish) {
         paint.font = font(14);
-        paint.fillText(inlineEnglish, x + width - englishWidth / 2 + 4, y + height / 2);
+        paint.fillText(inlineEnglish, x + width - englishWidth / 2 + 4, y + height / 2, englishWidth - 8);
       }
     }
     const geometry = new THREE.PlaneGeometry(width / pxPerMetre, height / pxPerMetre).toNonIndexed();
@@ -103,16 +109,11 @@ export function buildTenantSigns(
     const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
     if (texture) texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicMaterial({ color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false });
-    const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
-    pieces.forEach(piece => piece.dispose());
+    const faces = [...pieces, ...ends];
+    const mesh = new THREE.Mesh(mergeGeometries(faces), material);
+    faces.forEach(face => face.dispose());
     mesh.name = `retail-tenant-signs-${level}`;
     mesh.userData.listings = listings;
-    if (ends.length) {
-      const endSigns = new THREE.Mesh(mergeGeometries(ends), material);
-      ends.forEach(end => end.dispose());
-      endSigns.name = `retail-tenant-end-signs-${level}`;
-      mesh.add(endSigns);
-    }
     return mesh;
   });
 }

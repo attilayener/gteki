@@ -332,7 +332,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         instance(group,downlight,glow,discs);
       }
       if(l.counters.length){
-        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters);
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters,phone);
         retain(display.geometry);materials.push(display.material);group.add(display);
       }
       const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
@@ -439,13 +439,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const [x,z]=showcase.wallMarker;
         const marker=panel(-1,[{text:l.floor.level,px:48}],accent,accentInk);
         signFace(marker,x,l.y+2.2,z,Math.PI);
-        const panels=l.counters.flatMap(({x,z,facing,showcaseWidth})=>showcaseWidth===undefined?[]:[
-          cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
-          ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
-        ]);
-        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
-        group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
-        panels.forEach(g=>g.dispose());
+        if(!phone){
+          const panels=l.counters.filter(bay=>bay.dressed).flatMap(({x,z,facing,showcaseWidth=l.counterWidth})=>[
+            cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
+            ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
+          ]);
+          const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
+          group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
+          panels.forEach(g=>g.dispose());
+        }
       }
       const hang=(s:ReturnType<typeof slot>,x:number,y:number,z:number)=>{
         const top=y+s.height/signScale/2,ceiling=l.y+l.clear;
