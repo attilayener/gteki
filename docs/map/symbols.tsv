@@ -1136,6 +1136,7 @@ DepatoLayout	type	stations/ikebukuro/scene/depato/layout.ts
 DepatoStore	interface	stations/ikebukuro/scene/depato/layout.ts
 PlanPoint	type	stations/ikebukuro/scene/depato/layout.ts
 depatoBundle	function	stations/ikebukuro/scene/depato/layout.ts
+depatoDirectories	function	stations/ikebukuro/scene/depato/layout.ts
 depatoFrontages	function	stations/ikebukuro/scene/depato/layout.ts
 depatoLayout	function	stations/ikebukuro/scene/depato/layout.ts
 readDepatoFloors	function	stations/ikebukuro/scene/depato/layout.ts

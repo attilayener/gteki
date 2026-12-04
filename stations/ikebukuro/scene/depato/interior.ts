@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoDirectories, depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
@@ -157,9 +157,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
     const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))).expandByScalar(2) : null;
-    const allows = (point:PlanPoint) => (!deck || point[0]+0.6<deck.edgeX) &&
+    const entry = plan.input.entrances.find(e => e.level === floor.level && e.inward);
+    const anchors = directoryStops.map((z, i) => plan.input.lift
+      ? { x: directoryX, z, yaw: Math.PI / 2 }
+      : { x: plan.aisleX - 3, z, yaw: i === 0 ? 0 : Math.PI });
+    if (floor.level === "1F" && signature === "attractions" && entry?.inward) {
+      const [x, z] = entry.point, [nx, nz] = entry.inward;
+      anchors.splice(0, anchors.length, { x: x + nx * 5 + nz * 1.05, z: z + nz * 5 - nx * 1.05, yaw: Math.atan2(-nx, -nz) });
+    }
+    const { directories, clearsDirectory } = depatoDirectories(ctx, plan, floor.level, anchors.map(({ x, z, yaw }) =>
+      ({ x: x - Math.sin(yaw) * 0.055, z: z - Math.cos(yaw) * 0.055, yaw })), down ? plan.stair : undefined);
+    const allows = (point: PlanPoint, width: number) => (!deck || point[0]+0.6<deck.edgeX) &&
       (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
-      (floor.level!=="B1" || !plaza?.clearsCounter(point));
+      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && clearsDirectory(point, signs ? 1.5 : width);
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
@@ -167,12 +177,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
     }
-    if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails};
+    const directoryFrames = directories.map(({ x, z, yaw }) => cube(x,y+0.98,z,1.56,1.96,0.085,yaw));
+    for (const frame of directoryFrames) physical(frame, colliders);
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames};
   });
-  function directoryStand(y:number,z:number) {
-    return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
-  }
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
     const lower=levels[i]!, {x,from,to}=plan.stair;
@@ -523,21 +531,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         for(const side of [-1,1])frames.push(cube(lift.x+side*1.05,l.y+0.7,markerZ,0.04,1.4,0.04));
       }
       // Keep the complete directory within a single phone reading frame.
-      const directory=(x:number,z:number,yaw:number)=>{
+      for (const { x, z, yaw } of l.directories) {
         const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
-        quad(directorySlot,x,l.y+1.35,z,yaw,width,height);
-        frames.push(cube(x-Math.sin(yaw)*0.055,l.y+0.98,z-Math.cos(yaw)*0.055,width,1.96,0.085,yaw));
-      };
-      const entry=plan.input.entrances.find(e=>e.level===l.floor.level&&e.inward);
-      if(firstSight==="attractions"&&entry?.inward){
-        const [x,z]=entry.point,[nx,nz]=entry.inward;
-        directory(x+nx*5+nz*1.05,z+nz*5-nx*1.05,Math.atan2(-nx,-nz));
-      }else{
-        for(const [i,z] of directoryStops.entries()){
-          if(plan.input.lift)directory(directoryX,z,Math.PI/2);
-          else directory(plan.aisleX-3,z,i===0?0:Math.PI);
-        }
+        quad(directorySlot,x+Math.sin(yaw)*0.055,l.y+1.35,z+Math.cos(yaw)*0.055,yaw,width,height);
       }
+      frames.push(...l.directoryFrames.map(frame => frame.clone()));
       pages.push(directorySlot.page);
       // Keep Seibu's B2 arrival sign below the HUD in the follow-camera view.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";

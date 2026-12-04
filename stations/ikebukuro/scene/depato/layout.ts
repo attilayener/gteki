@@ -1,3 +1,5 @@
+import { WALKER_BODY } from "@gteki/scene-api";
+import type { SceneContext } from "@gteki/scene-api";
 import type { StationBundle, Edge, Node } from "@gteki/schema";
 
 type TenantCoverage = "complete" | "partial" | "unknown";
@@ -106,11 +108,51 @@ export function depatoLayout(input: DepatoInput) {
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
+export function depatoDirectories(
+  { THREE, bundle }: SceneContext, plan: DepatoLayout, level: string,
+  anchors: readonly { x: number; z: number; yaw: number }[], well?: DepatoLayout["stair"],
+) {
+  const floorId = `depato-${plan.input.store.id}-${level}-floor`;
+  const nodes = new Set(bundle.nodes.filter(node => node.floorId === floorId).map(node => node.id));
+  const links = bundle.edges.filter(edge => edge.mode === "walk" && (nodes.has(edge.from) || nodes.has(edge.to)))
+    .flatMap(edge => edge.geometry.slice(1).map((end, i) => {
+      const start = edge.geometry[i]!;
+      const origin = new THREE.Vector3(start.x, 0, -start.y);
+      const delta = new THREE.Vector3(end.x, 0, -end.y).sub(origin);
+      return { ray: new THREE.Ray(origin, delta.clone().normalize()), length: delta.length() };
+    }));
+  const { contains } = plan.plate(level);
+  const hit = new THREE.Vector3(), clearance = WALKER_BODY.radiusM + 0.03;
+  const offsets = [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, 2.5, -3, 3, -3.5, 3.5, -4, 4];
+  const nearby = offsets.flatMap(dx => offsets.map(dz => ({ dx, dz })))
+    .sort((a, b) => Math.hypot(a.dx, a.dz) - Math.hypot(b.dx, b.dz));
+  const directories = anchors.map(({ x, z, yaw }) => {
+    const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+    const halfX = (1.56 * c + 0.085 * s) / 2 + clearance;
+    const halfZ = (1.56 * s + 0.085 * c) / 2 + clearance;
+    for (const { dx, dz } of nearby) {
+      const px = x + dx, pz = z + dz;
+      const minX = px - halfX, maxX = px + halfX, minZ = pz - halfZ, maxZ = pz + halfZ;
+      if (![minX, maxX].every(cx => [minZ, maxZ].every(cz => contains([cx, cz])))) continue;
+      if (well && minX < well.x + well.width / 2 && maxX > well.x - well.width / 2 &&
+          minZ < well.to && maxZ > well.from) continue;
+      const bounds = new THREE.Box3(new THREE.Vector3(minX, -1, minZ), new THREE.Vector3(maxX, 1, maxZ));
+      if (links.some(({ ray, length }) => bounds.containsPoint(ray.origin) ||
+          (ray.intersectBox(bounds, hit) && ray.origin.distanceTo(hit) <= length))) continue;
+      return { x: px, z: pz, yaw, bounds };
+    }
+    throw new Error(`No clear directory placement on ${floorId} near (${x}, ${z})`);
+  });
+  const clearsDirectory = ([x, z]: PlanPoint, width: number) => directories.every(({ bounds: { min, max } }) =>
+    x + 0.55 <= min.x || x - 0.55 >= max.x || z + width / 2 <= min.z || z - width / 2 >= max.z);
+  return { directories, clearsDirectory };
+}
+
 type Counter = { x: number; z: number; facing: number; listing?: number };
 
 export function depatoFrontages(
   plan: DepatoLayout, floor: DepatoLayout["floors"][number], bundle: StationBundle,
-  defaults: PlanPoint[], allows: (point: PlanPoint) => boolean = () => true,
+  defaults: PlanPoint[], allows: (point: PlanPoint, width: number) => boolean = () => true,
 ) {
   const { level, tenants } = floor;
   const plate = plan.plate(level), bank = plan.bank(level);
@@ -127,7 +169,7 @@ export function depatoFrontages(
   const listings = [...groups.values()].flat();
 
   let width = 4;
-  let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
+  let counters: Counter[] = defaults.filter(point => allows(point, width)).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
   if (listings.length > counters.length || listings.length > 80) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
@@ -152,7 +194,7 @@ export function depatoFrontages(
         // Break both faces every 12 bays so the cross-aisles run through the whole plate.
         for (const facing of [-1, 1]) for (let i = 0; i < 12; i++) {
           const x = center + facing * 0.55, z = start + width / 2 + (facing < 0 ? i : 11-i) * 1.55;
-          if (!allows([x,z]) || passages.some(([l,r,f,b]) => x+0.55>l! && x-0.55<r! && z+0.75>f! && z-0.75<b!)) continue;
+          if (!allows([x,z], width) || passages.some(([l,r,f,b]) => x+0.55>l! && x-0.55<r! && z+0.75>f! && z-0.75<b!)) continue;
           const edgeX = x - facing * 0.56, aisleX = x + facing * 1.95;
           if (Math.min(edgeX, aisleX) < left || Math.max(edgeX, aisleX) > right || z + 1.1 > back) continue;
           if ([edgeX, aisleX].every(px => [-1.1,1.1].every(dz => plate.contains([px,z+dz])))) row.push({ x, z, facing });

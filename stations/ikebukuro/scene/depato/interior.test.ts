@@ -99,7 +99,7 @@ function checkDirectories(check: (frame: THREE.Box3, interior: ReturnType<typeof
             for (let j = i; j < i + 36; j++) frame.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, j));
             const size = frame.getSize(new THREE.Vector3());
             if (Math.abs(size.y - (tobu ? 0.075 : 1.96)) > 0.001 ||
-                Math.abs(Math.hypot(size.x, size.z) - Math.hypot(1.56, 0.085)) > 0.001) continue;
+                Math.abs(Math.hypot(size.x, size.z) - Math.hypot(1.56, 0.085)) > 0.09) continue;
             if (tobu) frame.min.y = y;
             frames.push(frame);
           }
@@ -117,7 +117,8 @@ it("matches the directory colliders to their rendered frames", () => {
   checkDirectories((frame, interior, _, floor) => {
     const center = frame.getCenter(new THREE.Vector3());
     const colliders = interior.colliders.map(mesh => new THREE.Box3().setFromObject(mesh));
-    const collider = colliders.find(box => box.containsPoint(center));
+    const collider = colliders.find(box => box.containsPoint(center) &&
+      box.getSize(new THREE.Vector3()).distanceTo(frame.getSize(new THREE.Vector3())) < 0.1);
     expect(collider, floor).toBeDefined();
     expect(collider!.min.distanceTo(frame.min), floor).toBeLessThan(0.1);
     expect(collider!.max.distanceTo(frame.max), floor).toBeLessThan(0.1);

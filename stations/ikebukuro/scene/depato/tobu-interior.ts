@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { depatoDirectories, depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
@@ -92,8 +92,18 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
       for(const side of [-1,1])physical(cube(x+side*2.13,y+0.55,(from+to)/2,0.025,1.1,to-from),colliders);
     }
+    const directoryBanks = incoming && incoming !== bank ? [incoming, bank] : [bank];
+    const { directories, clearsDirectory } = depatoDirectories(ctx, plan, floor.level, directoryBanks.flatMap(({ x, from, to }) => [
+      { x: x - 3, z: from - 2, yaw: 0 }, { x: x - 3, z: to + 2, yaw: Math.PI },
+    ]), incoming);
+    const directoryRowHeight = Math.min(1, 2 / plan.floors.length);
+    const directoryTop = 2.3 + 0.475 * directoryRowHeight + 0.0375;
+    for (const { x, z } of directories) physical(cube(x,y+directoryTop/2,z,1.56,directoryTop,0.085),colliders);
     const { width:counterWidth, counters, capacity } = depatoFrontages(plan,floor,ctx.bundle,plate.counters,
-      ([x,z]) => !roof || x > -104 || z < -105 || z > -79);
+      (point, width) => {
+        const [x, z] = point;
+        return (!roof || x > -104 || z < -105 || z > -79) && clearsDirectory(point, width);
+      });
     for(const {x,z} of counters) physical(cube(x,y+0.475,z,1.1,0.95,counterWidth),colliders);
     if(lift && (floor.level===lift.entrance || lift.destinations.includes(floor.level))){
       const destinations=floor.level===lift.entrance?lift.destinations:[lift.entrance];
@@ -104,7 +114,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       });
       physical(cube(lift.x,y+1.1,lift.z,2+(destinations.length-1)*1.12,2.2,0.12),colliders);
     }
-    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity};
+    return {floor,index,y,food,clear,floorG,ceilingG,wallG,plate,bank,incoming,outgoing,roof,counters,counterWidth,capacity,directories,directoryBanks,directoryRowHeight};
   });
   const flights=levels.slice(1).flatMap((upper,i)=>{
     const lower=levels[i]!, {x,from,to}=lower.bank;
@@ -310,9 +320,8 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         for(const side of [-1,1])glassPieces.push(cube(e.point[0]+(front?side*1.8:-0.65),l.y+1.3,e.point[1]+(front?0.65:side*1.8),front?0.025:1.3,2.6,front?1.3:0.025));
       }
       // Non-emissive floor directory.
-      const directoryBanks=l.incoming && l.incoming!==l.bank?[l.incoming,l.bank]:[l.bank];
-      for(const bank of directoryBanks)for(const [z,yaw] of [[bank.from-2,0],[bank.to+2,Math.PI]]){
-        const x=bank.x-3,rowHeight=Math.min(1,2/plan.floors.length);
+      for(const { x, z, yaw } of l.directories){
+        const rowHeight=l.directoryRowHeight;
         plan.floors.forEach((_,i)=>board(x,l.y+2.3-i*rowHeight,z!,directoryStart+i,yaw!,1.56,0.95*rowHeight,!tobu));
         const bottom=2.3-(plan.floors.length-1)*rowHeight-0.475*rowHeight;
         for(const side of [-1,1])frames.push(cube(x+side*0.75,l.y+bottom/2,z!,0.055,bottom,0.08));
@@ -327,7 +336,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       }
       // Place the Tobu sign in the diagonal walk off the up escalator, below the HUD.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
-      for(const bank of directoryBanks){
+      for(const bank of l.directoryBanks){
         if(tobu && l.index>=3)board(bank.x+3.3,l.y+2.45,bank.to+7.2,label,0,3.4,0.45);
         else board(bank.x,l.y+l.clear-(seibuB2?0.83:0.48),bank.to+(seibuB2?6:5),label,0,3.4,0.45);
         accents.push(cube(bank.x,l.y+l.clear-0.24,bank.to+(seibuB2?6:5),3.4,0.08,0.075));
@@ -361,7 +370,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
         lanes[id]={stepM:3,left:[0.2],right:[0.2]};
         return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
       }).filter(p=>p.geometry.every(p=>contains([p.x,-p.y])));
-      const crowd=compactFoodCounters?null:buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
+      const crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),ctx.quality==="low"?4:8,envMap!,lanes);
       crowds.push(crowd);if(crowd)group.add(crowd.group);
       if(detail.length){const g=mergeGeometries(detail);retain(g);detail.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,counterMat));}
       if(frames.length){const g=mergeGeometries(frames);retain(g);frames.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,bronze));}

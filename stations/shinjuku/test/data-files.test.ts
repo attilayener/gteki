@@ -152,7 +152,7 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
       const standX = facing > 0 ? footprints[i]!.max.x : footprints[i]!.min.x;
       return reachable.has(cell(standX + facing * (clearance + step), z).join(","));
     });
-    expect(signedFrontages).toHaveLength(listings.length);
+    expect(signedFrontages).toHaveLength(signs.length);
   } finally {
     scene.dispose();
   }
