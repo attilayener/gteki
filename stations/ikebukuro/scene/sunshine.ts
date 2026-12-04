@@ -570,7 +570,8 @@ function buildSunshineLobby(ctx: SceneContext, base: number) {
   const floorMaterial = material({ map: floorMap });
   // A wide satin highlight follows the lamp grid with no reflection pass.
   floorMaterial.onBeforeCompile = shader => {
-    const varying = "varying vec3 lobbyView;\n";
+    const varying = `varying vec3 lobbyView;
+`;
     shader.vertexShader = varying + shader.vertexShader.replace("#include <project_vertex>", `
       #include <project_vertex>
       lobbyView = cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz;
