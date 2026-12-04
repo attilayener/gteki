@@ -48,6 +48,7 @@ export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
   bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
   parcoMain = false, tables: PlanPoint[] = [], racks: PlanPoint[] = [], figures: PlanPoint[] = [], lumine = false, seating: PlanPoint[] = [],
+  menuPanels = false,
 ) {
   const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
   const trim = palette?.accent ?? legacyTrim;
@@ -279,8 +280,12 @@ export function buildFrontageDisplay(
           box(0.51, 0.75, edge, 0.024, 0.35, 0.03, trim);
         }
         const apples = tenantCategory === "Japanese Candied apple";
-        const coffee = tenantCategory === "カフェ";
+        const coffee = tenantCategory === "カフェ" || menuPanels && display === "dining";
         const crepes = tenantCategory === "クレープリー";
+        if (menuPanels) {
+          box(-0.46, 1.43, 0, 0.09, 0.56, 1.1, "#afa89f");
+          box(-0.411, 1.43, 0, 0.012, 0.47, 1.01, "#e7dfd2");
+        }
         if (lumine) {
           box(-0.46, 1.39, 1.2, 0.12, 0.57, 0.92, "#ded7cc");
           box(-0.39, 1.39, 1.2, 0.025, 0.47, 0.82, "#b5b1aa");

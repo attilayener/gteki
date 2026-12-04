@@ -4,7 +4,7 @@ import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
-import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
+import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
 import rollout from "../data/depato-rollout.json";
@@ -24,6 +24,34 @@ const entrancePublishers = new Map([
   ["www.0101.co.jp", "株式会社丸井"],
 ]);
 const floorStores = readDepatoFloors(floorData);
+const newomanPaletteB = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaNewomanPalette") === "b";
+const newomanTreatments: DepatoInput["floorTreatments"] = {
+  "1F": {
+    palette: {
+      accent: newomanPaletteB ? "#526a65" : "#805f49",
+      band: newomanPaletteB ? "#c7d6d0" : "#ddcbb7",
+      floor: "dark-concrete",
+    },
+    display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
+    // The east door opens between the coffee counter and the stair approach.
+    // The two gallery runs leave the south turn and the west stair bypass clear.
+    features: [
+      { point: [260.7, -194], facing: -1, listing: 0, display: "dining", goods: ["#ad7c53", "#d6ae7a", "#d7c0a3"] }, // PUPA
+      { point: [253.2, -208], facing: 1, listing: 1, display: "food", goods: ["#a06f47", "#cc985d", "#d6b484"] }, // LE PAIN
+      { point: [260.7, -188.8], facing: -1, listing: 2, display: "dining", goods: ["#a68b75", "#c0a79a", "#d9c9b8"] }, // LE CAFÉ
+      { point: [253.2, -184.4], facing: 1, listing: 3, display: "food", goods: ["#768463", "#a0ac7b", "#b6a385"] }, // THE MATCHA TOKYO
+      { point: [253.2, -203.4], facing: 1, listing: 4, display: "dining", goods: ["#b4c2c6", "#d7d0c4", "#9e806a"] }, // Blue Bottle Coffee
+      { point: [237.3, -200], facing: 1, listing: 5, display: "food", goods: ["#a57554", "#b6a16f", "#b2a597"] }, // AKOMEYA TOKYO
+      { point: [253.2, -189.2], facing: 1, listing: 6, display: "beauty" }, // LE LABO
+      { point: [237.3, -190], facing: 1, listing: 7, goods: ["#6e8c83", "#a17f66", "#d8c5a8"] }, // CABaN
+      { point: [253.2, -194.1], facing: 1, listing: 8, display: "beauty" }, // OFFICINE UNIVERSELLE BULY
+      { point: [237.3, -195], facing: 1, listing: 9, display: "beauty" }, // Aēsop
+      { point: [260.7, -180.2], facing: -1, listing: 10, goods: ["#a78f9c", "#ddd0c1", "#737d8b"] }, // BACCA
+      { point: [237.3, -184.8], facing: 1, listing: 11, goods: ["#967760", "#a78d76", "#6c7a80"] }, // SUPER a MARKET
+    ],
+    seating: [[257.4, -202.4], [257.8, -195.4], [257.8, -191.3], [257.8, -187.1], [255.3, -178.1]],
+  },
+};
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const roof = isetanRoofs.get(row.id);
@@ -84,6 +112,7 @@ export const layouts = rollout.stores.map(row => {
     elevations,
     circulation: row.circulation,
     paidListings,
+    ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
     entrances: [{ ...row.entrance, point: row.entrance.point as PlanPoint, inward: row.entrance.inward as PlanPoint }],
   });

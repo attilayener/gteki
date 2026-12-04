@@ -42,7 +42,7 @@ export type PlanPoint = [number, number]; // renderer x, z (east, south), metres
 export const retailShell = {
   wall: "#fcfcfc",
   grid: "#d3d6da",
-  floors: { concrete: "#a7a9ab", "warm-grey": "#b1a99e", taupe: "#cbbfae" },
+  floors: { concrete: "#a7a9ab", "dark-concrete": "#898b8b", "warm-grey": "#b1a99e", taupe: "#cbbfae" },
 } as const;
 
 export interface DepatoInput {
@@ -65,7 +65,7 @@ export interface DepatoInput {
     finish: "food-hall" | "retail-tile";
     directory?: "framed";
     replaceStock?: boolean;
-    features: { point: PlanPoint; listing: number; facing?: number; goods?: GoodsTones }[];
+    features: { point: PlanPoint; listing: number; facing?: number; goods?: GoodsTones; display?: Display }[];
     tables?: PlanPoint[];
     racks?: PlanPoint[];
     figures?: PlanPoint[];
@@ -158,13 +158,14 @@ export function depatoFrontages(
   const palette = treatment?.palette ?? plan.input.palette;
   const showcases = treatment?.display === "showcases";
   const usesCase = (display: Display) => showcases || Boolean(palette && display === "food");
-  const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods }) => {
+  const featured: Counter[] = treatment?.features.map(({ point: [x, z], listing, facing = Math.sign(bank.x - x), goods, display: authoredDisplay }) => {
     const category = tenants[listing]!.category ?? "";
-    const display = plan.input.store.id === "lumine-ikebukuro" && (category === "フラワー" || category === "時計") ? "accessories" :
-      plan.input.store.id === "lumine-ikebukuro" && (category === "コスメショップ" || category === "フレグランス") ? "beauty" : listingDisplay(category);
+    const display = authoredDisplay ?? (plan.input.store.id === "lumine-ikebukuro" && (category === "フラワー" || category === "時計") ? "accessories" :
+      plan.input.store.id === "lumine-ikebukuro" && (category === "コスメショップ" || category === "フレグランス") ? "beauty" : listingDisplay(category));
     const kind = showcases ? undefined : display === "beauty" ? "fragrance" : display === "fashion" ? "boutique" :
       display === "accessories" ? "accessories" : undefined;
-    return { x, z, facing, listing, kind, display, goods, dressed: usesCase(display) || Boolean(palette && category === "カフェ"), showcaseWidth: 4 };
+    const dressed = usesCase(display) || Boolean(palette && (category === "カフェ" || authoredDisplay === "dining"));
+    return { x, z, facing, listing, kind, display, goods, dressed, showcaseWidth: 4 };
   }) ?? [];
   if (treatment?.replaceStock) {
     const gap = tenants.length - new Set(featured.map(bay => bay.listing)).size;
