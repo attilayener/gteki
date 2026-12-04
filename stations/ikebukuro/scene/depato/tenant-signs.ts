@@ -8,21 +8,27 @@ export function buildTenantSigns(
   THREE: typeof T, level: string, fasciaY: number, bayWidth: number, bays: { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number }[],
   tenants: { ja: string; en: string }[], showcaseFasciaY = fasciaY,
 ) {
-  const atlasPx = 1024, pxPerMetre = 168, padding = 16;
+  const atlasPx = 1024, pxPerMetre = 168;
   const font = (px: number) => `600 ${px}px "GTEki Sign JP"`;
-  const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; listings: number[] }[] = [];
+  const pages: { canvas: HTMLCanvasElement | null; pieces: T.BufferGeometry[]; ends: T.BufferGeometry[]; listings: number[] }[] = [];
   let x = 0, y = 0, row = 0;
   const newPage = () => {
     const canvas = typeof document === "undefined" ? null : document.createElement("canvas");
     if (canvas) canvas.width = canvas.height = atlasPx;
-    const page: (typeof pages)[number] = { canvas, pieces: [], listings: [] };
+    const page: (typeof pages)[number] = { canvas, pieces: [], ends: [], listings: [] };
     pages.push(page);
     x = y = row = 0;
     return page;
   };
-  for (const bay of bays) {
+  const faces = bays.flatMap(bay => bay.showcaseWidth === undefined
+    ? [{ bay, end: false }]
+    : [{ bay, end: false }, { bay, end: true }]);
+  for (const { bay, end } of faces) {
     if (bay.listing === undefined) continue;
-    const maxWidth = Math.floor(Math.min(1.8, (bay.showcaseWidth ?? bayWidth) - 0.16) * pxPerMetre);
+    const showcase = bay.showcaseWidth !== undefined;
+    const span = (bay.showcaseWidth ?? bayWidth) - 0.16;
+    const maxWidth = Math.floor((end ? 0.92 : showcase ? span : Math.min(1.8, span)) * pxPerMetre);
+    const padding = showcase ? 4 : 16;
     let page = pages.at(-1) ?? newPage();
     let paint = page.canvas?.getContext("2d");
     const measure = (text: string, px: number) => {
@@ -31,12 +37,14 @@ export function buildTenantSigns(
       return paint.measureText(text).width;
     };
     const name = tenants[bay.listing]!;
-    const primary = 28;
-    const secondary = name.en === name.ja ? "" : name.en;
+    const wrapEnd = end && measure(name.ja, 37) > maxWidth - padding;
+    const primary = end ? (wrapEnd ? 22 : 37) : showcase ? 46 : 28;
+    const secondary = end || name.en === name.ja ? "" : name.en;
     let names = [name.ja];
-    if (!secondary && measure(name.ja, primary) > maxWidth - padding) {
+    if (wrapEnd || (!showcase && !secondary && measure(name.ja, primary) > maxWidth - padding)) {
       let best = measure(name.ja, primary);
-      for (const { index } of name.ja.matchAll(/\s+|(?=[(（【「［])|(?<=[)）】」］])/gu)) {
+      const breaks = end ? /(?<=・)/gu : /\s+|(?=[(（【「［])|(?<=[)）】」］])/gu;
+      for (const { index } of name.ja.matchAll(breaks)) {
         const pair = [name.ja.slice(0, index).trimEnd(), name.ja.slice(index).trimStart()];
         const widest = Math.max(...pair.map(text => measure(text, primary)));
         if (pair.every(Boolean) && widest < best) {
@@ -45,9 +53,11 @@ export function buildTenantSigns(
         }
       }
     }
-    const lines = names.map(text => ({ text, px: primary, step: 32 }));
-    if (secondary) lines.push({ text: secondary, px: primary * 0.55, step: 18 });
-    const width = Math.min(maxWidth, Math.ceil(Math.max(...lines.map(line => measure(line.text, line.px)))) + padding);
+    const lines = names.map(text => ({ text, px: primary, step: showcase ? (wrapEnd ? 22 : 44) : 32 }));
+    if (secondary && !showcase) lines.push({ text: secondary, px: primary * 0.55, step: 18 });
+    const inlineEnglish = showcase && secondary ? secondary : "";
+    const englishWidth = inlineEnglish ? Math.ceil(measure(inlineEnglish, 14)) + 12 : 0;
+    const width = Math.min(maxWidth, Math.ceil(Math.max(...lines.map(line => measure(line.text, line.px)))) + padding + englishWidth);
     const height = lines.reduce((sum, line) => sum + line.step, padding);
     if (x + width > atlasPx) { x = 0; y += row; row = 0; }
     if (y + height > atlasPx) {
@@ -55,7 +65,7 @@ export function buildTenantSigns(
       paint = page.canvas?.getContext("2d");
     }
     if (paint) {
-      paint.fillStyle = "#EFE9DD";
+      paint.fillStyle = end ? "#d6cdbd" : showcase ? "#e9e0cf" : "#EFE9DD";
       paint.fillRect(x, y, width, height);
       paint.fillStyle = LANDMARK_SIGN.band;
       paint.textAlign = "center";
@@ -63,8 +73,12 @@ export function buildTenantSigns(
       let baseline = y + padding / 2;
       for (const line of lines) {
         paint.font = font(line.px);
-        paint.fillText(line.text, x + width / 2, baseline + line.step / 2, width - padding);
+        paint.fillText(line.text, x + (width - englishWidth) / 2, baseline + line.step / 2, width - padding - englishWidth);
         baseline += line.step;
+      }
+      if (inlineEnglish) {
+        paint.font = font(14);
+        paint.fillText(inlineEnglish, x + width - englishWidth / 2 + 4, y + height / 2);
       }
     }
     const geometry = new THREE.PlaneGeometry(width / pxPerMetre, height / pxPerMetre).toNonIndexed();
@@ -72,19 +86,27 @@ export function buildTenantSigns(
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (x + 1 + uv.getX(i) * (width - 2)) / atlasPx, 1 - (y + 1 + (1 - uv.getY(i)) * (height - 2)) / atlasPx);
     }
-    geometry.rotateY(bay.facing * Math.PI / 2);
-    geometry.translate(bay.x + bay.facing * 0.475, bay.showcaseWidth === undefined ? fasciaY : showcaseFasciaY, bay.z);
-    page.pieces.push(geometry);
-    page.listings.push(bay.listing);
+    if (end) {
+      geometry.rotateY(Math.PI);
+      geometry.translate(bay.x - bay.facing * 0.02, showcaseFasciaY, bay.z - span / 2 - 0.004);
+      page.ends.push(geometry);
+    } else {
+      geometry.rotateY(bay.facing * Math.PI / 2);
+      geometry.translate(bay.x + bay.facing * 0.475, showcase ? showcaseFasciaY : fasciaY, bay.z);
+      page.pieces.push(geometry);
+      page.listings.push(bay.listing);
+    }
     x += width;
     row = Math.max(row, height);
   }
-  return pages.map(({ canvas, pieces, listings }) => {
+  return pages.map(({ canvas, pieces, ends, listings }) => {
     const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
     if (texture) texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicMaterial({ color: "#ffffff", map: texture, side: THREE.DoubleSide, fog: false });
-    const geometry = mergeGeometries(pieces);
-    pieces.forEach(piece => piece.dispose());
+    // The listing indices describe the aisle faces, which come first in the mesh.
+    const faces = [...pieces, ...ends];
+    const geometry = mergeGeometries(faces);
+    faces.forEach(face => face.dispose());
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `retail-tenant-signs-${level}`;
     mesh.userData.listings = listings;

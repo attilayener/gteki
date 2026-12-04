@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-// Run from the worktree root after committing: node tools/qa/seibu-slice.mjs <base-sha> <candidate-sha>
+// Run from the worktree root after committing: node tools/qa/seibu-slice.mjs <candidate-sha>
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [base, candidate] = process.argv.slice(2);
+const [candidate] = process.argv.slice(2);
 const git = (...args) => execFileSync("rtk", ["proxy", "git", ...args], { encoding: "utf8" });
-if (!base || candidate !== git("rev-parse", "HEAD").trim() || git("status", "--porcelain").trim()) {
-  throw new Error("Pass a base commit and the clean candidate HEAD");
+if (candidate !== git("rev-parse", "HEAD").trim() || git("status", "--porcelain").trim()) {
+  throw new Error("Pass the clean candidate HEAD");
 }
 const output = "/private/tmp/gteki-seibu-proof/slice1";
 const root = process.cwd();
@@ -27,7 +26,7 @@ async function ego(input) {
   if (code !== 0) throw new Error(`ego-browser exited with ${code ?? signal}`);
 }
 
-async function capture({ revision, sha, url, output, taskName }) {
+async function capture({ sha, url, output, taskName }) {
   const { mkdir, writeFile } = await import("node:fs/promises");
   const task = await taskSpace(taskName);
   const page = task.page("p1");
@@ -38,12 +37,12 @@ async function capture({ revision, sha, url, output, taskName }) {
     source: 'localStorage.setItem("gteki.firstRunDone", "1")',
   });
   const frames = [];
-  for (const { device, width, height, mobile, pitch } of [
-    { device: "desktop", width: 1440, height: 900, mobile: false, pitch: 0.404202 },
-    { device: "phone", width: 390, height: 844, mobile: true, pitch: 0.331878 },
+  for (const { device, width, height, deviceScaleFactor, mobile, pitch } of [
+    { device: "desktop", width: 1440, height: 900, deviceScaleFactor: 1, mobile: false, pitch: 0.404202 },
+    { device: "phone", width: 390, height: 844, deviceScaleFactor: 2, mobile: true, pitch: 0.331878 },
   ]) {
     await page.cdp("Emulation.setDeviceMetricsOverride", {
-      width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 1, mobile,
+      width, height, screenWidth: width, screenHeight: height, deviceScaleFactor, mobile,
     });
     await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page.goto(url, { timeout: 60_000 });
@@ -89,35 +88,27 @@ async function capture({ revision, sha, url, output, taskName }) {
         style.textContent = ".app > :not(.viewport), .viewport > :not(canvas) { visibility: hidden !important }";
         document.head.append(style);
       });
-      const image = `${revision}-${device}-${hud}.png`;
+      const image = `candidate-${device}-${hud}.png`;
       await page.screenshot({ path: `${output}/${image}` });
-      frames.push({ image, width, height, hud, ...pose });
+      frames.push({ image, width, height, deviceScaleFactor, hud, ...pose });
     }
   }
-  await writeFile(`${output}/${revision}.json`, JSON.stringify({
+  await writeFile(`${output}/candidate.json`, JSON.stringify({
     sha, capturedAt: new Date().toISOString(), timezone: "UTC", frames,
   }, null, 2) + "\n");
 }
 
-const baseRoot = mkdtempSync(path.join(tmpdir(), "gteki-seibu-base-"));
-git("worktree", "add", "--detach", baseRoot, base);
+const app = path.join(root, "apps/web");
+const dist = path.join(root, "deploy/cloudflare-pages/dist");
+execFileSync("bash", ["deploy/cloudflare-pages/build.sh"], {
+  cwd: root, env: { ...process.env, CF_PAGES_COMMIT_SHA: candidate }, stdio: "inherit",
+});
+if (readFileSync(path.join(dist, "version.txt"), "utf8").trim() !== candidate) throw new Error("Wrong Pages SHA for candidate");
+const { preview } = await import(pathToFileURL(path.join(app, "node_modules/vite/dist/node/index.js")));
+const server = await preview({ root: app, build: { outDir: dist }, preview: { host: "127.0.0.1", port, strictPort: true } });
 try {
-  for (const [revision, sha, cwd] of [["current", base, baseRoot], ["candidate", candidate, root]]) {
-    const app = path.join(cwd, "apps/web");
-    const dist = path.join(cwd, "deploy/cloudflare-pages/dist");
-    execFileSync("bash", ["deploy/cloudflare-pages/build.sh"], {
-      cwd, env: { ...process.env, CF_PAGES_COMMIT_SHA: sha }, stdio: "inherit",
-    });
-    if (readFileSync(path.join(dist, "version.txt"), "utf8").trim() !== sha) throw new Error(`Wrong Pages SHA for ${revision}`);
-    const { preview } = await import(pathToFileURL(path.join(app, "node_modules/vite/dist/node/index.js")));
-    const server = await preview({ root: app, build: { outDir: dist }, preview: { host: "127.0.0.1", port, strictPort: true } });
-    try {
-      await ego(`const capture = ${capture};
-        await capture(${JSON.stringify({ revision, sha, url, output, taskName })});`);
-    } finally {
-      await server.close();
-    }
-  }
+  await ego(`const capture = ${capture};
+    await capture(${JSON.stringify({ sha: candidate, url, output, taskName })});`);
 } finally {
   try {
     await ego(`const entry = (await listTaskSpaces()).find(space => space.name === ${JSON.stringify(taskName)});
@@ -126,6 +117,6 @@ try {
         await task.finish({ keep: [] });
       }`);
   } finally {
-    git("worktree", "remove", "--force", baseRoot);
+    await server.close();
   }
 }

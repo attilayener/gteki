@@ -27,6 +27,13 @@ const styles: Record<string, Style> = {
   "ikebukuro-pparco": ["#675898", "#e6e1ea", "#49405d"],
 };
 
+const showcaseGoods: Record<string, readonly [string, string, string]> = {
+  デメル: ["#633b2b", "#875238", "#a36c4d"],
+  ドンク: ["#b96d27", "#d69643", "#ebb760"],
+  花一会: ["#567148", "#769454", "#a5b474"],
+  "ピエール・エルメ・パリ": ["#974964", "#c16a87", "#de99ad"],
+};
+
 export function retailStyle(id: string): Style {
   return styles[id] ?? ["#1F5D4A", "#f4e6ce", "#4d3930"];
 }
@@ -51,20 +58,26 @@ export function buildFrontageDisplay(
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
     if (showcaseWidth !== undefined) {
       const caseSpan = showcaseWidth - 0.16, signY = fasciaHeight(clear, true);
+      const tones = showcaseGoods[floor.tenants[listing!]!.ja]!;
       box(0, 0.275, 0, 1.04, 0.55, caseSpan, "#f4e6cf");
-      box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#d6bd9b");
+      box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#ffe1ab");
       box(0.51, 0.93, 0, 0.024, 0.02, caseSpan, "#ead8ba");
-      box(-0.47, 1.35, 0, 0.06, 1.6, caseSpan, "#f5dba9");
-      box(-0.02, signY, 0, 0.96, 0.46, caseSpan, trim);
-      box(0.466, signY, 0, 0.012, 0.39, caseSpan - 0.12, "#ffe8ba");
-      box(-0.426, 1.62, 0, 0.025, 0.82, caseSpan - 0.2, "#ffefd2");
+      box(-0.02, signY, 0, 0.98, 0.29, caseSpan, "#f7eddb");
+      box(-0.02, signY - 0.144, 0, 0.96, 0.012, caseSpan - 0.02, "#fff2d2");
+      box(-0.02, signY + 0.139, 0, 0.986, 0.018, caseSpan + 0.006, trim);
       for (const side of [-1, 1]) {
         box(0, 0.93, side * (caseSpan / 2 - 0.01), 1.04, 0.02, 0.02, "#ead8ba");
+        box(-0.47, (signY - 0.145 + 0.93) / 2, side * (caseSpan / 2 - 0.06),
+          0.06, signY - 0.145 - 0.93, 0.06, "#d6bd9b");
       }
-      const tones = ["#975b4c", "#d1a263", "#787d57", "#a36b7e"];
-      for (let j = 0; j < 8; j++) {
-        const h = 0.19 + ((i + j) % 3) * 0.055;
-        box(j % 2 ? 0.27 : -0.06, 0.57 + h / 2, (j - 3.5) * caseSpan / 9, 0.34, h, 0.36, tones[(i + j) % tones.length]!);
+      box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffd495");
+      box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff0c6");
+      box(0.066, 0.699, 0, 0.014, 0.022, caseSpan - 0.06, "#fff2ce");
+      for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
+        for (let j = 0; j < 14; j++) {
+          const h = 0.09 + (j % 3) * 0.015;
+          box(dx, shelfY + h / 2, (j - 6.5) * caseSpan / 15, 0.16, h, 0.17, tones[j % tones.length]!);
+        }
       }
       return;
     }
