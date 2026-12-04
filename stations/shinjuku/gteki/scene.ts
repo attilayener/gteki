@@ -684,7 +684,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       addOverheadRoofQueries(T, m, built.root);
     }
   }
-  // Hanging wayfinding boxes and fence sign panels are signage (role "sign"): the explorer dithers them
+  // Hanging wayfinding boxes and fence sign panels are signage (role "sign"): the explorer fades them
   // where they come between the camera and the walker instead of stopping the camera in front of a dark
   // board (A/B/C explorer walk: blockers framed 0.16–0.25 near-black close-ups). The drawn street paving
   // and kerbs are camera-only blockers: nothing may look through the pavement from below.

@@ -4,7 +4,7 @@ import * as THREE from "three";
  * See-through cut for visual-only meshes (signs) near the follow camera.
  *
  * Signs are merged into a few large meshes, so hiding whole objects would blank every sign in the station.
- * Instead each patched material discards fragments, with a screen-space dither, inside a tapered capsule from
+ * Instead each patched material fades out inside a tapered capsule from
  * the camera to the avatar's head: a sign between the two opens a hole onto the avatar, and one within the
  * camera's near distance (where the capsule is widest) disappears instead of being sliced by the near plane.
  * The capsule is in view space, so instancing and skinning need no world-position plumbing.
@@ -68,7 +68,7 @@ export class CameraCut {
   /**
    * The parts of the world segment `from` → `to` that a cut material still draws, as [t0, t1] fractions of
    * its length: all of it except where it runs through the capsule's fully cut core (inside the inner radius;
-   * the dithered rim still draws some fragments, so it counts as drawn). Sampled every CUT_SAMPLE_M metres,
+   * the faded rim still draws, so it counts as drawn). Sampled every CUT_SAMPLE_M metres,
    * which is fine for this purpose (label occlusion).
    */
   drawnSpans(from: THREE.Vector3, to: THREE.Vector3): [number, number][] {
@@ -121,16 +121,17 @@ export class CameraCut {
     this.patched.set(mat, hooks);
     const prev = hooks.onBeforeCompile;
     const prevKey = hooks.customProgramCacheKey;
+    const blend = mat.transparent && !mat.depthWrite;
     mat.onBeforeCompile = (shader, renderer) => {
       prev.call(mat, shader, renderer);
-      injectCut(shader, this.uniforms);
+      injectCut(shader, this.uniforms, blend);
     };
     // three's default key is onBeforeCompile.toString(): evaluate the previous key against the previous hook, or
     // two signs with different scene hooks would share one program.
     mat.customProgramCacheKey = () => {
       const wrapped = mat.onBeforeCompile;
       mat.onBeforeCompile = prev;
-      try { return `${prevKey.call(mat)}|${key}`; } finally { mat.onBeforeCompile = wrapped; }
+      try { return `${prevKey.call(mat)}|${key}${blend ? "|blend" : ""}`; } finally { mat.onBeforeCompile = wrapped; }
     };
     mat.needsUpdate = true;
   }
@@ -155,7 +156,7 @@ function materialsOf(o: THREE.Object3D): THREE.Material[] {
  * Splice the cut into a material's shaders: every built-in mesh material (three's vertex `<project_vertex>` chunk
  * gives the view-space position). Shaders without that chunk are left untouched (solid rather than half-patched).
  */
-export function injectCut(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }, uniforms: CameraCut["uniforms"]): boolean {
+export function injectCut(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }, uniforms: CameraCut["uniforms"], blend = false): boolean {
   const vs = shader.vertexShader, fs = shader.fragmentShader;
   if (!vs.includes("#include <project_vertex>") || !MAIN.test(vs) || !MAIN.test(fs)) return false;
   Object.assign(shader.uniforms, uniforms);
@@ -166,14 +167,18 @@ export function injectCut(shader: { vertexShader: string; fragmentShader: string
 uniform vec3 gtekiCutEnd;
 uniform vec4 gtekiCutRadii;
 $&
-if (gtekiCutRadii.y > 0.0) {
-  // Distance to the segment camera (view origin) → head; dithered between the inner and outer radius there.
+${blend ? "float gtekiKeep = 1.0;\n" : ""}if (gtekiCutRadii.y > 0.0) {
+  // Distance to the segment from the camera (view origin) to the head.
   float gtekiT = clamp(dot(gtekiViewPos, gtekiCutEnd) / max(dot(gtekiCutEnd, gtekiCutEnd), 1e-6), 0.0, 1.0);
   vec2 gtekiR = mix(gtekiCutRadii.xy, gtekiCutRadii.zw, gtekiT);
-  float gtekiKeep = smoothstep(gtekiR.x, gtekiR.y, length(gtekiViewPos - gtekiCutEnd * gtekiT));
-  float gtekiNoise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  if (gtekiKeep <= gtekiNoise) discard;
+  ${blend ? "" : "float "}gtekiKeep = smoothstep(gtekiR.x, gtekiR.y, length(gtekiViewPos - gtekiCutEnd * gtekiT));
+  ${blend ? "if (gtekiKeep <= 0.0) discard;" : `float gtekiNoise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (gtekiKeep <= gtekiNoise) discard;`}
 }`);
+  if (blend) shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <alphahash_fragment>",
+    "#include <alphahash_fragment>\ndiffuseColor.a *= gtekiKeep;",
+  );
   return true;
 }
 

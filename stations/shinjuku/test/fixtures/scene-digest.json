@@ -557,7 +557,7 @@
      "triangles": 16601,
      "hash": "d0466aeec23ecc9c6554ebf57227a47ba32d3f2a622fc1d59af2537d80772a3b"
     },
-    "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]#visible=true#order=0#instanced=false": {
+    "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,false,true,true,true,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 356,
      "hash": "7cfe9631f3ed739f5b36bec562127da99c1b6c4511cc144f6226b6816e631757"
     },
@@ -761,8 +761,8 @@
    "semantic": [
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29536",
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4633",
-    "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
-    "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
+    "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,false,true,true,true,false,false]|12",
+    "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,false,true,true,true,false,false]|344",
     "sign|sign-cases||[\"MeshStandardMaterial\",\"\",\"2b2d30\",\"000000\",1,1,false,0,true,0.4,0.4,true,true,true,false,false,false]|252",
     "sign|sign-faces:station:0||[\"MeshStandardMaterial\",\"\",\"ffffff\",\"ffffff\",0.2,1,false,0,true,0.5,0,true,true,true,true,false,false]|60",
     "sign|sign-faces:station:1||[\"MeshStandardMaterial\",\"\",\"ffffff\",\"ffffff\",0.2,1,false,0,true,0.5,0,true,true,true,true,false,false]|24",
@@ -1760,7 +1760,7 @@
      "triangles": 16601,
      "hash": "d0466aeec23ecc9c6554ebf57227a47ba32d3f2a622fc1d59af2537d80772a3b"
     },
-    "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]#visible=true#order=0#instanced=false": {
+    "[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,false,true,true,true,false,false]#visible=true#order=0#instanced=false": {
      "triangles": 356,
      "hash": "7cfe9631f3ed739f5b36bec562127da99c1b6c4511cc144f6226b6816e631757"
     },
@@ -1964,8 +1964,8 @@
    "semantic": [
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29536",
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4633",
-    "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
-    "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
+    "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,false,true,true,true,false,false]|12",
+    "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,false,true,true,true,false,false]|344",
     "sign|sign-cases||[\"MeshStandardMaterial\",\"\",\"2b2d30\",\"000000\",1,1,false,0,true,0.4,0.4,true,true,true,false,false,false]|252",
     "sign|sign-faces:station:0||[\"MeshStandardMaterial\",\"\",\"ffffff\",\"ffffff\",0.2,1,false,0,true,0.5,0,true,true,true,true,false,false]|60",
     "sign|sign-faces:station:1||[\"MeshStandardMaterial\",\"\",\"ffffff\",\"ffffff\",0.2,1,false,0,true,0.5,0,true,true,true,true,false,false]|24",
