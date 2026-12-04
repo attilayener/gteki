@@ -1351,7 +1351,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const wording = ACCESS_WORDING[classification];
       const tex = signTexture([{ icon: "none", ...wording, tone: "warn" }], 1024);
       track(tex.texture);
-      const material = track(new THREE.MeshBasicMaterial({ map: tex.texture, side: THREE.FrontSide, transparent: true, depthWrite: false }));
+      const material = track(new THREE.MeshBasicMaterial({ map: tex.texture, side: THREE.FrontSide, transparent: true }));
       const signGeos: THREE.BufferGeometry[] = [];
       for (const { fence, z } of selected) {
         const width = Math.min(1.25, stableHypot(fence.b.x - fence.a.x, fence.b.y - fence.a.y) - .05);

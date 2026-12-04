@@ -31,17 +31,20 @@ describe("camera see-through cut", () => {
     expect(shader.fragmentShader).toBe("void main() {}");
   });
 
-  it("blends the cut rim on transparent signs that do not write depth", () => {
+  it("blends the cut rim on transparent signs without changing depth writes", () => {
     const decal = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    const fenceSign = new THREE.MeshBasicMaterial({ transparent: true });
     const board = new THREE.MeshBasicMaterial();
     const root = new THREE.Group();
-    const signs = [mesh(decal), mesh(board)];
+    const signs = [mesh(decal), mesh(fenceSign), mesh(board)];
     root.add(...signs);
     new CameraCut().apply(root, signs);
 
     const fragment = compile(decal).fragmentShader;
     expect(fragment).toContain("diffuseColor.a *= gtekiKeep;");
     expect(fragment).not.toContain("gl_FragCoord.xy");
+    expect(compile(fenceSign).fragmentShader).toContain("diffuseColor.a *= gtekiKeep;");
+    expect(fenceSign.depthWrite).toBe(true);
     expect(compile(board).fragmentShader).toContain("gl_FragCoord.xy");
     expect(decal.customProgramCacheKey()).not.toBe(board.customProgramCacheKey());
   });

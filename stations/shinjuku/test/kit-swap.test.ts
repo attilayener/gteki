@@ -77,12 +77,11 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // #1432 (2026-11-17 JST): nosing-line stair walk proxies change the lists digest; list counts unchanged.
 // #1522 row 5 (2026-11-27 JST): align underground envelope wall UVs with the walking-floor datum.
 // #1667: fit the Exit 1 shaft enclosure to the B1 partition.
-// #1975 (2026-12-05 JST): remove the B3 sleeve strip (280 B), separate the skirt from the glass,
-// and disable depth writes on fence signs for the camera fade.
+// #1975 (2026-12-05 JST): remove the B3 sleeve strip (280 B) and separate the skirt from the glass.
 const MAIN_BASELINE = {
   "station": {
     "geometryDigest": "bfc5f220289b8b6b50c01bcade272d7a614f6688ab444b5f0b9fd6239b0453a1",
-    "appearanceDigest": "d5f51e3e96b653c89d2e46b4f649e78bc5988de9afd6790ea1d042c1c01817f9",
+    "appearanceDigest": "11be0466e83497f0111b5fa6228344fafc01a7d1a85ec920a4c03dd2778af599",
     "nodesDigest": "6f1a19c0cc21e05e5734ceef349d06829fa1eeb73673669a3a2c02f78a6e3a1b",
     "texturesDigest": "8a422143d029be504bfd8474558739d87aa5388c9aa650bca5564c073b39fc8d",
     "meshes": 108,

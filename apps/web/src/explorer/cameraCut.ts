@@ -121,7 +121,7 @@ export class CameraCut {
     this.patched.set(mat, hooks);
     const prev = hooks.onBeforeCompile;
     const prevKey = hooks.customProgramCacheKey;
-    const blend = mat.transparent && !mat.depthWrite;
+    const blend = mat.transparent;
     mat.onBeforeCompile = (shader, renderer) => {
       prev.call(mat, shader, renderer);
       injectCut(shader, this.uniforms, blend);
