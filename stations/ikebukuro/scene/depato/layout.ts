@@ -50,6 +50,7 @@ export interface DepatoInput {
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
   retailBounds?: { left: number; right: number; front: number; back: number };
+  palette?: { wall: string; frame: string; floor: string };
   floorTreatments?: Record<string, {
     display: "showcases" | "categories";
     finish: "food-hall" | "retail-tile";
@@ -221,7 +222,7 @@ export function depatoFrontages(
     ...counter,
     listing: listings[i],
     dressed: showcases,
-    display: treatment?.display === "categories" ? listingDisplay(tenants[listings[i]!]?.category) : undefined,
+    display: treatment?.display === "categories" || plan.input.palette ? listingDisplay(tenants[listings[i]!]?.category) : undefined,
   }))];
   const gap = tenants.length - placed - featured.length;
   const reasons = [

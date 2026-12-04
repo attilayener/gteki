@@ -99,7 +99,7 @@ const luminePlan = () => depatoLayout({
   entrances: [{ level: "1F", point: lumineDoor, outsideNode: lumineStreet, inward: lumineInward }],
 });
 
-// Instance placement only: the accepted kit materials, lights and proportions are shared.
+// Store palettes and arrival displays are illustrative.
 const rolloutPlans = () => rolloutData.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
   const footprint = row.footprint as PlanPoint[];
@@ -108,7 +108,7 @@ const rolloutPlans = () => rolloutData.stores.map(row => {
   const layout = depatoLayout({ ...row, footprint,
     entrances: row.entrances.map(e=>({ ...e, point: e.point as PlanPoint, inward: e.inward as PlanPoint })),
     ...(tobu ? { upperBank, tobuLift: lift, floorFootprint: (level: string) => Number.parseInt(level) >= 9 ? towerPlate : footprint } : {}),
-    ...(parco ? { floorTreatments: { B1: {
+    ...(parco ? { palette: { wall: "#fcfcfc", frame: "#34363d", floor: "#e2e5e8" }, floorTreatments: { B1: {
       display: "categories" as const, finish: "retail-tile" as const, directory: "framed" as const,
       // First sight from the station door. The two wider bays leave the public passage between them.
       features: [

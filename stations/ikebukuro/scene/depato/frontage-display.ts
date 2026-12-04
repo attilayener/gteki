@@ -46,16 +46,19 @@ export function fasciaHeight(clear: number, showcase = false, fragrance = false)
 
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
-  bays: ReturnType<typeof depatoFrontages>["counters"], phone = false,
+  bays: ReturnType<typeof depatoFrontages>["counters"], phone = false, palette?: DepatoLayout["input"]["palette"],
 ) {
-  const [accent, counter, trim, signature] = style;
+  const [legacyAccent, legacyCounter, legacyTrim, signature] = style;
+  const trim = palette?.frame ?? legacyTrim;
+  const accent = palette?.frame ?? legacyAccent, counter = palette?.wall ?? legacyCounter;
   const illustrated = floor.level === "1F" ? signature : undefined;
   const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
   const fasciaY = fasciaHeight(clear);
   bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind, display, goods: caseTones }, i) => {
     const span = (showcaseWidth ?? width) - 0.16;
-    const fasciaSpan = Math.min(1.8, span);
+    const fasciaSpan = Math.min(palette ? 3.35 : 1.8, span);
+    const fasciaDepth = palette ? 0.52 : 0.31;
     const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness });
     const bag = (dx: number, dy: number, dz: number, color: string, handle: string) => {
@@ -63,8 +66,48 @@ export function buildFrontageDisplay(
       for (const side of [-1, 1]) box(dx + 0.03, dy + 0.15, dz + side * 0.068, 0.04, 0.09, 0.025, handle);
       box(dx + 0.03, dy + 0.195, dz, 0.04, 0.025, 0.15, handle);
     };
+    const apparel = (dx: number, tenant: string) => {
+      let hash = 0;
+      for (const letter of tenant) hash = (Math.imul(hash, 31) + letter.codePointAt(0)!) >>> 0;
+      // Stable by sourced name, independent of roster position. The clothes are illustrative.
+      const spread = Math.min(1, span / 3);
+      switch (hash % 3) {
+        case 0: {
+          box(dx, 1.79, 0, 0.045, 0.034, 2.5 * spread, trim);
+          for (const side of [-1, 1]) box(dx, 0.89, side * 1.22 * spread, 0.045, 1.78, 0.045, trim);
+          for (const [dz, length, color] of [[-0.78, 0.87, "#efb9cf"], [0, 0.72, "#bdbde7"], [0.78, 0.94, "#b9ddcf"]] as const) {
+            box(dx, 1.69 - length / 2, dz * spread, 0.10, length, 0.32 * spread, color);
+            for (const side of [-1, 1]) box(dx, 1.51, (dz + side * 0.22) * spread, 0.085, 0.31, 0.14 * spread, color);
+          }
+          break;
+        }
+        case 1: {
+          box(dx, 0.86, 0, 1.04, 0.09, 2.34 * spread, trim);
+          for (const side of [-1, 1]) box(dx, 0.42, side * 0.97 * spread, 0.78, 0.84, 0.07, trim);
+          for (const [dz, color] of [[-0.74, "#344568"], [0, "#537ca6"], [0.74, "#7692b9"]] as const) {
+            for (let layer = 0; layer < 3; layer++) {
+              box(dx + layer * 0.025, 0.945 + layer * 0.083, dz * spread, 0.67 - layer * 0.07, 0.08, (0.57 - layer * 0.05) * spread, color, 0.78 + layer * 0.14);
+            }
+          }
+          break;
+        }
+        case 2: {
+          const dz = 0.48 * spread;
+          box(dx, 0.055, dz, 0.93, 0.11, 1.02 * spread, trim);
+          box(dx, 1.57, dz, 0.23, 0.24, 0.21, "#e9ded3");
+          box(dx, 1.13, dz, 0.33, 0.57, 0.39, "#b85a36");
+          for (const side of [-1, 1]) {
+            box(dx, 1.09, dz + side * 0.25, 0.24, 0.48, 0.12, "#ce744c");
+            box(dx, 0.49, dz + side * 0.105, 0.25, 0.76, 0.17, "#65423a");
+          }
+          break;
+        }
+      }
+    };
+    const tenant = listing === undefined ? undefined : floor.tenants[listing];
     if (kind) {
-      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fffaf0", panelBrightness = 1.1;
+      const ivory = palette?.wall ?? "#e5d7bd", brass = palette?.frame ?? "#a98c68";
+      const lit = palette?.wall ?? "#fffaf0", panelBrightness = palette ? 1 : 1.1;
       if (kind === "fragrance") {
         box(0, 0.045, 0, 0.84, 0.09, span - 0.14, "#82715d");
         box(0, 0.395, 0, 1, 0.61, span, ivory);
@@ -90,16 +133,18 @@ export function buildFrontageDisplay(
         }
       } else {
         const signY = fasciaHeight(clear, true);
-        box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, "#eed7ad");
+        box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, palette?.wall ?? "#eed7ad");
         for (const side of [-1, 1]) {
           const dz = side * (span / 2 - 0.055);
-          box(-0.54, 1.17, dz, 1.94, 2.34, 0.11, "#b9a186");
+          box(-0.54, 1.17, dz, 1.94, 2.34, 0.11, palette?.frame ?? "#b9a186");
           box(0.39, 1.17, dz, 0.20, 2.34, 0.11, brass);
         }
-        box(0.34, signY, 0, 0.28, 0.31, span, lit, panelBrightness);
-        box(-0.06, signY - 0.164, 0, 0.65, 0.018, span - 0.22, lit);
-        box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, lit, panelBrightness);
-        if (kind === "boutique") {
+        box(0.34, signY, 0, 0.28, fasciaDepth, span, lit, panelBrightness);
+        box(-0.06, signY - fasciaDepth / 2 - 0.009, 0, 0.65, 0.018, span - 0.22, lit);
+        box(-0.63, signY, -span / 2 + 0.06, 1.62, fasciaDepth, 0.12, lit, panelBrightness);
+        if (kind === "boutique" && palette) {
+          apparel(-0.58, tenant!.ja);
+        } else if (kind === "boutique") {
           box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
           for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
             box(-0.58, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
@@ -148,16 +193,23 @@ export function buildFrontageDisplay(
       }
       return;
     }
-    const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const category = `${tenant?.category ?? ""} ${tenant?.zone_text ?? ""} ${floor.category}`;
     const food = display === undefined ? /food|sweets|食品|菓子|弁当|惣菜|青果|和洋酒|生鮮/i.test(category) : display === "food";
     const dining = display === undefined ? !food && /restaurants|レストラン|飲食/i.test(category) : display === "dining";
     const fashion = display === undefined ? !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category)) : display === "fashion";
+    if (palette && fashion) {
+      apparel(0, tenant!.ja);
+      box(0, fasciaY, 0, 0.08, fasciaDepth, fasciaSpan, palette.wall);
+      for (const side of [-1, 1]) {
+        box(0, fasciaY / 2, side * (fasciaSpan / 2 - 0.035), 0.065, fasciaY, 0.07, trim);
+      }
+      return;
+    }
     box(0, 0.45, 0, 1.04, 0.9, span, counter);
     box(0, 0.925, 0, 1.08, 0.05, span, trim);
     box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
-    box(0.43, fasciaY, 0, 0.08, 0.46, fasciaSpan, illustrated === "arcade" ? accent : trim);
+    box(0.43, fasciaY, 0, 0.08, palette ? fasciaDepth : 0.46, fasciaSpan, palette?.wall ?? (illustrated === "arcade" ? accent : trim));
     const column = Math.min(span / 2 - 0.07, fasciaSpan / 2);
     for (const dz of [-column, column]) {
       box(0.43, (0.95 + fasciaY) / 2, dz, 0.06, fasciaY - 0.95, 0.045, trim);
