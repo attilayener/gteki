@@ -23,6 +23,9 @@ export const buildScene: BuildScene = async ctx => {
   const cameraPoint = new ctx.THREE.Vector3();
   return {
     ...scene,
+    insideIllustrativeInterior(position) {
+      return stores.some(store => store.occupies(position));
+    },
     setCameraFocus(...args) {
       scene.setCameraFocus?.(...args);
       avatar = args[3] ?? null;

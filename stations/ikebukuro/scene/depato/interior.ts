@@ -4,7 +4,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import { buildCrowd, type Lane } from "../crowd.ts";
-import type { DepatoLayout, PlanPoint } from "./layout.ts";
+import { depatoFrontages, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
+import { buildTenantSigns } from "./tenant-signs.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
 
@@ -12,6 +14,11 @@ import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmar
 export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMap?: T.Texture, plaza?: {
   cutout: PlanPoint[];
   clearsCounter: (point: PlanPoint) => boolean;
+}, signs?: {
+  accent: string;
+  doorZ: number;
+  zone: { text: string; z: number };
+  landmark: string;
 }) {
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
@@ -26,10 +33,17 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const directoryStops = [plan.stair.from - 2, plan.stair.to + 2];
   const depthTwins:{mesh:T.Mesh;twin:T.Material;original:T.Material}[]=[];
   root.userData.gteki_gtao_depth_twins=depthTwins;
+  const style=retailStyle(plan.input.store.id);
+  const [accent,,,signature,landmarkNames]=style;
+  const accentColor=new THREE.Color(accent);
+  const accentInk=0.2126*accentColor.r+0.7152*accentColor.g+0.0722*accentColor.b<=0.183?"#ffffff":"#000000";
+  const english=typeof document!=="undefined"&&document.documentElement?.lang==="en";
   const walkable: T.Mesh[] = [], colliders: T.Mesh[] = [], cameraBlockers: T.Mesh[] = [];
   const physicalGeometry: T.BufferGeometry[] = [];
   const collisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const physical = (g: T.BufferGeometry, target: T.Mesh[], support = false) => {
+    // Reject rays outside narrow flights and floor plates before testing their triangles.
+    if (target === walkable) g.computeBoundingBox();
     const mesh = new THREE.Mesh(g, collisionMaterial); mesh.visible = false;
     mesh.userData.gteki_role = target === walkable ? "floor" : "collider";
     if (support) mesh.userData.gtekiStairWalkSupport = true;
@@ -120,9 +134,6 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const clear=Math.min(food?3.1:isetanMain&&floor.level==="7F"?3.4:3.8,odakyuOrKeio?rise-0.12:luminePreview?rise-0.2:Infinity);
     const rooftop=(fullIsetan || fullStore || luminePreview) && floor.category==="rooftop";
     const deck = floor.level === roof?.level ? roof : undefined;
-    const defaultCounters=deck?plan.counters.filter(([x])=>x+0.6<deck.edgeX):odakyuOrKeio&&rooftop?[]:isetanMain&&food&&phone
-      ? plan.counters.filter(([x],i)=>Math.abs(x-plan.aisleX)<11 || i%3===0)
-      : plan.counters;
     const next=plan.floors[index+1], up=next && plan.flight(next.level), down=index>0 && plan.flight(floor.level);
     const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):up?plan.height(next.level)-y:clear;
     const plazaHole=Boolean(plaza && index<=3);
@@ -145,17 +156,19 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
     }
     if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
-    const floorBays=plan.floorBays?.[floor.level];
-    const counterWidth=floorBays?.width??4;
-    const counters=floorBays?.positions??defaultCounters
-      .filter(p=>floor.level!=="B1" || !plaza?.clearsCounter(p))
-      .map(([x,z])=>({x,z,facing:x<plan.aisleX?1:-1}));
-    for(const {x,z} of counters) physical(cube(x,y+0.48,z,1.1,0.96,counterWidth),colliders);
+    const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))).expandByScalar(2) : null;
+    const allows = (point:PlanPoint) => (!deck || point[0]+0.6<deck.edgeX) &&
+      (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
+      (floor.level!=="B1" || !plaza?.clearsCounter(point));
+    const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
+      odakyuOrKeio&&rooftop?[]:plan.counters, allows);
+    const counterWidth=signs?1.5:width;
+    for(const {x,z} of counters) physical(cube(x,y+0.475,z,1.1,0.95,counterWidth),colliders);
     for(const lift of plan.input.lifts??[]){
       if(floor.level===lift.from || floor.level===lift.to)physical(cube(lift.x,y+1.1,lift.z+0.85,1.8,2.2,0.1),colliders);
     }
     if(plan.input.lift)for(const z of directoryStops)physical(directoryStand(y,z),colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,floorBays,rails};
+    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails};
   });
   function directoryStand(y:number,z:number) {
     return cube(directoryX-0.17,y+0.925,z,0.32,1.85,4);
@@ -215,9 +228,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const at=(z*64+x)*4;pixels.set([255*value,252*value,246*value,255],at);
     }
     const pool=new THREE.DataTexture(pixels,64,64);pool.colorSpace=THREE.SRGBColorSpace;pool.wrapS=pool.wrapT=THREE.RepeatWrapping;pool.repeat.set(1/4.4,1/4.4);pool.offset.set(0.5,0.5);pool.needsUpdate=true;textures.push(pool);
-    const counterMat=basic("#e6ddcd"), glassMat=glass(), bronze=standard(LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
+    const glassMat=glass(), bronze=standard(LANDMARK_FACADE.F4_darkBronze,0.5,0.12), glow=basic(LANDMARK_STREET_BAND.glow);
     glassMat.forceSinglePass=phone;
-    counterMat.color.multiplyScalar((fullStore||fullIsetan||sunshine||luminePreview)?0.65:0.9);
+    const entranceGlass=basic("#879e9e");
+    entranceGlass.transparent=true;entranceGlass.opacity=0.28;entranceGlass.depthWrite=false;entranceGlass.forceSinglePass=true;
     const atlasPx=1024, signFont=(px:number)=>`600 ${px}px "GTEki Sign JP"`;
     const measure=typeof document==="undefined"?null:document.createElement("canvas").getContext("2d")!;
     const newPage=()=>{
@@ -239,100 +253,31 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       measure.font=signFont(px);
       return measure.measureText(text).width;
     };
-    const wrap=(text:string,px:number,width:number)=>{
-      const lines:string[]=[];
-      let line="";
-      for(const char of text){
-        if(textWidth(line+char,px)>width){lines.push(line.trimEnd());line="";}
-        line+=char;
-      }
-      if(line.trim())lines.push(line.trim());
-      return lines;
-    };
-    const directoryPage=fullStore?newPage():null;
-    const directoryWidth=odakyuOrKeio?960:atlasPx;
-    let directoryHeight=odakyuOrKeio?27*levels.length+12:48;
-    if(directoryPage?.paint&&odakyuOrKeio){
-      const paint=directoryPage.paint;
-      paint.fillStyle="#EFE9DD";paint.fillRect(0,0,directoryWidth,directoryHeight);
-      paint.fillStyle=LANDMARK_SIGN.band;paint.textAlign="left";paint.font=signFont(21);
-      levels.slice().reverse().forEach(({floor},i)=>{
-        const y=25+i*27;
-        paint.fillText(floor.level,16,y);
-        paint.fillText(floor.label.ja,88,y,400);
-        paint.fillText(floor.label.en,512,y,430);
-      });
-    }else if(directoryPage?.paint){
-      const paint=directoryPage.paint,half=Math.ceil(levels.length/2);
-      paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);
-      paint.fillStyle=LANDMARK_SIGN.band;paint.textAlign="left";
-      for(const [column,rows] of [levels.slice(0,half),levels.slice(half)].entries()){
-        let y=24;
-        for(const {floor,counters} of rows){
-          const left=column*512+12,gap=Math.max(0,floor.tenants.length-counters.length);
-          paint.font=signFont(18);paint.fillText(floor.level,left,y);
-          const labels=[floor.label.ja+(gap?` / 未配置 ${gap} 件`:""),
-            (floor.label.en===floor.label.ja?"":floor.label.en)+(gap?` / ${gap} listings without bays`:"")];
-          for(const [language,label] of labels.entries()){
-            const px=language===0?17:13;
-            paint.font=signFont(px);
-            for(const line of wrap(label,px,440)){paint.fillText(line,left+48,y);y+=19;}
-          }
-          y+=6;
+    const directoryPage=newPage();
+    const directoryWidth=512, rowHeight=39, headerHeight=45;
+    const rows=[...levels].reverse().map(({floor,capacity})=>({...floor.label,...capacity}));
+    if(roof)rows.unshift({level:"RF",ja:roof.label.ja.replace(/^RF /,""),en:roof.label.en.replace(/^RF /,""),
+      floorId:"RF",listings:0,bays:0,gap:0,reason:"",incomplete:false});
+    const directoryHeight=headerHeight+rows.length*rowHeight;
+    const directoryPaint=directoryPage.paint;
+    if(directoryPaint){
+      directoryPaint.textAlign="left";
+      directoryPaint.fillStyle=accent;directoryPaint.fillRect(0,0,directoryWidth,headerHeight);
+      directoryPaint.fillStyle=accentInk;directoryPaint.font=signFont(22);
+      directoryPaint.fillText(english?plan.input.store.name.en:plan.input.store.name.ja,12,29,directoryWidth-24);
+      for(const [i,{level,ja,en,gap,incomplete}] of rows.entries()){
+        const y=headerHeight+i*rowHeight;
+        directoryPaint.fillStyle=i%2?"#EFE9DD":"#ded5c3";directoryPaint.fillRect(0,y,directoryWidth,rowHeight);
+        directoryPaint.fillStyle=LANDMARK_SIGN.band;directoryPaint.font=signFont(22);
+        directoryPaint.fillText(level,11,y+25,64);
+        directoryPaint.font=signFont(18);
+        directoryPaint.fillText(ja+(gap?` / 未配置 ${gap} 件`:"")+(incomplete?" / 一部のみ":""),80,y+15,directoryWidth-117);
+        directoryPaint.font=signFont(15);
+        directoryPaint.fillText(en+(gap?` / ${gap} without bays`:"")+(incomplete?" / Directory incomplete":""),80,y+32,directoryWidth-117);
+        if(signature==="attractions"){
+          directoryPaint.font="600 22px system-ui";
+          directoryPaint.fillText(level.startsWith("B")?"↓":level==="1F"?"→":"↑",478,y+24);
         }
-        directoryHeight=Math.max(directoryHeight,y);
-      }
-      if(directoryHeight>atlasPx)throw new Error(`Department-store directory exceeds 1024px: ${plan.input.store.id}`);
-    }
-    const sharedAtlas=fullIsetan||luminePreview?newPage():null;
-    const sharedRows=levels.map((_,i)=>levels.slice(0,i).reduce((n,l)=>n+l.floor.tenants.length+1,0));
-    const sharedSlots:{page:ReturnType<typeof newPage>;x:number;y:number;width:number;height:number}[]=[];
-    if(sharedAtlas){
-      const boards=levels.flatMap(l=>[{ja:`${plan.input.store.name.ja} ${l.floor.level}`,en:l.floor.label.en},...l.floor.tenants]);
-      const dense=boards.length>100, fontPx=boards.length>(luminePreview?60:100)?9:18, rowHeight=fontPx*40/18;
-      let page=sharedAtlas, paint=page.paint;
-      if(paint){paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);}
-      const width=luminePreview?768:512, line=32, height=levels.length*line;
-      const directoryLeft=luminePreview?0:atlasPx-width, directoryTop=atlasPx-height;
-      const rows=boards.map((_,i)=>i);
-      if(!luminePreview)rows.sort((a,b)=>Number(sharedRows.includes(b))-Number(sharedRows.includes(a)));
-      let x=0,y=0,lineHeight=0;
-      for(const i of rows){
-        const b=boards[i]!, header=sharedRows.includes(i), large=header&&dense;
-        const px=large?36:fontPx, enPx=px*LANDMARK_SIGN.enScale;
-        // The Main building's 347 tenant names use 96×16 cells, with 320×72 floor headers.
-        const h=luminePreview?(large?80:rowHeight):dense?(header?72:16):rowHeight;
-        const w=dense&&!luminePreview?(header?320:96):Math.min(atlasPx,Math.ceil(Math.max(textWidth(b.ja,px),textWidth(b.en,enPx)))+rowHeight*0.3);
-        const limit=()=>page===sharedAtlas&&y+h>directoryTop?(luminePreview?0:directoryLeft):atlasPx;
-        if(x+w>limit()){x=0;y+=lineHeight;lineHeight=0;}
-        if(y+h>atlasPx||w>limit()){
-          page=newPage();paint=page.paint;
-          if(paint){paint.fillStyle="#EFE9DD";paint.fillRect(0,0,atlasPx,atlasPx);}
-          x=y=lineHeight=0;
-        }
-        sharedSlots[i]={page,x,y,width:w,height:h};
-        lineHeight=Math.max(lineHeight,h);
-        if(paint){
-          paint.fillStyle=header?LANDMARK_SIGN.band:"#EFE9DD";paint.fillRect(x,y,w,h);
-          paint.fillStyle=header?LANDMARK_SIGN.letters:LANDMARK_SIGN.band;
-          paint.font=signFont(px);paint.fillText(b.ja,x+w/2,y+h/2,w-rowHeight*0.3);
-          paint.font=signFont(enPx);paint.fillText(b.en,x+w/2,y+h*0.825,w-rowHeight*0.3);
-        }
-        x+=w;
-      }
-      sharedSlots.push({page:sharedAtlas,x:directoryLeft,y:directoryTop,width,height});
-      paint=sharedAtlas.paint;
-      if(paint){
-        paint.textAlign="left";
-        [...levels].reverse().forEach(({floor},i)=>{
-          const top=directoryTop+i*line;
-          paint.fillStyle=i%2?"#EFE9DD":"#ded5c3";paint.fillRect(directoryLeft,top,width,line);
-          paint.fillStyle=LANDMARK_SIGN.band;
-          const labelX=luminePreview?72:66;
-          paint.font=signFont(luminePreview?20:21);paint.fillText(floor.level,directoryLeft+(luminePreview?12:10),top+23);
-          paint.font=signFont(16);paint.fillText(floor.label.ja,directoryLeft+labelX,top+14,width-labelX-(luminePreview?12:10));
-          paint.font=signFont(12);paint.fillText(floor.label.en,directoryLeft+labelX,top+27,width-labelX-(luminePreview?12:10));
-        });
       }
     }
     const instance=(group:T.Group,g:T.BufferGeometry,m:T.Material,positions:{x:number;y:number;z:number}[])=>{
@@ -345,7 +290,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const matte=(mesh:T.Mesh)=>{depthTwins.push({mesh,twin:matteNormal,original:mesh.material as T.Material});return mesh;};
     for(const l of levels){
       const group=new THREE.Group(), landing=new THREE.Group();groups.push(group);landingGroups.push(landing);root.add(group,landing);
-      const fm=basic("#d6cfc2");
+      const firstSight=l.floor.level==="1F"?signature:undefined;
+      const fm=basic(firstSight==="arcade"?"#fffaf3":firstSight==="observatory"?"#575356":firstSight==="concourse"?"#efe2c6":"#d6cfc2");
       if(fullStore||fullIsetan||sunshine||luminePreview){
         fm.lightMap=pool;fm.lightMapIntensity=3.3;
       }else{
@@ -385,19 +331,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
         instance(group,downlight,glow,discs);
       }
-      const counters=l.counters.map(({x,z,facing})=>({x,z,side:-facing}));
-      if(counters.length){
-        instance(group,new THREE.BoxGeometry(1.1,l.food?0.58:0.95,l.counterWidth),counterMat,counters.map(({x,z})=>({x,z,y:l.y+(l.food?0.29:0.475)})));
-        if(l.rooftop){
-          const planter=fullIsetan||luminePreview?new THREE.BoxGeometry(0.9,0.22,3.8):new THREE.BoxGeometry(1.08,0.12,3.98);
-          instance(group,planter,basic(fullIsetan||luminePreview?"#637a4f":"#587449"),counters.map(({x,z})=>({x,z,y:l.y+(fullIsetan||luminePreview?0.97:0.99)})));
-        }else{
-          const backHeight=l.food?(odakyuOrKeio?Math.min(2.4,l.clear-0.1):2.4):0.55;
-          instance(group,new THREE.BoxGeometry(l.food?0.12:0.04,backHeight,l.food?l.counterWidth:l.floorBays?l.counterWidth*0.7:2.8),counterMat,
-            counters.map(({x,z,side})=>({x:x+side*(l.food?0.48:0.3),z,y:l.y+(l.food?backHeight/2:1.25)})));
-        }
+      if(l.counters.length){
+        const display=buildFrontageDisplay(THREE,style,l.floor,l.y,l.clear,l.counterWidth,l.counters);
+        retain(display.geometry);materials.push(display.material);group.add(display);
       }
-      const frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
+      const accents:T.BufferGeometry[]=[], frames:T.BufferGeometry[]=[], glassPieces:T.BufferGeometry[]=[], bays:T.BufferGeometry[]=[], lit:T.BufferGeometry[]=[];
       frames.push(...l.rails.map(g=>g.clone()));
       // Repeated shallow bays and a warm cove frame the main aisle without runtime lights.
       if(!plan.input.entrances.some(e=>e.inward)) {
@@ -443,44 +381,25 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         g.rotateY(yaw);g.translate(x,y,z);s.page.pieces.push(g);
       };
       const storeName={
-        ja:fullStore&&!odakyuOrKeio&&l.floor.level!=="1F"?`${l.floor.level}  ${l.floor.label.ja}`:`${plan.input.store.name.ja} ${l.floor.level}`,
-        en:fullStore&&l.floor.label.en===l.floor.label.ja?"":l.floor.label.en,
+        ja:english?`${plan.input.store.name.en} ${l.floor.level}`:`${plan.input.store.name.ja} ${l.floor.level}`,
+        en:english?l.floor.label.en:"",
       };
-      const gap=Math.max(0,l.floor.tenants.length-counters.length);
       const wayfinding=(name:typeof storeName,header:boolean)=>{
-        const ja=fullStore?18:36,en=ja*LANDMARK_SIGN.enScale,padding=12,height=fullStore?36:80;
+        const ja=header?32:24,en=ja*LANDMARK_SIGN.enScale,padding=12,height=name.en?68:49;
         const s=slot(-1,Math.min(atlasPx,Math.ceil(Math.max(textWidth(name.ja,ja),textWidth(name.en,en)))+padding),height);
         const paint=s.page.paint;
         if(paint){
           paint.fillStyle=header?LANDMARK_SIGN.band:"#EFE9DD";paint.fillRect(s.x,s.y,s.width,s.height);
-          paint.fillStyle=header?LANDMARK_SIGN.letters:LANDMARK_SIGN.band;
-          paint.font=signFont(ja);paint.fillText(name.ja,s.x+s.width/2,s.y+height/2,s.width-padding);
-          paint.font=signFont(en);paint.fillText(name.en,s.x+s.width/2,s.y+height*0.825,s.width-padding);
+          paint.fillStyle=header?LANDMARK_SIGN.letters:LANDMARK_SIGN.band;paint.textBaseline="middle";
+          paint.font=signFont(ja);paint.fillText(name.ja,s.x+s.width/2,s.y+height*(name.en?0.34:0.5),s.width-padding);
+          if(name.en){paint.font=signFont(en);paint.fillText(name.en,s.x+s.width/2,s.y+height*0.74,s.width-padding);}
         }
         return s;
       };
-      const sharedPages=new Map<ReturnType<typeof newPage>,ReturnType<typeof newPage>>();
-      const sharedSlot=(row:number)=>{
-        const s=sharedSlots[row]!;
-        let page=sharedPages.get(s.page);
-        if(!page){page={...s.page,pieces:[]};sharedPages.set(s.page,page);pages.push(page);}
-        return {...s,page};
-      };
-      const sharedDirectory=sharedAtlas?sharedSlot(sharedSlots.length-1):null;
-      const headerSlot=sharedAtlas?sharedSlot(sharedRows[l.index]!):wayfinding(storeName,true);
-      const directorySlots=fullStore||fullIsetan||luminePreview?[]:plan.floors.map(f=>{
-        const unplaced=f.level===l.floor.level?gap:0;
-        return wayfinding({
-          ja:`${f.level} ${f.label.ja}`+(unplaced?` / 未配置 ${unplaced} 件`:""),
-          en:`${f.level} ${f.label.en}`+(unplaced?` / ${unplaced} listings without bays`:""),
-        },false);
-      });
-      const directorySlot=directoryPage?{page:{...directoryPage,pieces:[] as T.BufferGeometry[]},x:0,y:0,width:directoryWidth,height:directoryHeight}:null;
-      if(directorySlot)pages.push(directorySlot.page);
+      const headerSlot=wayfinding(storeName,true);
+      const directorySlot={page:{...directoryPage,pieces:[] as T.BufferGeometry[]},x:0,y:0,width:directoryWidth,height:directoryHeight};
       const board=(x:number,y:number,z:number,s:typeof headerSlot,yaw=0,width=3.8,height=0.6)=>{
-        // The B1 approach sees PARCO's header at a steep angle from the guide.
-        const large=s===headerSlot&&plan.input.store.id==="ikebukuro-parco"&&l.floor.level==="B1";
-        const labelHeight=height*(s===sharedDirectory?0.96:large||(odakyuOrKeio&&s===directorySlot)?0.9:0.6);
+        const labelHeight=height*0.88;
         const labelWidth=s.width/s.height*labelHeight, scale=Math.min(1,(width-0.1)/labelWidth);
         for(const face of [0,1,-1]){
           const text=face!==0;
@@ -488,78 +407,113 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             text?labelWidth*scale:width,text?labelHeight*scale:height,text);
         }
       };
-      const placed=l.rooftop||sharedAtlas?0:Math.min(l.floor.tenants.length,counters.length);
-      for(let i=0;i<placed;i++){
-        const name=l.floor.tenants[i]!,{x,z,side}=counters[Math.floor(i*counters.length/placed)]!;
-        const pxPerMetre=192,maxWidth=224,padding=16,ja=32,en=ja*LANDMARK_SIGN.enScale;
-        const lines=[
-          ...wrap(name.ja,ja,maxWidth-padding).map(text=>({text,px:ja,step:36})),
-          ...wrap(name.en===name.ja?"":name.en,en,maxWidth-padding).map(text=>({text,px:en,step:20})),
-        ];
-        const width=Math.ceil(Math.max(...lines.map(line=>textWidth(line.text,line.px))))+padding;
-        const height=lines.reduce((h,line)=>h+line.step,padding);
-        // Keep the bays and their signs together along three counter rows of an aisle.
-        const s=slot(Math.floor((z-plan.bounds.front)/21),width,height);
+      for(const sign of buildTenantSigns(THREE,l.floor.level,l.y+fasciaHeight(l.clear),l.counterWidth,l.counters,l.floor.tenants)){
+        retain(sign.geometry);materials.push(sign.material);
+        if(sign.material.map)textures.push(sign.material.map);
+        group.add(sign);
+      }
+      const signScale=192;
+      const panel=(section:number,lines:{text:string;px:number}[],back:string,ink:string)=>{
+        const padding=16;
+        const width=Math.min(440,Math.ceil(Math.max(...lines.map(line=>textWidth(line.text,line.px))))+padding);
+        const height=Math.ceil(lines.reduce((h,line)=>h+line.px*1.15,padding));
+        const s=slot(section,width,height);
         const paint=s.page.paint;
         if(paint){
-          paint.fillStyle="#EFE9DD";paint.fillRect(s.x,s.y,s.width,s.height);
-          paint.fillStyle=LANDMARK_SIGN.band;paint.textBaseline="middle";
+          paint.fillStyle=back;paint.fillRect(s.x,s.y,width,height);
+          paint.fillStyle=ink;paint.textBaseline="middle";
           let top=s.y+padding/2;
-          for(const line of lines){
-            paint.font=signFont(line.px);paint.fillText(line.text,s.x+width/2,top+line.step/2);
-            top+=line.step;
+          for(const {text,px} of lines){
+            const step=px*1.15;
+            paint.font=signFont(px);paint.fillText(text,s.x+width/2,top+step/2,width-padding);
+            top+=step;
           }
         }
-        const front=x-side*0.58,yaw=-side*Math.PI/2;
-        const signY=l.y+(odakyuOrKeio?Math.min(2.2,l.clear-0.34):1.95);
-        quad(s,front,signY,z,yaw,width/pxPerMetre,height/pxPerMetre);
-        quad(s,front+side*0.004,signY,z,yaw+Math.PI,width/pxPerMetre,height/pxPerMetre);
+        return s;
+      };
+      const signFace=(s:ReturnType<typeof slot>,x:number,y:number,z:number,yaw:number)=>{
+        quad(s,x,y,z,yaw,s.width/signScale,s.height/signScale);
+      };
+      const hang=(s:ReturnType<typeof slot>,x:number,y:number,z:number)=>{
+        const top=y+s.height/signScale/2,ceiling=l.y+l.clear;
+        frames.push(cube(x,(top+ceiling)/2,z,0.04,ceiling-top,0.035));
+      };
+      const tenantBlade=(text:string,x:number,z:number,yaw:number)=>{
+        const blade=panel(-1,[{text,px:58}],"#EFE9DD",LANDMARK_SIGN.band),y=l.y+2.8;
+        signFace(blade,x,y,z,yaw);
+        signFace(blade,x-Math.sin(yaw)*0.024,y,z-Math.cos(yaw)*0.024,yaw+Math.PI);
+        hang(blade,x,y,z);
+      };
+      if(signs){
+        const index=l.floor.tenants.findIndex(name=>name.ja===signs.landmark);
+        const bay=l.counters.find(c=>c.listing===index)!;
+        const blade=panel(-1,[{text:signs.landmark,px:58}],"#EFE9DD",LANDMARK_SIGN.band);
+        const bladeX=bay.x+bay.facing*(0.475+blade.width/signScale/2);
+        signFace(blade,bladeX,l.y+2.8,bay.z,Math.PI);
+        signFace(blade,bladeX,l.y+2.8,bay.z+0.024,0);
+        hang(blade,bladeX,l.y+2.8,bay.z);
       }
-      if(sharedAtlas&&!l.rooftop)counters.forEach(({x,z,side},i)=>{
-        const row=sharedRows[l.index]!+(l.floor.tenants.length?1+i%l.floor.tenants.length:0);
-        board(x-side*0.58,l.y+2.2,z,sharedSlot(row),-side*Math.PI/2);
-      });
-      const contents:{x:number;y:number;z:number}[]=[];
-      if(l.food&&!l.rooftop)for(const {x,z,side} of counters){
-        const front=x-side*0.56;
-        lit.push(cube(x,l.y+0.58,z,1.06,0.025,3.96));
-        if(!phone){
-          glassPieces.push(cube(front,l.y+0.76,z,0.025,0.38,4));
-          lit.push(cube(x+side*0.43,l.y+0.76,z,0.025,0.34,3.96),cube(front,l.y+0.95,z,0.06,0.035,3.96));
-          if(fullIsetan)for(let j=0;j<3;j++)contents.push({x:x-0.13,y:l.y+0.68,z:z-1.2+j*1.2});
-          else{
-            const rows=odakyuOrKeio?5:fullStore?3:luminePreview?5:10,spacing=odakyuOrKeio?3.7/5:fullStore?1.65:luminePreview?0.8:0.37;
-            for(let j=0;j<rows;j++)for(let k=0;k<2;k++)contents.push({x:x-0.3+k*0.32,y:l.y+0.68,z:z-1.7+j*spacing});
-          }
-        }else{
-          for(let j=-1;j<=1;j++)contents.push({x,y:l.y+0.64,z:z+j*1.15});
-        }
-      }
-      if(contents.length){
-        const food=phone?new THREE.BoxGeometry(0.48,0.10,0.72):odakyuOrKeio?new THREE.BoxGeometry(0.13,0.12,0.13).scale(1,0.7,1.4):new THREE.CapsuleGeometry(0.065,0.06,fullIsetan||luminePreview?1:3,fullIsetan||luminePreview?4:5).scale(1,0.7,1.4);
-        const foodMesh=instance(group,food,glow,contents);
-        const tones=["#d8c8a3","#b99b74","#8e745e","#9caa88"];
-        contents.forEach((_,i)=>foodMesh.setColorAt(i,new THREE.Color(tones[i%4])));
-      }
+      const leaves:T.BufferGeometry[]=[];
+      const leaf=(x:number,z:number,yaw:number)=>leaves.push(new THREE.PlaneGeometry(1.3,2.6).toNonIndexed().rotateY(yaw).translate(x,l.y+1.3,z));
       for(const e of plan.input.entrances.filter(e=>e.level===l.floor.level)){
         if(e.inward){
           const [nx,nz]=e.inward,yaw=Math.atan2(nx,nz),tx=nz,tz=-nx;
+          const [x,z]=e.point, facing=yaw+Math.PI;
           board(e.point[0],l.y+2.45,e.point[1],headerSlot,yaw,3.8,0.6);
-          frames.push(cube(e.point[0],l.y+2.76,e.point[1],4,0.12,0.3,yaw));
+          accents.push(cube(x,l.y+2.76,z,4,0.12,0.3,yaw));
           for(const side of [-1,1]){
             frames.push(cube(e.point[0]+tx*side*1.85,l.y+1.35,e.point[1]+tz*side*1.85,0.08,2.7,0.3,yaw));
-            glassPieces.push(cube(e.point[0]+nx*0.65+tx*side*1.8,l.y+1.3,e.point[1]+nz*0.65+tz*side*1.8,0.025,2.6,1.3,yaw));
+            leaf(e.point[0]+nx*0.65+tx*side*1.8,e.point[1]+nz*0.65+tz*side*1.8,yaw+Math.PI/2);
+          }
+          if(firstSight==="cosmetics"||firstSight==="concourse"){
+            const half=firstSight==="concourse"?3:2;
+            for(const side of [-1,1]){
+              accents.push(cube(x+nx*5+tx*side*half,l.y+0.012,z+nz*5+tz*side*half,0.09,0.012,9,yaw));
+              accents.push(cube(x+nx*5+tx*side*half,l.y+l.clear-0.12,z+nz*5+tz*side*half,0.13,0.12,9,yaw));
+            }
+            const zoneText=firstSight==="cosmetics"?(english?"Cosmetics":"化粧品"):(english?"Shops":"専門店街");
+            const zone=panel(-1,[{text:zoneText,px:48}],accent,accentInk);
+            const zx=x+nx*5.2+tx*1.15,zz=z+nz*5.2+tz*1.15,zy=l.y+Math.min(l.clear-0.37,3.05);
+            signFace(zone,zx,zy,zz,facing);hang(zone,zx,zy,zz);
+          }
+          if(landmarkNames){
+            const landmarks=l.counters.filter(c=>c.listing!==undefined&&landmarkNames.includes(l.floor.tenants[c.listing]!.ja))
+              .sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
+            const [doorLandmark,aisleLandmark]=firstSight?landmarks:[];
+            if(doorLandmark){
+              tenantBlade(l.floor.tenants[doorLandmark.listing!]!.ja,x+nx*4-tx*0.45,z+nz*4-tz*0.45,facing);
+            }
+            if(aisleLandmark&&firstSight==="cosmetics"){
+              tenantBlade(l.floor.tenants[aisleLandmark.listing!]!.ja,aisleLandmark.x+aisleLandmark.facing*1.3,aisleLandmark.z,0);
+            }
+          }
+          if(firstSight==="observatory"){
+            const lx=x+nx*8+tx*2.5,lz=z+nz*8+tz*2.5;
+            accents.push(cube(lx,l.y+1.55,lz,3.9,3.1,0.12,yaw));
+            for(const offset of [-1.25,0,1.25]){
+              const dx=lx+tx*offset-nx*0.08,dz=lz+tz*offset-nz*0.08;
+              bays.push(cube(dx,l.y+1.13,dz,0.99,2.25,0.035,yaw));
+              frames.push(cube(dx-nx*0.025,l.y+1.13,dz-nz*0.025,0.021,2.2,0.025,yaw));
+            }
+            const destination=panel(-1,[{text:english?"Observatory ↓ B1":"展望台 ↓ B1",px:48}],accent,accentInk);
+            signFace(destination,lx-nx*0.075,l.y+2.68,lz-nz*0.075,facing);
           }
           continue;
         }
         const front=e.point[1]===plan.bounds.front,yaw=front?0:Math.PI/2;
         board(e.point[0],l.y+2.45,e.point[1],headerSlot,yaw,3.8,0.6);
         // Identical bronze lintel/reveals on every entrance, inside and outside.
-        frames.push(cube(e.point[0],l.y+2.76,e.point[1],front?4:0.3,0.12,front?0.3:4));
+        accents.push(cube(e.point[0],l.y+2.76,e.point[1],front?4:0.3,0.12,front?0.3:4));
         // Bronze double doorway; clear centre remains walkable in either direction.
         for(const side of [-1,1])frames.push(cube(e.point[0]+(front?side*1.85:0),l.y+1.35,e.point[1]+(front?0:side*1.85),front?0.08:0.3,2.7,front?0.3:0.08));
         // Glazed leaves stand open against the jambs, never across the walk line.
-        for(const side of [-1,1])glassPieces.push(cube(e.point[0]+(front?side*1.8:-0.65),l.y+1.3,e.point[1]+(front?0.65:side*1.8),front?0.025:1.3,2.6,front?1.3:0.025));
+        for(const side of [-1,1])leaf(e.point[0]+(front?side*1.8:-0.65),e.point[1]+(front?0.65:side*1.8),front?Math.PI/2:0);
+      }
+      if(leaves.length){const g=retain(mergeGeometries(leaves));leaves.forEach(leaf=>leaf.dispose());group.add(new THREE.Mesh(g,entranceGlass));}
+      if(firstSight==="concourse"){
+        for(const {x,z,facing} of l.counters){
+          glassPieces.push(cube(x-facing*0.34,l.y+1.58,z,0.032,1.22,l.counterWidth-0.2));
+        }
       }
       for(const lift of plan.input.lifts??[]){
         if(l.floor.level!==lift.from && l.floor.level!==lift.to)continue;
@@ -573,52 +527,57 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         board(lift.x,l.y+1.68,markerZ,roofStop?wayfinding(l.deck!.label,false):headerSlot,0,2.3,0.56);
         for(const side of [-1,1])frames.push(cube(lift.x+side*1.05,l.y+0.7,markerZ,0.04,1.4,0.04));
       }
-      // Non-emissive floor directory; underline marks this floor without a colour code.
-      for(const [i,z] of directoryStops.entries()){
-        if(odakyuOrKeio){
-          board(plan.aisleX-7,l.y+1.17,z,directorySlot!,i===0?0:Math.PI,4.6,1.72);
-        }else if(sharedDirectory){
-          // Keep the panel beside the bypass and turn it towards the aisle.
-          board(plan.aisleX-5.5,l.y+(luminePreview?1.4:1.38),z,sharedDirectory,Math.PI/2,luminePreview?4:3.5,2.15);
-          frames.push(cube(plan.aisleX-5.5,l.y+(luminePreview?0.18:0.17),z,0.1,luminePreview?0.36:0.34,0.85));
-        }else if(fullStore){
-          board(directoryX,l.y+1.05,z,directorySlot!,Math.PI/2,3.9,1.55);
-          frames.push(directoryStand(l.y,z));
-        }else if(sunshine){
-          const yaw=i===0?0:Math.PI;
-          directorySlots.forEach((s,row)=>board(plan.aisleX-3-Math.floor(row/8)*2.4,l.y+2.6-(row%8)*0.23,z,s,yaw,2.35,0.21));
-        }else{
-          const yaw=i===0?0:Math.PI, x=plan.aisleX-3,rowHeight=Math.min(1,2/plan.floors.length);
-          plan.floors.forEach((_,row)=>board(x,l.y+2.3-row*rowHeight,z,directorySlots[row]!,yaw,3.8,0.95*rowHeight));
-          const bottom=2.3-(plan.floors.length-1)*rowHeight-0.475*rowHeight;
-          for(const side of [-1,1])frames.push(cube(x+side*1.8,l.y+bottom/2,z,0.055,bottom,0.08));
-          frames.push(cube(x,l.y+2.3-(l.index+0.25)*rowHeight,z+0.01,3.6,0.025,0.025));
+      // Keep the complete directory within a single phone reading frame.
+      const directory=(x:number,z:number,yaw:number)=>{
+        const width=1.56,height=Math.max(0.78,Math.min(1.73,width*directoryHeight/directoryWidth));
+        quad(directorySlot,x,l.y+1.35,z,yaw,width,height);
+        frames.push(cube(x-Math.sin(yaw)*0.055,l.y+0.98,z-Math.cos(yaw)*0.055,width,1.96,0.085,yaw));
+      };
+      const entry=plan.input.entrances.find(e=>e.level===l.floor.level&&e.inward);
+      if(firstSight==="attractions"&&entry?.inward){
+        const [x,z]=entry.point,[nx,nz]=entry.inward;
+        directory(x+nx*5+nz*1.05,z+nz*5-nx*1.05,Math.atan2(-nx,-nz));
+      }else{
+        for(const [i,z] of directoryStops.entries()){
+          if(plan.input.lift)directory(directoryX,z,Math.PI/2);
+          else directory(plan.aisleX-3,z,i===0?0:Math.PI);
         }
       }
+      pages.push(directorySlot.page);
       // Keep Seibu's B2 arrival sign below the HUD in the follow-camera view.
       const seibuB2=plan.input.store.id==="seibu-ikebukuro" && l.floor.level==="B2";
-      if(odakyuOrKeio&&l.rooftop){
+      if(signs){
+        const zone=panel(-1,[{text:signs.zone.text,px:48}],signs.accent,LANDMARK_SIGN.letters);
+        signFace(zone,plan.aisleX,l.y+3.05,signs.zone.z,Math.PI);
+        hang(zone,plan.aisleX,l.y+3.05,signs.zone.z);
+        const header=panel(-1,[{text:`${plan.input.store.name.ja} ${l.floor.level}`,px:30}],LANDMARK_SIGN.band,LANDMARK_SIGN.letters);
+        signFace(header,plan.aisleX,l.y+3.22,signs.doorZ,Math.PI);
+        hang(header,plan.aisleX,l.y+3.22,signs.doorZ);
+      }else if(odakyuOrKeio&&l.rooftop){
         board(plan.aisleX,l.y+1.4,plan.stair.to+5,headerSlot,0,3.4,0.6);
         for(const dx of [-1.55,1.55])frames.push(cube(plan.aisleX+dx,l.y+0.6,plan.stair.to+5,0.08,1.2,0.1));
       }else{
-        const signY=l.y+(keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
-        board(plan.aisleX,signY,plan.stair.to+(seibuB2?6:5),headerSlot,0,3.4,0.45);
+        const signY=l.y+(firstSight?2.17:keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
+        const signWidth=firstSight?2.35:3.4,signZ=plan.stair.to+(seibuB2?6:5);
+        board(plan.aisleX,signY,signZ,headerSlot,0,signWidth,0.45);
+        accents.push(cube(plan.aisleX,signY+0.26,signZ,signWidth,0.08,0.075));
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
       if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic("#e5d9c4")));}
+      if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,basic(accent)));}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());group.add(new THREE.Mesh(g,glow));}
       let crowd:ReturnType<typeof buildCrowd>|null=null;
       if(!phone){
         // Station whole-body people use short, narrow counter-side paths, away from circulation.
         const lanes:Record<string,Lane>={};
         const paths=l.counters.filter(({x})=>Math.abs(x-plan.aisleX)>6).map(({x,z,facing},i)=>{
-          const id=`retail-${i}`,px=x+(l.floorBays?facing:-facing)*1.3;
+          const id=`retail-${i}`,px=x+facing*1.3;
           lanes[id]={stepM:3,left:[0.2],right:[0.2]};
           return {id,from:`${id}-a`,to:`${id}-b`,verification:"verified",geometry:[{x:px,y:-z+1.3,z:l.y},{x:px,y:-z-1.3,z:l.y}]};
         }).filter(p=>p.geometry.every(p=>plan.contains([p.x,-p.y])));
         if(paths.length){
-          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),8,envMap!,lanes);
+          crowd=buildCrowd(THREE,paths,(x,y,z)=>new THREE.Vector3(x,z,-y),Math.min(8,paths.length),envMap!,lanes);
           group.add(crowd.group);
         }
       }
@@ -662,7 +621,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
     root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+flightGroups.slice(Math.max(i-1,0),i+1).reduce((n,flight)=>n+flight.children.length,0)),font:'GTEki Sign JP',jaCapHeightM:0.15,
-      capacity:levels.map(({floor,counters})=>({level:floor.level,listings:floor.tenants.length,bays:counters.length,gap:Math.max(0,floor.tenants.length-counters.length)}))};
+      capacity:levels.map(l=>l.capacity)};
   };
   const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
