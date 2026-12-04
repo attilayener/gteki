@@ -203,7 +203,12 @@ describe("the shipped mobile kit bundle dresses the escalators", () => {
     try {
       const uv = glass.geometry.getAttribute("uv");
       expect(uv).not.toBe(original);
-      expect(uv.array.every((component) => component >= 0 && component <= 1)).toBe(true);
+      // gteki_glass_clear in the shipped atlas: cell (11, 1), using the 4px swatch
+      // centers from tools/blender/gteki_assets/materials.py in glTF UV coordinates.
+      const glassSwatch = [46 / 64, 6 / 64];
+      for (let i = 0; i < uv.count; i++) {
+        expect([uv.getX(i), uv.getY(i)]).toEqual(glassSwatch);
+      }
     } finally { cut.dispose(); }
   });
 
