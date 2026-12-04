@@ -47,12 +47,11 @@ const entrancePublishers = new Map([
   ["www.0101.co.jp", "株式会社丸井"],
 ]);
 const floorStores = readDepatoFloors(floorData);
-const newomanPaletteB = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaNewomanPalette") === "b";
 const newomanTreatments: DepatoInput["floorTreatments"] = {
   "1F": {
     palette: {
-      accent: newomanPaletteB ? "#526a65" : "#805f49",
-      band: newomanPaletteB ? "#c7d6d0" : "#ddcbb7",
+      accent: "#526a65",
+      band: "#c7d6d0",
       floor: "dark-concrete",
     },
     display: "categories", finish: "retail-tile", directory: "framed", replaceStock: true,
