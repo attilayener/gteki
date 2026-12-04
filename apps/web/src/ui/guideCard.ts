@@ -1,6 +1,6 @@
 import type { Instruction } from "@gteki/navigation";
 
-export function guideCardText(ins: Pick<Instruction, "text">, opts: { arrived: boolean; connector: boolean; name: string; lang: "en" | "ja"; next?: boolean; t: { arrived: string; arrivedAt: (name: string) => string } }): { line: string; detail: string | null } {
+export function guideCardText(ins: Pick<Instruction, "text">, opts: { arrived: boolean; connector: boolean; name: string; lang: "en" | "ja"; next?: boolean; keepDistance?: boolean; t: { arrived: string; arrivedAt: (name: string) => string } }): { line: string; detail: string | null; distance?: string } {
   if (opts.arrived && opts.connector) return { line: ins.text, detail: null };
   if (opts.next && opts.arrived && !opts.connector) return { line: opts.name ? opts.t.arrivedAt(opts.name) : opts.t.arrived, detail: ins.text };
   if (!opts.arrived || opts.connector) {
@@ -18,7 +18,16 @@ export function guideCardText(ins: Pick<Instruction, "text">, opts: { arrived: b
       if (opts.lang === "en") clause = clause.charAt(0).toUpperCase() + clause.slice(1);
     }
     const line = clause.length <= 36 ? clause : clause.slice(0, 36).replace(/\s+\S*$/, "");
-    return { line: line || clause.slice(0, 36), detail: ins.text };
+    const compact = line || clause.slice(0, 36);
+    if (opts.keepDistance) {
+      const primary = clean.split(/[。…]|(?<!\d)\.|\.(?!\d)/, 1)[0]!.trim();
+      const distance = primary.match(/(?:約|~)\s*\d+(?:\.\d+)?\s*m\b/);
+      if (distance) {
+        const throughDistance = primary.slice(0, distance.index! + distance[0].length);
+        return { line: compact.includes(distance[0]) ? compact : throughDistance, detail: ins.text, distance: distance[0] };
+      }
+    }
+    return { line: compact, detail: ins.text };
   }
   const bases = opts.lang === "ja"
     ? ["目的地に到着", "改札外側に到着（改札内は未モデル化）"]
