@@ -91,41 +91,50 @@ def source_samples(path, arm):
     return samples
 
 
-def fit_contacts(arm, frames, idle):
-    """Scale the sampled toe positions and fit their near-floor contact strokes."""
-    from mathutils import Vector
-
-    for chain in LEGS:
-        points = [feet[chain] for _, _, feet in frames]
-        floor = min(point.z for point in points)
-        rest_z = arm.data.bones[chain[-1]].head_local.z
-        for point in points:
-            point.z += rest_z - floor
-
-    if idle:
-        return
+def fit_contacts(arm, frames, raw, idle):
+    """Keep the FK swing and fit the artist's low, backwards toe strokes to the floor."""
+    goals = [{chain: pose[chain[-1]].copy() for chain in LEGS} for pose in raw]
     strokes = []
     for chain in LEGS:
-        # The artist's planted toe is low and travels backwards while the cat stays in place.
         points = [feet[chain] for _, _, feet in frames[:-1]]
+        floor = min(point.z for point in points)
         rest_z = arm.data.bones[chain[-1]].head_local.z
         n = len(points)
-        grounded = [point.z - rest_z < 0.005 and points[(i - 1) % n].y > points[(i + 1) % n].y
+        grounded = [point.z - floor < 0.005 and points[(i - 1) % n].y > points[(i + 1) % n].y
                     for i, point in enumerate(points)]
-        for start in [i for i, low in enumerate(grounded) if low and not grounded[i - 1]]:
-            length = 1
-            while grounded[(start + length) % n]:
-                length += 1
-            if length >= 3:
-                strokes.append([points[(start + i) % n] for i in range(length)])
-    step = sum(stroke[0].y - stroke[-1].y for stroke in strokes) / sum(len(s) - 1 for s in strokes)
-    for stroke in strokes:
-        centre = sum(stroke, Vector()) / len(stroke)
-        for i, point in enumerate(stroke):
-            point.x = centre.x
-            point.y = centre.y - step * (i - (len(stroke) - 1) / 2)
+        for i, point in enumerate(points):
+            goal = goals[i][chain]
+            if idle:
+                goal.z = rest_z + point.z - floor
+            else:
+                goal.z = max(goal.z, rest_z + max(0.014, point.z - floor))
+        if not idle:
+            for start in [i for i, low in enumerate(grounded) if low and not grounded[i - 1]]:
+                length = 1
+                while grounded[(start + length) % n]:
+                    length += 1
+                if length >= 3:
+                    end = (start + length - 1) % n
+                    strokes.append((chain, start, length, points[start].y - points[end].y))
+
+    if not idle:
+        n = len(frames) - 1
+        step = sum(travel for _, _, _, travel in strokes) / sum(length - 1 for _, _, length, _ in strokes)
+        for chain, start, length, _ in strokes:
+            points = [goals[(start + i) % n][chain] for i in range(length)]
+            centre_x = sum(point.x for point in points) / length
+            centre_y = sum(point.y for point in points) / length
+            rest_z = arm.data.bones[chain[-1]].head_local.z
+            # At entry and exit the interpolated, still-low toe follows the same contact stroke.
+            for i in range(-1, length + 1):
+                point = goals[(start + i) % n][chain]
+                point.x = centre_x
+                point.y = centre_y - step * (i - (length - 1) / 2)
+                if 0 <= i < length:
+                    point.z = rest_z + 0.0005
     for chain in LEGS:
-        frames[-1][2][chain] = frames[0][2][chain].copy()
+        goals[-1][chain] = goals[0][chain].copy()
+    return goals
 
 
 def skeleton_pose(bones, relative, rotations, travel):
@@ -146,35 +155,38 @@ def skeleton_pose(bones, relative, rotations, travel):
 
 
 def fit_leg(relative, chain, positions, oriented, rotations, goal):
-    """Minimise changes to the imported joint rotations while matching its scaled toe."""
+    """Fit contact with small rotation offsets and a shoulder or hip translation."""
     import numpy as np
     from mathutils import Quaternion, Vector
 
-    root, *segments, paw = chain
+    root, *segments, _paw = chain
     start = positions[root]
-    original_paw = oriented[paw]
     space = oriented[root] @ rotations[root].inverted()
     offsets = [relative[name][0] for name in chain[1:]]
     rests = [relative[name][1] for name in chain]
     joints = [root, *segments]
+    initial = [rotations[name].copy() for name in joints]
+    angle_limit = math.radians(9.75)
     axes = np.eye(3)
-    for _ in range(14):
+    for iteration in range(9):
         centres, bases = [start], [space]
         for name, offset, rest in zip(joints, offsets, rests[1:]):
             orientation = bases[-1] @ rotations[name]
             centres.append(centres[-1] + orientation @ offset)
             bases.append(orientation @ rest)
         error = goal - centres[-1]
-        if error.length < 0.00015:
+        if error.length < 0.00015 or iteration == 8:
             break
         jacobian = np.concatenate([np.cross(axes, np.array(centres[-1] - centre)).T
                                    for centre in centres[:-1]], axis=1)
         changes = jacobian.T @ np.linalg.solve(jacobian @ jacobian.T + 0.00004 * axes, np.array(error))
-        for name, base, change in zip(joints, bases, changes.reshape(3, 3)):
+        for name, base, change, original in zip(joints, bases, changes.reshape(3, 3), initial):
             angle = float(np.linalg.norm(change))
             if angle > 1e-7:
-                rotations[name] = Quaternion(base.inverted() @ Vector(change), min(angle, 0.25)) @ rotations[name]
-    rotations[paw] = bases[-1].inverted() @ original_paw
+                candidate = Quaternion(base.inverted() @ Vector(change), min(angle, angle_limit)) @ rotations[name]
+                deviation = 2 * math.acos(min(1.0, abs(original.dot(candidate))))
+                rotations[name] = original.slerp(candidate, angle_limit / deviation) if deviation > angle_limit else candidate
+    return space.inverted() @ error
 
 
 def retarget(path, arm):
@@ -190,26 +202,21 @@ def retarget(path, arm):
     samples = source_samples(path, arm)
     baked, references = {}, {}
     for clip, frames in samples.items():
-        fit_contacts(arm, frames, clip == "idle")
-        lowering = 0.0
-        for rotations, travel, feet in frames:
-            positions, _ = skeleton_pose(bones, relative, rotations, travel)
-            for chain, foot in feet.items():
-                span = foot - positions[chain[0]]
-                reach = 0.975 * sum(arm.data.bones[name].length for name in chain[:-1])
-                height = math.sqrt(max(0.0, reach**2 - span.x**2 - span.y**2))
-                lowering = max(lowering, -span.z - height)
-        print(f"INFO Sphynx {clip}: {len(frames) - 1} frames, body lowered {lowering * 1000:.1f} mm for reach")
+        raw = [skeleton_pose(bones, relative, rotations, travel) for rotations, travel, _ in frames]
+        goals = fit_contacts(arm, frames, [positions for positions, _ in raw], clip == "idle")
+        pelvis_space = relative["root"][1] @ relative["spine_01"][1]
+        max_slide = 0.0
         baked[clip], references[clip] = [], []
-        for rotations, travel, feet in frames:
+        for (rotations, travel, _), (positions, oriented), feet in zip(frames, raw, goals):
             references[clip].append(rotations.copy())
-            travel.z -= lowering
-            positions, oriented = skeleton_pose(bones, relative, rotations, travel)
+            locations = {"spine_01": pelvis_space.inverted() @ travel}
             for chain, foot in feet.items():
-                fit_leg(relative, chain, positions, oriented, rotations, foot)
-            pelvis_space = relative["root"][1] @ relative["spine_01"][1]
-            baked[clip].append({name: (pelvis_space.inverted() @ travel if name == "spine_01" else Vector(),
-                                        rotation) for name, rotation in rotations.items()})
+                shift = fit_leg(relative, chain, positions, oriented, rotations, foot)
+                locations[chain[0]] = shift
+                max_slide = max(max_slide, shift.length)
+            baked[clip].append({name: (locations.get(name, Vector()), rotation)
+                                for name, rotation in rotations.items()})
+        print(f"INFO Sphynx {clip}: {len(frames) - 1} frames, max proximal fit {max_slide * 1000:.1f} mm")
     return baked, references
 
 
