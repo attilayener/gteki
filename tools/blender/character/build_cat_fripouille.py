@@ -1435,7 +1435,7 @@ def sit_setup(arm, offsets):
     from mathutils import Vector
     bones = arm.pose.bones
     kit.reset_pose(arm)
-    pitch = {"spine_01": 64, "spine_02": -46, "spine_03": 3, "neck": 17, "head": -35,
+    pitch = {"spine_01": 73, "spine_02": -57, "spine_03": 4, "neck": 11, "head": -40,
              "foreleg_shoulder_L": -12, "foreleg_shoulder_R": -12}
     set_fk(arm, {name: (math.radians(angle), 0.0, 0.0) for name, angle in pitch.items()})
     bpy.context.view_layer.update()
@@ -1458,9 +1458,16 @@ def sit_setup(arm, offsets):
     bones["root"].location.z = wrist_z + offsets["fore_L"] + fore_reach * fore_length - shoulder_z
     bpy.context.view_layer.update()
 
-    # Lay the tail out past the haunch, then curl it forward and back toward the paws.
-    tail = ((.78, -.62, 0), (.70, .70, .01), (.20, .98, .01), (-.02, 1, 0),
-            (-.25, .96, 0), (-.87, .50, 0))
+    # Settle the skull toward the shoulders along the bent neck.
+    head = bones["head"]
+    matrix = head.matrix.copy()
+    matrix.translation += Vector((0, -.021, -.021))
+    head.matrix = matrix
+    bpy.context.view_layer.update()
+
+    # Curl behind the haunches and keep the tail on the far side of the profile.
+    tail = ((-.50, -.86, .24), (-.92, .39, 0), (-.37, .93, 0), (-.30, .95, 0),
+            (-.05, .99, 0), (.80, .60, 0))
     for index, direction in enumerate(tail, 1):
         point_bone(f"tail_{index:02d}", direction)
 
@@ -1473,13 +1480,13 @@ def sit_setup(arm, offsets):
                       reach_ratio=fore_reach)
         else:
             suffix = key[-1]
-            point_bone(f"hindleg_hip_{suffix}", (leg["side"] * .06, -.94, -.33))
+            point_bone(f"hindleg_hip_{suffix}", (leg["side"] * .34, -.90, -.34))
             head = bones[upper].head
             rest = arm.data.bones[paw]
             direction = rest.tail_local - rest.head_local
             flat = math.atan2(-direction.z, direction.y)
             # The stifle folds forward over the low hock, in the sagittal plane.
-            solve_leg(arm, leg, (head.x, head.y + .043, .011), flat, bend_sign=1.0)
+            solve_leg(arm, leg, (head.x, head.y + .055, .011), flat, bend_sign=1.0)
     return {bone.name: (bone.location.copy(), bone.rotation_quaternion.copy()) for bone in bones}
 
 
