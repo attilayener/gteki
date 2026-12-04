@@ -183,23 +183,23 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   });
   const rim = basin(0);
   const paving = painted(256, 256, paint => {
-    const stone = ["#faf7f0", "#fcf9f3", "#f7f5f0", "#fffaf2"];
-    paint.fillStyle = "#d9d4cc";
+    const stone = ["#eee9e0", "#f2ede5", "#ede9e1", "#f2ece1"];
+    paint.fillStyle = "#c3baad";
     paint.fillRect(0, 0, 256, 256);
     for (let row = 0; row < 4; row++) {
       for (let col = -1; col < 4; col++) {
         const x = col * 64 + (row % 2) * 32, y = row * 64;
         paint.fillStyle = stone[(row * 3 + col + 4) % stone.length]!;
-        paint.fillRect(x + 1, y + 1, 62, 62);
+        paint.fillRect(x + 2, y + 2, 60, 60);
         // A broad satin highlight and a narrow bevel baked into each stone.
         const satin = paint.createLinearGradient(x, y, x + 64, y + 64);
-        satin.addColorStop(0, "rgba(255,255,255,0.65)");
+        satin.addColorStop(0, "rgba(255,252,245,0.44)");
         satin.addColorStop(0.52, "rgba(255,255,255,0)");
         satin.addColorStop(1, "rgba(127,119,108,0.10)");
         paint.fillStyle = satin;
-        paint.fillRect(x + 1, y + 1, 62, 62);
-        paint.fillStyle = "#fffdf7";
-        paint.fillRect(x + 1, y + 1, 62, 1);
+        paint.fillRect(x + 2, y + 2, 60, 60);
+        paint.fillStyle = "#f3eee4";
+        paint.fillRect(x + 2, y + 2, 60, 1);
       }
     }
   }, [1 / 2.4, 1 / 2.4]);
@@ -426,24 +426,27 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   box(0, screenY, screen, screenWidth, screenHeight, 0.15, mat(0x202b35));
   const led = animated(/* glsl */ `
     vec2 p = texel * vec2(${(screenWidth - 0.11) / (screenHeight - 0.11)}, 1.0);
-    float wash = 0.5 + 0.5 * sin(p.x * 2.1 + sin(p.y * 2.7) - time * 0.18);
-    vec3 colour = mix(vec3(0.68, 0.79, 0.88), vec3(0.91, 0.77, 0.86), wash);
+    float wash = 0.5 + 0.5 * sin(p.x * 1.8 + p.y * 2.4 - time * 0.13);
+    float light = 0.78 * smoothstep(0.0, 1.0, p.y) + 0.22 * wash;
+    vec3 colour = mix(vec3(0.008, 0.29, 0.57), vec3(0.018, 0.59, 0.74), light);
     float emitter = 0.0;
-    for (int layer = 0; layer < 2; layer++) {
+    for (int layer = 0; layer < 3; layer++) {
       float nearLayer = float(layer);
-      float laneWidth = mix(0.34, 0.54, nearLayer);
-      float lane = floor(p.x / laneWidth + nearLayer * 0.47);
+      float laneWidth = 0.23 + nearLayer * (0.055 + 0.050 * nearLayer);
+      float offset = nearLayer * 0.43;
+      float lane = floor(p.x / laneWidth + offset);
       float seed = fract(sin(lane * 23.17 + nearLayer * 61.31 + 1.2) * 4871.31);
-      float rise = fract(seed + time * (0.085 + 0.045 * seed + nearLayer * 0.04));
-      float centreX = (lane + 0.5 - nearLayer * 0.47) * laneWidth;
-      centreX += 0.036 * sin(time * 1.25 + lane * 1.95);
-      vec2 delta = p - vec2(centreX, rise * 1.42 - 0.21);
-      float radius = mix(0.055, 0.112, nearLayer) + 0.045 * seed;
-      float distance = length(delta) / radius;
-      float disc = 1.0 - smoothstep(0.87, 1.12, distance);
-      float rim = smoothstep(0.65, 0.91, distance) * disc;
+      float phase = lane * 0.618034 + nearLayer * 0.37;
+      float rise = fract(phase + time * (0.09 + 0.02 * seed + nearLayer * 0.023));
+      float centreX = (lane + 0.5 - offset) * laneWidth;
+      centreX += (0.018 + 0.009 * nearLayer) * sin(time * 0.90 + lane * 1.95);
+      vec2 delta = p - vec2(centreX, rise * 1.38 - 0.19);
+      float radius = 0.033 + nearLayer * (0.020 + 0.010 * nearLayer) + (0.022 + 0.008 * nearLayer) * seed;
+      float fromCentre = length(delta) / radius;
+      float disc = 1.0 - smoothstep(0.87, 1.12, fromCentre);
+      float rim = smoothstep(0.64, 0.88, fromCentre) * disc;
       vec3 hue = 0.47 + 0.40 * cos(6.2831853 * (seed + vec3(0.0, 0.67, 0.33)));
-      colour = mix(colour, hue, disc * (0.44 + 0.43 * rim));
+      colour = mix(colour, mix(hue, vec3(0.47, 0.88, 0.94), 0.30), disc * (0.20 + 0.54 * rim));
       float glint = 1.0 - smoothstep(0.03, 0.37, length(delta / radius - vec2(-0.50, 0.57)));
       colour = mix(colour, vec3(1.25, 1.20, 1.23), glint * 0.92);
       emitter = max(emitter, glint);
