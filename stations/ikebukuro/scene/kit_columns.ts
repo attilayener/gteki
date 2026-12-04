@@ -140,77 +140,111 @@ export interface LoadedColumnKit {
   dispose(): void;
 }
 
-type Host = Pick<SceneContext, "assetUrl" | "loadGlb">;
+type Host = Pick<SceneContext, "assetUrl" | "loadGlb" | "previewNext">;
 
-function eastColumnFinish(THREE: ThreeNS, env: THREE_NS.Texture, spec: ColumnPieceSpec) {
-  const faceWidth = 256, height = 512;
-  const canvas = () => {
-    const surface = document.createElement("canvas");
-    surface.width = faceWidth * 4;
-    surface.height = height;
-    return surface.getContext("2d")!;
-  };
-  const colour = canvas(), roughness = canvas();
-  colour.fillStyle = "#fff3dd";
-  colour.fillRect(0, 0, colour.canvas.width, height);
-  roughness.fillStyle = "#909090";
-  roughness.fillRect(0, 0, roughness.canvas.width, height);
+// Two sides of each walked corner share the same strip. Red darkens the original
+// finish, green dulls it, and blue picks out exposed edges on chips and scratches.
+function eastColumnWear(THREE: ThreeNS): THREE_NS.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const ink = canvas.getContext("2d")!;
+  ink.fillStyle = "#000";
+  ink.fillRect(0, 0, 256, 128);
 
-  // Pale, mipmapped grout keeps the cream field continuous down the approach.
-  colour.strokeStyle = "#e5d9c3";
-  colour.lineWidth = 2;
-  colour.beginPath();
-  for (let row = 1; row < 9; row++) {
-    const y = Math.round(height * row / 9);
-    colour.moveTo(0, y);
-    colour.lineTo(colour.canvas.width, y);
-  }
-  for (let face = 0; face < 4; face++) {
-    for (let joint = 1; joint < 3; joint++) {
-      const x = face * faceWidth + Math.round(faceWidth * joint / 3);
-      colour.moveTo(x, 0);
-      colour.lineTo(x, height);
-    }
-  }
-  colour.stroke();
+  // Local sleeve y = 0.18 at the kick plate and 0.30 at the lowest tile joint.
+  const band = ink.createLinearGradient(0, 22, 0, 128);
+  band.addColorStop(0, "#000");
+  band.addColorStop(0.32, "#211600");
+  band.addColorStop(0.57, "#255800");
+  band.addColorStop(0.87, "#396800");
+  band.addColorStop(1, "#235000");
+  ink.fillStyle = band;
+  ink.fillRect(0, 22, 256, 106);
 
-  // x and y are atlas pixels, with y measured up from the floor.
-  for (const [x, y, width, rise] of [
-    [28, 24, 34, 5], [209, 48, 19, -7], [266, 19, 38, 8], [455, 34, 26, -4],
-    [522, 44, 30, -8], [695, 22, 36, 6], [804, 33, 37, 8], [965, 59, 19, -6],
+  ink.strokeStyle = "#281400";
+  ink.lineWidth = 2;
+  ink.beginPath();
+  ink.moveTo(0, 8);
+  ink.lineTo(256, 8);
+  ink.stroke();
+
+  // Heel rubs break up the band. Wider strokes collect toward the corner.
+  for (const [x, y, w, tilt] of [
+    [39, 60, 27, -7], [115, 47, 30, 7], [157, 66, 41, -9],
+    [216, 42, 34, 11], [235, 59, 44, 8], [250, 78, 42, -6],
+    [62, 103, 33, 5], [137, 91, 32, -8], [206, 107, 36, -10], [247, 96, 39, 8],
   ] as const) {
-    for (const [ctx, fill] of [[colour, "#cbbda5"], [roughness, "#eeeeee"]] as const) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(x, height - y);
-      ctx.quadraticCurveTo(x + width / 2, height - y - rise - 4, x + width, height - y - rise);
-      ctx.quadraticCurveTo(x + width / 2, height - y - rise + 3, x, height - y);
-      ctx.fill();
-      ctx.fillRect(x - 4, height - y + 5, 3, 2);
-      ctx.fillRect(x + 4, height - y + 11, 2, 3);
-    }
+    ink.fillStyle = y > 72 ? "#547d00" : "#5a3a00";
+    ink.beginPath();
+    ink.moveTo(x - w / 2, y + tilt);
+    ink.quadraticCurveTo(x, y - 8, x + w / 2, y - tilt);
+    ink.quadraticCurveTo(x + 4, y + 6, x - w / 2, y + tilt);
+    ink.fill();
   }
-  const map = new THREE.CanvasTexture(colour.canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const roughnessMap = new THREE.CanvasTexture(roughness.canvas);
-  map.anisotropy = roughnessMap.anisotropy = 4;
-  const material = new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1, envMap: env, envMapIntensity: KIT_ENV_INTENSITY });
-  const geometry = new THREE.BoxGeometry(spec.body_m, spec.height_m, spec.body_m);
-  geometry.translate(0, spec.height_m / 2, 0);
-  geometry.clearGroups();
-  const uv = geometry.getAttribute("uv");
-  // BoxGeometry has four vertices per face, ordered +X, -X, +Y, -Y, +Z, -Z.
-  for (const [face, strip] of [0, 1, -1, -1, 2, 3].entries()) {
-    for (let i = face * 4; i < face * 4 + 4; i++) {
-      if (strip === -1) uv.setXY(i, 1 / 24, 0.95);
-      else uv.setX(i, (strip + uv.getX(i)) / 4);
-    }
+
+  ink.strokeStyle = "#28514f";
+  ink.lineWidth = 1.4;
+  ink.beginPath();
+  for (const [x, y, dx, dy] of [[54, 100, 24, -4], [168, 94, 24, 5], [219, 101, 24, -8], [238, 114, 14, -3]] as const) {
+    ink.moveTo(x, y);
+    ink.lineTo(x + dx, y + dy);
   }
-  return { part: { geometry, material, matrix: new THREE.Matrix4() }, textures: [map, roughnessMap] };
+  ink.stroke();
+
+  // Chips at the ends of the lowest tile joint. The exposed edge is neutral.
+  for (const [x, size] of [[64, 7], [191, 12]] as const) {
+    ink.fillStyle = "#502812";
+    ink.beginPath();
+    ink.moveTo(x - 2, 8);
+    ink.lineTo(x + size, 8);
+    ink.lineTo(x + 3, 8 + size * 0.65);
+    ink.closePath();
+    ink.fill();
+    ink.fillStyle = "#183247";
+    ink.fillRect(x + 1, 8, size - 2, 1.5);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.name = "ikebukuro-east-column-wear";
+  return texture;
+}
+
+function applyEastColumnWear(material: THREE_NS.Material, texture: THREE_NS.Texture): void {
+  material.customProgramCacheKey = () => "ikebukuro-east-column-wear";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.columnWearMap = { value: texture };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        attribute float columnWearCorner;
+        varying vec3 columnWearPosition;
+        varying float columnWearSide;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        columnWearPosition = position;
+        columnWearSide = columnWearCorner;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        uniform sampler2D columnWearMap;
+        varying vec3 columnWearPosition;
+        varying float columnWearSide;`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        vec3 wear = vec3(0.0);
+        if (columnWearSide != 0.0 && columnWearPosition.y < 0.32) {
+          float x = columnWearPosition.x;
+          float z = columnWearPosition.z * columnWearSide;
+          float alongFace = abs(x) > abs(z) ? z : x;
+          vec2 wearUV = vec2(0.5 + alongFace / 0.61, columnWearPosition.y / 0.32);
+          float corner = mix(0.34, 1.0, smoothstep(-0.16, 0.53, x + z));
+          wear = texture2D(columnWearMap, wearUV).rgb * corner;
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - wear.r), vec3(0.48), wear.b);
+          roughnessFactor = mix(roughnessFactor, 0.84, wear.g);
+        }`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= 1.0 - wear.r;`);
+  };
 }
 
 /** Loads the column pieces for this tier. Never throws: a piece that cannot be used drops its own columns only. */
-export async function loadColumnKit(THREE: ThreeNS, host: Host & Pick<SceneContext, "previewNext">, kit: KitManifest, columns: readonly Column[], low: boolean): Promise<LoadedColumnKit> {
+export async function loadColumnKit(THREE: ThreeNS, host: Host, kit: KitManifest, columns: readonly Column[], low: boolean): Promise<LoadedColumnKit> {
   const specs = columnPieces(kit);
   const needed = new Set(columns.filter((c) => c.kit && specs[c.kit]).map((c) => c.kit!));
   const assets = new Map<string, PieceAsset>();
@@ -237,19 +271,14 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host & Pick<SceneConte
       const stats: ColumnStats = { modules: placements.length, tiles: 0, drawCallsAllTiles: 0, trianglesAllTiles: 0, trianglesWorstTile: 0 };
       if (!placements.length) return { group, stats };
       const world = placements.map((p) => ({ centre: toRenderer(p.x, p.y, p.z), yaw: (p.yawDeg * Math.PI) / 180, p }));
-      const worn = (p: ColumnPlacement) => host.previewNext && (p.column === "col_272" || p.column === "col_275");
-      const east = placements.find(worn);
-      const batches = [...assets.keys()].sort().map((id) => ({
-        id, parts: assets.get(id)!.parts, includes: (p: ColumnPlacement) => p.piece === id && !worn(p),
-      }));
-      if (east) {
-        const { part, textures } = eastColumnFinish(THREE, env, specs[east.piece]!);
-        owned.push(part.geometry, part.material, ...textures);
-        batches.push({ id: "east_wear", parts: [part], includes: (p) => !!worn(p) });
-      }
       const lit = new Map<THREE_NS.Material, THREE_NS.Material>();
-      const litOf = (src: THREE_NS.Material) => {
-        let m = lit.get(src);
+      const litWorn = new Map<THREE_NS.Material, THREE_NS.Material>();
+      const wearCorner = (id: string) => id === "col_272" ? 1 : id === "col_275" ? -1 : 0;
+      const wear = host.previewNext && placements.some((p) => wearCorner(p.column)) ? eastColumnWear(THREE) : null;
+      if (wear) owned.push(wear);
+      const litOf = (src: THREE_NS.Material, worn: boolean) => {
+        const materials = worn ? litWorn : lit;
+        let m = materials.get(src);
         if (!m) {
           m = src.clone();
           const std = m as THREE_NS.MeshStandardMaterial;
@@ -257,7 +286,8 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host & Pick<SceneConte
             std.envMap = env;
             std.envMapIntensity = KIT_ENV_INTENSITY;
           }
-          lit.set(src, m);
+          if (worn) applyEastColumnWear(m, wear!);
+          materials.set(src, m);
           owned.push(m);
         }
         return m;
@@ -269,11 +299,18 @@ export async function loadColumnKit(THREE: ThreeNS, host: Host & Pick<SceneConte
       for (const [key, idx] of [...tiles].sort(([a], [b]) => (a < b ? -1 : 1))) {
         stats.tiles++;
         let tileTris = 0;
-        for (const { id, parts, includes } of batches) {
-          const mine = idx.filter((wi) => includes(world[wi]!.p));
+        for (const id of [...assets.keys()].sort()) {
+          const mine = idx.filter((wi) => world[wi]!.p.piece === id);
           if (!mine.length) continue;
-          for (const part of parts) {
-            const im = new THREE.InstancedMesh(part.geometry, id === "east_wear" ? part.material : litOf(part.material), mine.length);
+          const corners = wear ? Float32Array.from(mine, (wi) => wearCorner(world[wi]!.p.column)) : null;
+          const worn = corners?.some(Boolean) ?? false;
+          for (const part of assets.get(id)!.parts) {
+            const geometry = worn ? part.geometry.clone() : part.geometry;
+            if (worn) {
+              geometry.setAttribute("columnWearCorner", new THREE.InstancedBufferAttribute(corners!, 1));
+              owned.push(geometry);
+            }
+            const im = new THREE.InstancedMesh(geometry, litOf(part.material, worn), mine.length);
             owned.push(im); // its instance-matrix buffer is freed only by its own dispose()
             im.name = `kit_column:${id}:${key}`;
             im.userData = { gteki_role: "kit_column" };
