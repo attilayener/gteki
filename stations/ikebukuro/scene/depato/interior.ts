@@ -438,9 +438,13 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const [x,z]=showcase.wallMarker;
         const marker=panel(-1,[{text:l.floor.level,px:48}],accent,accentInk);
         signFace(marker,x,l.y+2.2,z,Math.PI);
-        for(const bay of l.counters)if(bay.showcaseWidth!==undefined){
-          glassPieces.push(cube(bay.x+bay.facing*0.51,l.y+0.812,bay.z,0.022,0.224,bay.showcaseWidth-0.24));
-        }
+        const panels=l.counters.flatMap(({x,z,facing,showcaseWidth})=>showcaseWidth===undefined?[]:[
+          cube(x+facing*0.52,l.y+0.745,z,0.014,0.35,showcaseWidth-0.16),
+          ...[-1,1].map(side=>cube(x,l.y+0.745,z+side*(showcaseWidth-0.18)/2,1.04,0.35,0.014)),
+        ]);
+        const glazing=basic("#e9f6f3");glazing.transparent=true;glazing.opacity=0.12;glazing.depthWrite=false;glazing.forceSinglePass=true;
+        group.add(new THREE.Mesh(retain(mergeGeometries(panels)),glazing));
+        panels.forEach(g=>g.dispose());
       }
       const hang=(s:ReturnType<typeof slot>,x:number,y:number,z:number)=>{
         const top=y+s.height/signScale/2,ceiling=l.y+l.clear;

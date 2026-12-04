@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 // Run from the worktree root after committing: node tools/qa/seibu-slice.mjs <base-sha> <candidate-sha>
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const [base, candidate] = process.argv.slice(2);
 const git = (...args) => execFileSync("rtk", ["proxy", "git", ...args], { encoding: "utf8" });
@@ -12,7 +14,7 @@ if (!base || candidate !== git("rev-parse", "HEAD").trim() || git("status", "--p
   throw new Error("Pass a base commit and the clean candidate HEAD");
 }
 const output = "/private/tmp/gteki-seibu-proof/slice1";
-const web = path.resolve("apps/web");
+const root = process.cwd();
 const port = 5296;
 const url = `http://127.0.0.1:${port}/?station=ikebukuro&next=1&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0`;
 const taskName = `Seibu B1 aisle comparison ${randomUUID()}`;
@@ -38,7 +40,8 @@ async function capture({ revision, sha, url, output, taskName }) {
     });
     await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await page.goto(url, { timeout: 60_000 });
-    await page.waitForFunction(() => window.__gteki?.phase() === "ready", undefined, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__gteki?.phase() === "ready" && window.__gteki.scanProbe().explorer.navmeshRoutePaths()?.station === "ikebukuro",
+      undefined, { timeout: 120_000 });
     if (await page.evaluate(() => document.querySelector(".minimap")?.dataset.collapsed === "false")) {
       await page.click("button.minimap-collapse", { label: "Collapse the station minimap" });
     }
@@ -64,7 +67,14 @@ async function capture({ revision, sha, url, output, taskName }) {
           Math.hypot(avatar.x - 26.9055, avatar.y + 128.1609, avatar.z - 27.7) > 0.01) {
         throw new Error(`Unexpected capture pose: ${JSON.stringify({ avatar, camera, captureFov, quality })}`);
       }
-      return { avatar, camera, captureFov, quality, cameraPosition: lens.position.toArray() };
+      const seibu = explorer.scene.getObjectByName("depato-interior:seibu-ikebukuro");
+      let southmostSignZ = -Infinity;
+      seibu.traverseVisible(object => {
+        if (object.name !== "retail-tenant-signs-B1") return;
+        const positions = object.geometry.getAttribute("position");
+        for (let i = 0; i < positions.count; i++) southmostSignZ = Math.max(southmostSignZ, positions.getZ(i));
+      });
+      return { avatar, camera, captureFov, quality, cameraPosition: lens.position.toArray(), southmostSignZ };
     }, { pitch, mobile });
     for (const hud of mobile ? ["shown", "hidden"] : ["hidden"]) {
       if (hud === "hidden") await page.evaluate(() => {
@@ -82,43 +92,33 @@ async function capture({ revision, sha, url, output, taskName }) {
   }, null, 2) + "\n");
 }
 
+const baseRoot = mkdtempSync(path.join(tmpdir(), "gteki-seibu-base-"));
+git("worktree", "add", "--detach", baseRoot, base);
 try {
-  for (const [revision, sha] of [["current", base], ["candidate", candidate]]) {
-    // Serve the pinned base versions of the edited scene modules in place.
-    const modules = revision === "current" ? Object.fromEntries(
-      git("diff", "--name-only", "--diff-filter=M", base, candidate, "--", "stations/ikebukuro/scene/depato")
-        .trim().split("\n").map(file => [path.resolve(file), git("show", `${base}:${file}`)]),
-    ) : {};
-    const server = spawn(process.execPath, ["--input-type=module", "-e", `
-      import { createServer } from "vite";
-      const modules = ${JSON.stringify(modules)};
-      const server = await createServer({
-        plugins: [{ name: "seibu-capture-base", enforce: "pre", load: id => modules[id] }],
-        server: { host: "127.0.0.1", port: ${port}, strictPort: true },
-      });
-      await server.listen();
-      console.log("Seibu capture server ready");
-    `], { cwd: web, env: { ...process.env, CF_PAGES_COMMIT_SHA: sha }, detached: true, stdio: ["ignore", "pipe", "inherit"] });
-    const exited = once(server, "exit");
+  for (const [revision, sha, cwd] of [["current", base, baseRoot], ["candidate", candidate, root]]) {
+    const app = path.join(cwd, "apps/web");
+    const dist = path.join(cwd, "deploy/cloudflare-pages/dist");
+    execFileSync("bash", ["deploy/cloudflare-pages/build.sh"], {
+      cwd, env: { ...process.env, CF_PAGES_COMMIT_SHA: sha }, stdio: "inherit",
+    });
+    if (readFileSync(path.join(dist, "version.txt"), "utf8").trim() !== sha) throw new Error(`Wrong Pages SHA for ${revision}`);
+    const { preview } = await import(pathToFileURL(path.join(app, "node_modules/vite/dist/node/index.js")));
+    const server = await preview({ root: app, build: { outDir: dist }, preview: { host: "127.0.0.1", port, strictPort: true } });
     try {
-      await Promise.race([
-        new Promise(resolve => server.stdout.on("data", chunk => {
-          process.stdout.write(chunk);
-          if (String(chunk).includes("Seibu capture server ready")) resolve();
-        })),
-        exited.then(([code]) => { throw new Error(`Vite exited ${code}`); }),
-      ]);
       ego(`const capture = ${capture};
         await capture(${JSON.stringify({ revision, sha, url, output, taskName })});`);
     } finally {
-      if (server.exitCode === null && server.signalCode === null) process.kill(-server.pid, "SIGTERM");
-      await exited;
+      await server.close();
     }
   }
 } finally {
-  ego(`const entry = (await listTaskSpaces()).find(space => space.name === ${JSON.stringify(taskName)});
-    if (entry) {
-      const task = await taskSpace(entry.id);
-      await task.finish({ keep: [] });
-    }`);
+  try {
+    ego(`const entry = (await listTaskSpaces()).find(space => space.name === ${JSON.stringify(taskName)});
+      if (entry) {
+        const task = await taskSpace(entry.id);
+        await task.finish({ keep: [] });
+      }`);
+  } finally {
+    git("worktree", "remove", "--force", baseRoot);
+  }
 }

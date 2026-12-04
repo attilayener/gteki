@@ -132,9 +132,10 @@ export function depatoFrontages(
   });
   let listings = [...groups.values()].flat();
 
+  const showcase = plan.input.mainAisleShowcases?.level === level ? plan.input.mainAisleShowcases : undefined;
   let width = 4;
   let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
-  if (listings.length > counters.length || listings.length > 80) {
+  if (!showcase && (listings.length > counters.length || listings.length > 80)) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
     const nodes = new Map(bundle.nodes.filter(n => n.id.startsWith(prefix)).map(n => [n.id, n.position]));
@@ -171,25 +172,22 @@ export function depatoFrontages(
     counters.sort((a,b) => Math.hypot(a.x-(enter?.point[0] ?? bank.x),a.z-entranceZ) -
       Math.hypot(b.x-(enter?.point[0] ?? bank.x),b.z-entranceZ));
   }
-  const showcase = plan.input.mainAisleShowcases;
   const featured: Counter[] = [];
-  if (showcase?.level === level) {
+  if (showcase) {
     for (const { point: [x, z], tenant } of showcase.bays) {
       const listing = tenants.findIndex(name => name.ja === tenant);
       if (listing < 0) throw new Error(`Missing ${level} showcase tenant: ${tenant}`);
       featured.push({ x, z, facing: Math.sign(bank.x - x), listing, showcaseWidth: showcase.width });
     }
-    const zs = featured.map(bay => bay.z), margin = (showcase.width + width) / 2;
-    const from = Math.min(...zs) - margin, to = Math.max(...zs) + margin;
-    // Clear the dense inner rows for both sides of the authored 3.5 m aisle.
-    const edge = Math.max(...featured.map(bay => Math.abs(bay.x - bank.x))) + 1.1;
-    counters = counters.filter(({ x, z }) => Math.abs(x - bank.x) >= edge || z <= from || z >= to);
+    // Replace the four overlapping stock counters and keep the rest of the aisle.
+    counters = counters.filter(({ x, z }) => !featured.some(bay =>
+      Math.abs(x - bay.x) < 1.1 && Math.abs(z - bay.z) < (width + showcase.width) / 2));
     const featuredListings = new Set(featured.map(bay => bay.listing));
     listings = listings.filter(listing => !featuredListings.has(listing));
   }
   const bays = counters.length + featured.length;
   const placed = Math.min(counters.length, listings.length);
-  if (placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  if (!showcase && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
   counters = [...featured, ...counters.map((counter, i) => ({ ...counter, listing: listings[i] }))];
   const gap = tenants.length - placed - featured.length;
   const reasons = [

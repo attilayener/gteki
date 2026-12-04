@@ -51,19 +51,20 @@ export function buildFrontageDisplay(
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
     if (showcaseWidth !== undefined) {
       const caseSpan = showcaseWidth - 0.16, signY = fasciaHeight(clear, true);
-      box(0, 0.34, 0, 1.04, 0.68, caseSpan, "#f4e6cf");
-      box(0, 0.69, 0, 1.04, 0.02, caseSpan, "#d6bd9b");
-      box(0.5, 0.935, 0, 0.07, 0.03, caseSpan, "#ead8ba");
-      box(-0.47, 1.32, 0, 0.06, 1.25, caseSpan, "#f5dba9");
-      box(0.43, signY, 0, 0.08, 0.46, 1.8, trim);
+      box(0, 0.275, 0, 1.04, 0.55, caseSpan, "#f4e6cf");
+      box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#d6bd9b");
+      box(0.51, 0.93, 0, 0.024, 0.02, caseSpan, "#ead8ba");
+      box(-0.47, 1.35, 0, 0.06, 1.6, caseSpan, "#f5dba9");
+      box(-0.02, signY, 0, 0.96, 0.46, caseSpan, trim);
+      box(0.466, signY, 0, 0.012, 0.39, caseSpan - 0.12, "#ffe8ba");
+      box(-0.426, 1.62, 0, 0.025, 0.82, caseSpan - 0.2, "#ffefd2");
       for (const side of [-1, 1]) {
-        box(0, 0.82, side * (caseSpan / 2 - 0.02), 1.04, 0.24, 0.04, "#ead8ba");
-        box(0.43, (0.95 + signY) / 2, side * 0.875, 0.06, signY - 0.95, 0.05, trim);
+        box(0, 0.93, side * (caseSpan / 2 - 0.01), 1.04, 0.02, 0.02, "#ead8ba");
       }
-      const tones = ["#ae8274", "#c1aa82", "#87886a", "#9e766f"];
+      const tones = ["#975b4c", "#d1a263", "#787d57", "#a36b7e"];
       for (let j = 0; j < 8; j++) {
-        const h = 0.08 + ((i + j) % 3) * 0.04;
-        box(j % 2 ? 0.16 : -0.05, 0.7 + h / 2, (j - 3.5) * caseSpan / 9, 0.27, h, 0.28, tones[(i + j) % tones.length]!);
+        const h = 0.19 + ((i + j) % 3) * 0.055;
+        box(j % 2 ? 0.27 : -0.06, 0.57 + h / 2, (j - 3.5) * caseSpan / 9, 0.34, h, 0.36, tones[(i + j) % tones.length]!);
       }
       return;
     }

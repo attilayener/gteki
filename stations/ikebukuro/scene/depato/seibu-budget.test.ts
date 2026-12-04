@@ -10,6 +10,7 @@ import pois from "../../gteki/pois.json";
 import manifest from "../../gteki/station.json";
 import tenants from "../../gteki/tenants.json";
 import { buildDepatoInterior } from "./interior.ts";
+import { depatoFrontages } from "./layout.ts";
 import { ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
 it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names on their fascias", () => {
@@ -17,6 +18,13 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
   if (!station.ok) throw new Error("Ikebukuro station files failed validation");
   const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low" } as SceneContext;
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "seibu-ikebukuro")!;
+  const floor = plan.floors.find(floor => floor.level === "B1")!;
+  const { counters } = depatoFrontages(plan, floor, ctx.bundle, plan.counters);
+  for (const side of [-1, 1]) {
+    const continuation = counters.filter(bay => bay.showcaseWidth === undefined && bay.z > 140 &&
+      Math.abs(bay.x - (plan.aisleX + side * 2.3)) < 0.01);
+    expect(continuation.length, `stock counters beyond the dressed rows on side ${side}`).toBeGreaterThan(1);
+  }
   const { root, setAvatar, update, dispose } = buildDepatoInterior(ctx, plan);
   const camera = new THREE.PerspectiveCamera();
   const b1 = plan.height("B1"), first = plan.height("1F");
@@ -44,7 +52,6 @@ it("keeps the Seibu phone kit within budget and mounts the four sourced B1 names
     setAvatar({ x: plan.aisleX, y: b1, z: 128.1609 });
     update(camera);
     root.updateMatrixWorld(true);
-    const floor = plan.floors.find(floor => floor.level === "B1")!;
     const signs: { name: string; x: number; y: number; z: number }[] = [];
     const instances: THREE.InstancedMesh[] = [];
     root.traverseVisible(object => {
