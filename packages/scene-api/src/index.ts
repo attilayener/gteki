@@ -102,6 +102,8 @@ export interface FogProfile {
   color: number;
   near: number;
   far: number;
+  /** Optional multiplier in place of the explorer's zone exposure. */
+  exposure?: number;
 }
 
 export interface StationScene {

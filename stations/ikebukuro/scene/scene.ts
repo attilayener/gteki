@@ -789,11 +789,19 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
   let centralLook: ReturnType<typeof import("./central-look.ts").buildCentralLook> | undefined;
   let centralB1: HeroZone | undefined;
+  let zoneFogAt: NonNullable<StationScene["environment"]>["zoneFogAt"];
   if (ctx.previewNext && baked) {
-    const { applyCentralLook, buildCentralLook } = await import("./central-look.ts");
+    const { applyCentralLook, buildCentralLook, containsCentralFinish } = await import("./central-look.ts");
     centralLook = buildCentralLook(THREE, meshesByRole, floors, signs.layouts, (columnsFile as unknown as ColumnsFile).columns);
     mats.setCentralWallFinish();
     centralB1 = applyCentralLook(ctx, root, mats.byRole, centralLook);
+    const { approachBounds } = centralB1;
+    const fog = low ? { color: 0xb2b0ab, near: 25, far: 85 } : { color: 0xcac7be, near: 25, far: 120 };
+    const finish = { ...fog, exposure: 1.1 };
+    zoneFogAt = (position) => {
+      if (!approachBounds.containsPoint(position)) return undefined;
+      return containsCentralFinish({ x: position.x, y: -position.z, z: position.y }) ? finish : fog;
+    };
   }
 
   // Ticket gates are the graph's `ticket_gate` nodes: commuters queue briefly at them (#627).
@@ -906,7 +914,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       steps: [{ id: "look", seconds: 1.2 }, { id: "sit", seconds: 1.5 }, { id: "react", seconds: 2.0 }], once: false },
   ];
   // Match the haze on screen across the phone and desktop tone-mapping paths.
-  const centralFog = low ? { color: 0xb2b0ab, near: 25, far: 85 } : { color: 0xcac7be, near: 25, far: 120 };
   const scene: StationScene = {
     root,
     interactables,
@@ -920,7 +927,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       lighting: lightmap ? "scene" : "default",
       background: 0x0e0d0b,
       fog: { color: 0x1b1915, near: 25, far: low ? 120 : 180 },
-      ...(centralB1 && { zoneFogAt: (position) => centralB1.approachBounds.containsPoint(position) ? centralFog : undefined }),
+      ...(zoneFogAt && { zoneFogAt }),
       exposure: 1.0,
     },
     // With a lightmap the hemisphere is only 0.06 and scene.environment is null, so the explorer's generated

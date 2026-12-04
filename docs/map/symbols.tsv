@@ -506,6 +506,7 @@ wallToRenderer	function	apps/web/src/explorer/walker.ts
 StationZone	type	apps/web/src/explorer/zones.ts
 ZONE_LOOK	const	apps/web/src/explorer/zones.ts
 ZoneAnchor	interface	apps/web/src/explorer/zones.ts
+applyZoneFog	function	apps/web/src/explorer/zones.ts
 backdropOutdoors	function	apps/web/src/explorer/zones.ts
 classifyZone	function	apps/web/src/explorer/zones.ts
 zoneAnchors	function	apps/web/src/explorer/zones.ts
@@ -934,6 +935,7 @@ AcousticZone	type	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
 ESCALATOR_MPS	const	packages/scene-api/src/index.ts
+FogProfile	interface	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
 NavmeshPaths	interface	packages/scene-api/src/index.ts
@@ -1099,6 +1101,7 @@ createAmbience	function	stations/ikebukuro/scene/ambience.ts
 noiseBuffer	function	stations/ikebukuro/scene/ambience.ts
 applyCentralLook	function	stations/ikebukuro/scene/central-look.ts
 buildCentralLook	function	stations/ikebukuro/scene/central-look.ts
+containsCentralFinish	const	stations/ikebukuro/scene/central-look.ts
 buildTactile	function	stations/ikebukuro/scene/central-tactile.ts
 BLOCKER_REACH_M	const	stations/ikebukuro/scene/context.ts
 CONTEXT_GATE	const	stations/ikebukuro/scene/context.ts

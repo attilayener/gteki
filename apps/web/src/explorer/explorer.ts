@@ -1377,8 +1377,8 @@ export class Explorer {
     const desktop = this.quality === "high";
     const shaftExposure = desktop ? .439 : .473;
     const platformExposure = desktop ? .69 : .87;
-    const exposure = THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
-      * THREE.MathUtils.lerp(1, platformExposure, platformWeight);
+    const exposure = profile?.exposure ?? (THREE.MathUtils.lerp(look.exposure, shaftExposure, shaftWeight)
+      * THREE.MathUtils.lerp(1, platformExposure, platformWeight));
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
     const atTarget = () => near(this.zoneExposure, exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));

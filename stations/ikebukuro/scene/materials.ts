@@ -339,7 +339,7 @@ const f4 = (n: number) => n.toFixed(4);
 const v3 = (c: [number, number, number]) => `vec3(${f4(c[0])}, ${f4(c[1])}, ${f4(c[2])})`;
 
 function cladGlsl(c: CladSpec, centralWall: boolean): string {
-  const bandUse = centralWall ? "(useF - central)" : "useF";
+  const bandUse = centralWall ? "(useF * (1.0 - central))" : "useF";
   const band = c.band
     ? /* glsl */ `
   float bd = smoothstep(${f4(c.band[0])} - fw.y, ${f4(c.band[0])} + fw.y, hh) * (1.0 - smoothstep(${f4(c.band[1])} - fw.y, ${f4(c.band[1])} + fw.y, hh)) * ${bandUse};
@@ -370,7 +370,7 @@ float gtEnvBoost = ${f4(c.panelEnv)};
   float useF = vFloorOk * vVert;
   vec2 fw = fwidth(pc);
   float fwm = max(fw.x, fw.y);
-  ${centralWall ? `float central = gtCentralBlend() * useF;
+  ${centralWall ? `float central = gtCentralField(vCentralUVW);
   float hh = pc.y - useF * mix(${f4(c.kick)}, .30, central);
   float seamW = mix(${f4(c.seamW)}, .005, central);` : `float hh = pc.y - useF * ${f4(c.kick)};`}
   float kickM = useF * (1.0 - smoothstep(-fw.y, fw.y, hh));
@@ -727,6 +727,7 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     byRole,
     setCentralWallFinish() {
       patchLit(wall, "wall", 0.9, WALL_CLAD, false, true);
+      patchLit(barriers, "column", 0.9, COLUMN_CLAD, false, true);
     },
     setLightmap(t, intensity) {
       for (const m of lit) {

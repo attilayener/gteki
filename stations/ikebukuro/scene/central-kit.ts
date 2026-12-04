@@ -7,11 +7,13 @@ import { mergeByMaterial, visibleParts } from "./kit.ts";
 import columnsFile from "./columns.json";
 import openingsFile from "./shop_openings.json";
 import signage from "./signage.json";
+import { containsCentralFinish } from "./central-look.ts";
 import { buildTactile } from "./central-tactile.ts";
 import placements from "./central-kit-placements.json";
 
 const zones = Object.entries(placements.zones);
-const columns = new Set(zones.flatMap(([, zone]) => zone.columns));
+const fieldColumns = columnsFile.columns.filter(({ centre: [x, y], base_z }) => containsCentralFinish({ x: x!, y: y!, z: base_z }));
+const columns = new Set(fieldColumns.map(c => c.id));
 const signs = new Set(zones.flatMap(([, zone]) => Object.keys(zone.signs)));
 const signSpecs = signage.signs.filter(sign => signs.has(sign.id));
 const signFaces = signSpecs.flatMap(sign => {
@@ -129,16 +131,17 @@ async function install(
       parts.push({ geometry: mesh.geometry, material: mesh.material, matrix });
       owned.add(mesh.geometry);
     };
-    for (const id of zone.columns) {
-      const c = columnsFile.columns.find(c => c.id === id)!;
-      const round = c.shape === "round";
-      const source = round ? roundColumn : sourceColumn;
-      const base = at(c.centre[0]!, c.centre[1]!, c.base_z);
-      ceilingRay.ray.origin.copy(base).y += c.height;
-      const extension = ceilingLift ? ceilingRay.intersectObjects(ceilings, false)[0]?.distance ?? 0 : 0;
-      place(round ? "column-round" : "column", pose(base, yaw(c.rotation_deg * deg),
-        (c.width + .04) / (source.width + .04), (c.height + extension) / source.height,
-        (c.depth + .04) / (source.depth + .04)));
+    if (key === "central") {
+      for (const c of fieldColumns) {
+        const round = c.shape === "round";
+        const source = round ? roundColumn : sourceColumn;
+        const base = at(c.centre[0]!, c.centre[1]!, c.base_z);
+        ceilingRay.ray.origin.copy(base).y += c.height;
+        const extension = ceilingLift ? ceilingRay.intersectObjects(ceilings, false)[0]?.distance ?? 0 : 0;
+        place(round ? "column-round" : "column", pose(base, yaw(c.rotation_deg * deg),
+          (c.width + .04) / (source.width + .04), (c.height + extension) / source.height,
+          (c.depth + .04) / (source.depth + .04)));
+      }
     }
     const beam = -20 * deg;
     for (const [i, j, top] of zone.fixtures as [number, number, number][]) {

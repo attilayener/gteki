@@ -9,6 +9,7 @@ import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
 import columnsJson from "./columns.json";
+import centralKit from "./central-kit.ts";
 import kitManifest from "./kit/kit.json";
 import { type KitManifest, KIT_TILE_M, pieceUri } from "./kit.ts";
 import {
@@ -26,6 +27,16 @@ const ROUND = "gteki_column_round_d600";
 const sha = (p: string) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y); // the shared ENU -> renderer frame
 const pieces = columnPieces(kit);
+
+it("covers the surveyed columns in the Central finish field, including the east bay", () => {
+  const plan = -20 * Math.PI / 180;
+  const expected = file.columns.filter(({ centre: [x, y], base_z }) => {
+    const u = Math.cos(plan) * x + Math.sin(plan) * y;
+    const v = Math.cos(plan) * y - Math.sin(plan) * x;
+    return u >= -92 && u <= 22 && v >= 44 && v <= 70 && base_z >= 27.76 && base_z <= 31.5;
+  });
+  expect(centralKit.columns).toEqual(new Set(expected.map(c => c.id)));
+});
 
 describe("manifest entries and the copied files", () => {
   it("names both column pieces with the plan footprint and height their sleeves scale from (library bounds +-0.305 x 2.8 m)", () => {

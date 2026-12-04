@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Floor, Node } from "@gteki/schema";
-import { Color, Fog } from "three";
-import { ZONE_LOOK, applyZoneFog, backdropOutdoors, classifyZone, zoneAnchors, type ZoneAnchor } from "./zones.ts";
+import { Color, Fog, Vector3 } from "three";
+import { Explorer } from "./explorer.ts";
+import { ZONE_LOOK, applyZoneFog, backdropOutdoors, classifyZone, zoneAnchors, type StationZone, type ZoneAnchor } from "./zones.ts";
 
 const at = (x: number, y: number, z: number): { x: number; y: number; z: number } => ({ x, y, z });
 const platform = (x: number, y: number, z: number): ZoneAnchor => ({ kind: "platform", x, y, z });
@@ -108,4 +109,44 @@ it("blends scene fog through the boundary in both directions", () => {
   expect(fog.color.getHex()).toBeLessThan(enteringColor);
   applyZoneFog(fog, ...base, profile, 0);
   expect([fog.color.getHex(), fog.near, fog.far]).toEqual([0x1b1711, 25, 60]);
+});
+
+it("holds declared exposure across zones and eases back to the passage exposure on exit", () => {
+  const profile = { color: 0xb2b0ab, near: 25, far: 85, exposure: 1.1 };
+  const state = {
+    zone: "concourse" as StationZone,
+    pos: new Vector3(),
+    stationScene: { environment: { zoneFogAt: (p: Vector3) => p.x < 1 ? profile : undefined } },
+    renderer: { toneMappingExposure: 1 },
+    zonePlanExposure: 1,
+    zoneExposure: 1,
+    zoneFog: new Fog(0x1b1915, 25, 120),
+    zoneFogBase: new Color(0x1b1915),
+    zoneFogNear: 25,
+    zoneFogFar: 120,
+    zoneFogFarMul: 1,
+    zoneFogMix: 0,
+    zoneTint: new Color(1, 1, 1),
+    overlayTints: [],
+  };
+  const explorer = Object.assign(Object.create(Explorer.prototype) as { updateZone(dt: number, snap: boolean): void }, state);
+  const exposure = () => state.renderer.toneMappingExposure;
+
+  explorer.updateZone(1 / 60, true);
+  expect(exposure()).toBe(1.1);
+  Object.assign(explorer, { zone: "passage" });
+  explorer.updateZone(1 / 60, true);
+  expect(exposure()).toBe(1.1);
+
+  state.pos.x = 1;
+  explorer.updateZone(1 / 60, false);
+  expect(exposure()).toBeLessThan(1.1);
+  expect(exposure()).toBeGreaterThan(ZONE_LOOK.passage.exposure);
+  explorer.updateZone(1 / 60, true);
+  expect(exposure()).toBe(ZONE_LOOK.passage.exposure);
+
+  Object.assign(explorer, { stationScene: { environment: {} } });
+  state.pos.x = 0;
+  explorer.updateZone(1 / 60, true);
+  expect(exposure()).toBe(ZONE_LOOK.passage.exposure);
 });

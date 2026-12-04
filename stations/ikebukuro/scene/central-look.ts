@@ -5,7 +5,6 @@ import { buildStationLookFields, wallCreaseGLSL, type StationLookEmitter, type S
 import type { FloorIndex } from "./geomattrs.ts";
 import { SLEEVE_MARGIN_M, type Column } from "./kit_columns.ts";
 import type { SignLayout } from "./signs.ts";
-import placements from "./central-kit-placements.json";
 
 // Same plan axes and footprint as the Central B1 bake, at Tokyo Peil elevation.
 const FLOOR_Z = 27.91;
@@ -16,7 +15,7 @@ const plan = ({ x, y }: { x: number; y: number }) => ({ x: along(x, y), y: acros
 const min = { x: -92, y: 44, z: FLOOR_Z - .15 };
 const max = { x: 22, y: 70, z: 31.5 };
 const grid = { min, max, spacing: .25, heightStep: .25, reach: 3.0, edgeReach: .5 };
-const inside = ({ x, y, z }: { x: number; y: number; z: number }) => {
+export const containsCentralFinish = ({ x, y, z }: { x: number; y: number; z: number }) => {
   const p = plan({ x, y });
   return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && z >= min.z && z <= max.z;
 };
@@ -97,7 +96,6 @@ function alignCeiling(THREE: typeof import("three"), ceilings: readonly THREE.Me
 function arrangeTroffers(
   THREE: typeof import("three"),
   roles: ReadonlyMap<string, readonly THREE.Mesh[]>,
-  floors: FloorIndex,
   signs: readonly SignLayout[],
   addEmitter: (a: StationLookEmitter["a"], b: StationLookEmitter["b"], strength: number) => void,
 ) {
@@ -110,7 +108,7 @@ function arrangeTroffers(
     };
   };
   const reservedBands = k2Bands.map(bandBounds);
-  const allBands = [...reservedBands, ...signs.filter(({ position }) => inside(position)).map(
+  const allBands = [...reservedBands, ...signs.filter(({ position }) => containsCentralFinish(position)).map(
     ({ position, facing, widthM }) => bandBounds([position.x, position.y, facing.x, facing.y, widthM]))];
   const obstructed = (a: number, b: number, v: number, bands: typeof allBands) =>
     bands.some(box => a < box.u + box.du && b > box.u - box.du && Math.abs(v - box.v) < box.dv + .075);
@@ -133,7 +131,7 @@ function arrangeTroffers(
       }
       box.getCenter(p);
       const x = p.x, y = -p.z, z = p.y;
-      if (!inside({ x, y, z }) || !(Math.abs(floors.below(x, -y, z) - FLOOR_Z) < .2)) continue;
+      if (!containsCentralFinish({ x, y, z })) continue;
       const u = along(x, y), v = across(x, y);
       const i = Math.round(u / pitch), j = Math.round(v / rowPitch);
       const hidden = coveSlots.some(([ci, cj, ceiling]) => ci === i && cj === j && Math.abs(z - (ceiling! - .05)) < .035) ||
@@ -201,13 +199,13 @@ export function buildCentralLook(
   };
   const addEmitter = (a: StationLookEmitter["a"], b: StationLookEmitter["b"], strength: number) => {
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2;
-    if (!inside({ x, y, z })) return;
+    if (!containsCentralFinish({ x, y, z })) return;
     const floor = floors.below(x, -y, z);
-    if (Math.abs(floor - FLOOR_Z) < .25) {
+    if (floor >= min.z && floor < z) {
       emitters.push({ a: { ...plan(a), z: a.z }, b: { ...plan(b), z: b.z }, strength, ground: { ...plan({ x, y }), z: floor } });
     }
   };
-  arrangeTroffers(THREE, roles, floors, signs, addEmitter);
+  arrangeTroffers(THREE, roles, signs, addEmitter);
   alignCeiling(THREE, roles.get("ceiling")!, roles.get("wall")!);
   for (const { position: { x, y, z }, facing, widthM } of signs) {
     const dx = -facing.y * widthM / 2, dy = facing.x * widthM / 2;
@@ -244,10 +242,9 @@ export function buildCentralLook(
   }
   // Kit sleeves extend past the shell, so their contact also follows the
   // measured section plus the sleeve margin, including the rounded columns.
-  const centralColumns = new Set(Object.values(placements.zones).flatMap(zone => zone.columns));
   for (const c of columns) {
     const [x, y] = c.centre;
-    if ((!c.kit && !centralColumns.has(c.id)) || !inside({ x, y, z: c.base_z })) continue;
+    if (!containsCentralFinish({ x, y, z: c.base_z })) continue;
     const round = c.shape === "round";
     const w = (c.diameter ?? c.width) / 2 + SLEEVE_MARGIN_M;
     const d = (c.diameter ?? c.depth) / 2 + SLEEVE_MARGIN_M;
@@ -268,6 +265,19 @@ export function applyCentralLook(
   ctx: SceneContext, root: THREE.Group, byRole: Record<string, THREE.Material>, field: ReturnType<typeof buildCentralLook>,
 ): HeroZone {
   const T = ctx.THREE;
+  const fieldCoordinates = `
+const vec2 centralAxisXY = vec2(${alongX.toFixed(8)}, ${alongY.toFixed(8)});
+vec3 gtCentralCoords(vec3 world) {
+  vec2 enu = vec2(world.x, -world.z);
+  vec2 plan = vec2(dot(enu, centralAxisXY), dot(enu, vec2(-centralAxisXY.y, centralAxisXY.x)));
+  return (vec3(plan, world.y) - centralBase) * centralScale;
+}`;
+  const fieldMask = `
+float gtCentralField(vec3 uvw) {
+  vec3 top = vec3(1.0, 1.0, ${(max.z - min.z).toFixed(8)} * centralScale.z);
+  vec3 inside = step(vec3(0.0), uvw) * step(uvw, top);
+  return inside.x * inside.y * inside.z;
+}`;
   const cycles = {
     centralBaked: { value: false },
     centralAtlas: { value: null as THREE.Texture | null },
@@ -294,6 +304,27 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
   return light;
 }`;
   byRole.light_fixtures!.vertexColors = true;
+  const beyond = byRole.portal_beyond!;
+  const patchBeyond = beyond.onBeforeCompile, beyondKey = beyond.customProgramCacheKey();
+  beyond.customProgramCacheKey = () => `${beyondKey}-central-look`;
+  beyond.onBeforeCompile = (shader, renderer) => {
+    patchBeyond.call(beyond, shader, renderer);
+    shader.uniforms.centralBase = { value: field.base };
+    shader.uniforms.centralScale = { value: field.scale };
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+uniform vec3 centralBase, centralScale;
+${fieldCoordinates}
+${fieldMask}`)
+      .replace("vec3 col = mix(farc * vig, near, vis);", `vec3 col = mix(farc * vig, near, vis);
+        // Continue the Central materials in the simulated hall at surveyed openings.
+        if (gtCentralField(gtCentralCoords(vWorldP)) > 0.0) {
+          vec3 tile = vec3(.46, .42, .35) * (1.0 - .11 * grout);
+          vec3 ceiling = vec3(.58, .57, .55) * (1.0 - .12 * seam);
+          ceiling = mix(ceiling, vec3(.86, .84, .81), lamp);
+          col = mix(vec3(.31, .30, .285), down ? tile : ceiling, vis);
+        }`);
+  };
   for (const role of ["floor", "wall", "barriers", "ceiling"]) {
     const material = byRole[role]!;
     const patchLit = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
@@ -311,15 +342,13 @@ vec3 gtCentralBake(vec3 light, vec3 albedo) {
         .replace("varying vec3 vWP;", `varying vec3 vWP;
 varying vec3 vCentralUVW;
 uniform vec3 centralBase, centralScale;
+${fieldCoordinates}
 ${role === "floor" ? `
 uniform vec4 centralChart;
 uniform vec2 centralAxis;
 varying vec2 vCentralChart;` : ""}`)
         .replace("vWP = gtW;", `vWP = gtW;
-vec2 enu = vec2(gtW.x, -gtW.z);
-const vec2 axis = vec2(${alongX.toFixed(8)}, ${alongY.toFixed(8)});
-vec2 plan = vec2(dot(enu, axis), dot(enu, vec2(-axis.y, axis.x)));
-vCentralUVW = (vec3(plan, gtW.y) - centralBase) * centralScale;
+vCentralUVW = gtCentralCoords(gtW);
 ${role === "floor" ? "vCentralChart = vec2(dot(enu, centralAxis), dot(enu, vec2(-centralAxis.y, centralAxis.x))) - centralChart.xy;" : ""}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("varying vec3 vWP;", `varying vec3 vWP;
@@ -327,6 +356,7 @@ varying vec3 vCentralUVW;
 uniform highp sampler3D centralLamps;
 uniform highp sampler3D jointField;
 uniform vec3 centralScale;
+${fieldMask}
 float gtCentralBlend() {
   vec3 uvw = vCentralUVW;
   vec2 edge = min(uvw.xy, 1.0 - uvw.xy) / centralScale.xy;
@@ -337,13 +367,13 @@ ${role === "floor" ? floorAtlasGLSL : ""}`)
         .replace("#include <map_fragment>", `#include <map_fragment>
 ${role === "floor" ? "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, .88), gtCentralBlend());" : ""}`)
         .replace("#include <opaque_fragment>", `
-float gtBlend = gtCentralBlend();
+float gtBlend = ${role === "floor" ? "gtCentralBlend()" : "gtCentralField(vCentralUVW)"};
 if (gtBlend > 0.0) {
   ${role === "ceiling" ? `// Preserve the tile texture in a neutral-white diffuse fill on both tiers.
   const vec3 luma = vec3(.2126, .7152, .0722);
   float gtEastFill = .045 * smoothstep(.62, .84, vCentralUVW.x);
   float gtWhite = dot(diffuseColor.rgb, luma) * (.87 + gtEastFill);
-  outgoingLight = mix(outgoingLight, vec3(max(dot(outgoingLight, luma), gtWhite)), gtBlend);` : `
+  outgoingLight = mix(outgoingLight, vec3(1.006, 1.0, .982) * max(dot(outgoingLight, luma), gtWhite), gtBlend);` : `
   vec3 uvw = vCentralUVW;
   float gtPool = texture(centralLamps, uvw).r;
   // Linear fixture-white tint from the bake's 4000 K emitter.
