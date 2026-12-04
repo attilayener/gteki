@@ -21,3 +21,26 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
     scene.dispose?.();
   }
 }, 30_000);
+
+it("closes the x39 enclosure and slab edge in the golden view", async () => {
+  const bundle = await loadBundle("stations/ikebukuro");
+  const scene = await loadScene("ikebukuro", bundle);
+  try {
+    const enclosure = scene.root.getObjectByName("ikebukuro-exit-stair-enclosures")!;
+    const desktop = new THREE.Vector3(176.5203, 34.8748, 181.585);
+    // The two missing desktop bottom rays cross the north wall below its upper panel.
+    const northWall = [[175.425, 29.633, 178.31], [176.114, 30.905, 178.31]];
+    // The sliver beside the upper slab looks through its exposed 0.32 m edge.
+    const slabEdge = [174.405, 32.63, 180.035];
+    const points = [...northWall, slabEdge].map(point => new THREE.Vector3(...point as [number, number, number]));
+    const covered = points.map(point => {
+      const distance = desktop.distanceTo(point);
+      const ray = new THREE.Raycaster(desktop, point.clone().sub(desktop).normalize(), 0, distance + 0.01);
+      const [hit] = ray.intersectObject(enclosure, false);
+      return !!hit && hit.point.distanceTo(point) < 0.01;
+    });
+    expect(covered, "north wall, north wall, upper slab fascia").toEqual([true, true, true]);
+  } finally {
+    scene.dispose?.();
+  }
+}, 30_000);
