@@ -696,17 +696,25 @@ function centralMouthMaterial(THREE: ThreeNS) {
   return m;
 }
 
-/** Keep the surveyed surfaces in front of the east cap visible through the dark concourse fog. */
-function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) {
+type CentralApproach = "east" | "west" | null;
+
+/** Keep the surveyed passage finishes visible along the distant Central B1 sightlines. */
+function lightCentralApproach(material: THREE_NS.Material, role: string) {
   const compile = material.onBeforeCompile;
   const cacheKey = material.customProgramCacheKey;
-  const eastCacheKey = `${cacheKey.call(material)}-central-east-approach`;
+  const baseKey = cacheKey.call(material);
+  const fixture = role === "light_fixtures";
   const position = fixture ? "vCentralEastPosition" : "vWP";
-  const distant = fixture ? "vec3 distant = min(centralEastUnfogged, vec3(1.15));" : `
+  const eastDistant = fixture ? "vec3 distant = min(centralEastUnfogged, vec3(1.15));" : `
           vec3 litTone = linearToOutputTexel(vec4(.34, .33, .31, 1.0)).rgb;
           float fade = mix(.25, .56, smoothstep(18.0, 86.0, along));
           vec3 distant = mix(centralEastUnfogged, litTone, fade);`;
-  const eastCompile: THREE_NS.Material["onBeforeCompile"] = (shader, renderer) => {
+  const westTone = role === "ceiling" ? ".41, .41, .41" : role === "floor" ? ".36, .34, .30" : ".31, .29, .25";
+  const westDistant = fixture ? "vec3 distant = min(centralEastUnfogged, vec3(1.15));" : `
+          vec3 litTone = linearToOutputTexel(vec4(${westTone}, 1.0)).rgb;
+          float fade = mix(.24, .68, smoothstep(92.0, 204.0, along));
+          vec3 distant = mix(centralEastUnfogged, litTone, fade);`;
+  const approachCompile = (direction: "east" | "west"): THREE_NS.Material["onBeforeCompile"] => (shader, renderer) => {
     compile.call(material, shader, renderer);
     if (fixture) {
       shader.vertexShader = shader.vertexShader
@@ -716,12 +724,14 @@ function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) 
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vCentralEastPosition;");
     }
+    const p = role === "portal_beyond" ? "vWorldP" : position;
     shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", `
       #ifdef USE_FOG
         vec3 centralEastUnfogged = gl_FragColor.rgb;
       #endif
       #include <fog_fragment>
       #ifdef USE_FOG
+        ${direction === "east" ? `
         // The C1 sightline reaches surveyed floor, walls and soffits well before the cap.
         if (${position}.x > -8.0 && fogFactor > 0.0) {
           const vec2 east = vec2(.920, .392);
@@ -737,14 +747,31 @@ function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) 
           float band = smoothstep(-25.0, -3.0, along) * (1.0 - smoothstep(86.0, 103.0, along)) *
             (1.0 - smoothstep(8.0, 12.0, side)) *
             smoothstep(27.35, 27.74, ${position}.y) * (1.0 - smoothstep(31.3, 31.9, ${position}.y));
-          ${distant}
+          ${eastDistant}
           gl_FragColor.rgb = mix(gl_FragColor.rgb, distant, approach * band * fogFactor);
-        }
+        }` : `
+        // C3 looks under the west wayfinding band into the surveyed B1 passage.
+        if (${p}.x < -53.0 && fogFactor > 0.0) {
+          const vec2 west = vec2(-.927, -.375);
+          const vec2 across = vec2(-.375, .927);
+          vec3 eye = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
+          float facing = dot(-vec2(viewMatrix[0].z, viewMatrix[2].z), west);
+          float approach = smoothstep(5.0, 22.0, eye.x) *
+            (1.0 - smoothstep(6.0, 13.0, abs(dot(eye.xz, across) + 53.0))) *
+            smoothstep(.55, .85, facing);
+          float along = dot(${p}.xz, west);
+          float side = abs(dot(${p}.xz, across) + 54.0);
+          float band = smoothstep(76.0, 87.0, along) * (1.0 - smoothstep(10.0, 16.0, side)) *
+            smoothstep(27.35, 27.75, ${p}.y) * (1.0 - smoothstep(31.15, 31.8, ${p}.y));
+          ${westDistant}
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, distant, approach * band * fogFactor);
+        }`}
       #endif`);
   };
-  return (enabled: boolean) => {
-    material.onBeforeCompile = enabled ? eastCompile : compile;
-    material.customProgramCacheKey = enabled ? () => eastCacheKey : cacheKey;
+  const variants = { east: approachCompile("east"), west: approachCompile("west") };
+  return (direction: CentralApproach) => {
+    material.onBeforeCompile = direction ? variants[direction] : compile;
+    material.customProgramCacheKey = direction ? () => `${baseKey}-central-${direction}-approach` : cacheKey;
     material.needsUpdate = true;
   };
 }
@@ -752,7 +779,7 @@ function lightCentralEastApproach(material: THREE_NS.Material, fixture = false) 
 export interface StationMaterials {
   byRole: Record<string, THREE_NS.Material> & { light_fixtures: THREE_NS.MeshBasicMaterial };
   setCentralWallFinish(): void;
-  centralEastApproach(): (enabled: boolean) => void;
+  centralApproach(): (direction: CentralApproach) => void;
   setLightmap(tex: THREE_NS.Texture | null, intensity: number): void;
   dispose(): void;
 }
@@ -849,11 +876,13 @@ export function createMaterials(THREE: ThreeNS, mobile: boolean, packs: FinishPa
     setCentralWallFinish() {
       patchLit(wall, "wall", 0.9, WALL_CLAD, false, true);
     },
-    centralEastApproach() {
-      const patches = [floor, wall, ceiling, barriers].map(material => lightCentralEastApproach(material));
-      patches.push(lightCentralEastApproach(byRole.light_fixtures, true));
-      return enabled => {
-        for (const patch of patches) patch(enabled);
+    centralApproach() {
+      const patches = ["floor", "wall", "ceiling", "barriers", "light_fixtures"]
+        .map(role => lightCentralApproach(byRole[role]!, role));
+      const portal = lightCentralApproach(byRole.portal_beyond!, "portal_beyond");
+      return direction => {
+        for (const patch of patches) patch(direction);
+        portal(direction === "west" ? direction : null);
       };
     },
     setLightmap(t, intensity) {

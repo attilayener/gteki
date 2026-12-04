@@ -893,8 +893,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(mouths);
   }
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env, centralLook?.ceilingLift);
-  const setCentralEastApproach = ctx.previewNext ? mats.centralEastApproach() : undefined;
-  let centralEastActive = false;
+  const setCentralApproach = ctx.previewNext ? mats.centralApproach() : undefined;
+  let centralApproach: "east" | "west" | null = null;
   const viewDirection = new THREE.Vector3();
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
@@ -979,15 +979,18 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
-      if (setCentralEastApproach && camera) {
+      if (setCentralApproach && camera) {
         const { x, z } = camera.position;
         camera.getWorldDirection(viewDirection);
-        // Keep the original material programs outside the eastbound approach's shader blend.
-        const active = .920 * x + .392 * z < -29 && Math.abs(-.392 * x + .920 * z + 52) < 13 &&
+        // Keep the original material programs outside the two long sightlines.
+        const east = .920 * x + .392 * z < -29 && Math.abs(-.392 * x + .920 * z + 52) < 13 &&
           .920 * viewDirection.x + .392 * viewDirection.z > .3;
-        if (active !== centralEastActive) {
-          setCentralEastApproach(active);
-          centralEastActive = active;
+        const west = x > 5 && Math.abs(-.375 * x + .927 * z + 53) < 13 &&
+          -.927 * viewDirection.x - .375 * viewDirection.z > .55;
+        const active = east ? "east" : west ? "west" : null;
+        if (active !== centralApproach) {
+          setCentralApproach(active);
+          centralApproach = active;
         }
       }
       // Attach the visual panels after the baked stairwell cuts have opened the surveyed shell.
