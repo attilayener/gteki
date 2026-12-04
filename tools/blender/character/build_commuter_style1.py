@@ -14,11 +14,12 @@ from tempfile import TemporaryDirectory
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 SOURCE_HASH = "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997"
 CLIPS = {"Walk_Loop", "Idle_Loop"}
 SCALE = 0.91
+WALK_STEP = .65
 PALETTE = {
     "coat": (174, 146, 115), "lapel": (184, 156, 125),
     "knit": (225, 218, 198), "pants": (57, 57, 58), "shoe": (67, 46, 36),
@@ -195,14 +196,15 @@ def leg_weight(z, side):
 
 
 def tailor_coat(body, rig):
-    # Match the trousers' upper-leg deformation. The back panel switches
-    # thighs between the legs, and the waist blends into the coat's spine weights.
+    # Share the back panel across both thighs and ease the hem
+    # toward thigh motion so a bending knee does not pull one hem corner down.
     def coat_weight(p, _):
         x, _, z = p
-        left = clamp(.5 + x / .024)
+        left = clamp(.5 + x / .120)
+        left = left * left * (3 - 2 * left)
         weights = {joint: share * weight
                    for side, share in (("l", left), ("r", 1 - left))
-                   for joint, weight in leg_weight(z, side).items()
+                   for joint, weight in leg_weight(max(z, .573), side).items()
                    if joint != "pelvis"}
         torso = 1 - sum(weights.values())
         weights.update({joint: torso * weight for joint, weight in spine_weight(p, 0).items()})
@@ -219,7 +221,9 @@ def tailor_coat(body, rig):
     def panel(z, rx, depth, gap, inset=0):
         edge = asin(gap / rx)
         angles = [edge + (2 * pi - 2 * edge) * i / 18 for i in range(19)]
-        return [((rx - inset) * sin(t), .010 - (depth - inset) * cos(t), z) for t in angles]
+        ease = .058 * clamp((1 - z) / .40)
+        return [((rx - inset) * sin(t),
+                 .010 - (depth - inset) * cos(t) + ease * max(0, -cos(t)) ** 5, z) for t in angles]
 
     rings = [panel(*p) for p in profiles]
     body.loft(rings, coat_weight, "coat", closed=False, cap=False)
@@ -432,6 +436,120 @@ def pose(rig, clip):
     rig.data.pose_position = "POSE"
 
 
+def retarget(rig):
+    """Bake the UAL loops onto the commuter's neutral posture and contact path."""
+    animation = rig.animation_data
+    scene = bpy.context.scene
+    bones = rig.pose.bones
+    rest = {bone.name: bone.bone.matrix_local for bone in bones}
+    cycle_distance = 2 * WALK_STEP / SCALE
+
+    def aim(name, origin, direction):
+        bone = rest[name]
+        turn = bone.col[1].xyz.rotation_difference(direction.normalized())
+        matrix = turn.to_matrix().to_4x4() @ bone
+        matrix.translation = origin
+        return matrix
+
+    def set_pose(name, matrix, parent):
+        bone = bones[name]
+        bone.matrix_basis = bone.bone.convert_local_to_pose(
+            matrix, rest[name], parent_matrix=parent,
+            parent_matrix_local=rest[bone.parent.name], invert=True)
+        bone.keyframe_insert("location", frame=frame)
+        bone.keyframe_insert("rotation_quaternion", frame=frame)
+
+    for clip in ("Walk_Loop", "Idle_Loop"):
+        pose(rig, clip)
+        strip = animation.nla_tracks[clip].strips[0]
+        end = int(strip.frame_end)
+        walking = clip == "Walk_Loop"
+        samples = []
+        for sample in range(1, end):
+            scene.frame_set(sample)
+            sway = bones["pelvis"].head.x
+            arms = [(bones[f"lowerarm_{side}"].head - bones[f"upperarm_{side}"].head).normalized().y
+                    for side in "lr"]
+            lift = [bones[f"foot_{side}"].head.z for side in "lr"]
+            samples.append((sway, arms, lift))
+        animation.action = None
+        for bone in bones:
+            bone.matrix_basis = Matrix.Identity(4)
+        for frame, (sway, arms, lift) in enumerate([*samples, samples[0]], 1):
+            phase = (frame - 1) / (end - 1)
+            shift = Vector((sway * .32, -.015 if walking else 0, -.003))
+            legs = []
+            for i, side in enumerate("lr"):
+                thigh, calf, foot = (f"{joint}_{side}" for joint in ("thigh", "calf", "foot"))
+                hip, knee, ankle = (rest[j].translation for j in (thigh, calf, foot))
+                a, b = (knee - hip).length, (ankle - knee).length
+                p = (phase + i / 2) % 1
+                travel, pitch, height = 0, 0, 0
+                pivot_y = -.168
+                if walking:
+                    # Heel, flat sole and toe each have a fixed world contact.
+                    travel = cycle_distance * (p - .25)
+                    if p < .60:
+                        pitch = -.20 * clamp(1 - p / .08) + .47 * clamp((p - .38) / .22) ** 2
+                        if p < .08:
+                            pivot_y = .049
+                    else:
+                        swing = (p - .60) / .40
+                        ease = swing - sin(2 * pi * swing) / (2 * pi)
+                        travel -= cycle_distance * ease
+                        pitch = .47 - .67 * ease
+                        height = sin(pi * swing) ** 2 * (.055 + .42 * max(0, lift[i] - ankle.z))
+                        pivot_y = -.168 + .217 * ease
+                pivot = Vector((ankle.x, pivot_y, .006))
+                rotation = Matrix.Rotation(pitch, 4, "X")
+                target = pivot + rotation @ (ankle - pivot) + Vector((0, travel, height - .006))
+                horizontal = (target.xy - (hip + shift).xy).length_squared
+                shift.z = min(shift.z, target.z + sqrt((a + b - .0015) ** 2 - horizontal) - hip.z)
+                legs.append((thigh, calf, foot, hip, a, b, target, rotation))
+
+            pelvis = rest["pelvis"].copy()
+            pelvis.translation += shift
+            set_pose("pelvis", pelvis, rest["root"])
+            upright = (Matrix.Translation(pelvis.translation) @ Matrix.Rotation(-.103, 4, "X")
+                       @ Matrix.Translation(-rest["pelvis"].translation))
+            set_pose("spine_01", upright @ rest["spine_01"], pelvis)
+            for thigh, calf, foot, hip, a, b, target, rotation in legs:
+                hip = hip + shift
+                line = target - hip
+                distance = line.length
+                axis = line.normalized()
+                forward = Vector((0, -1, 0))
+                bend = (forward - axis * forward.dot(axis)).normalized()
+                along = (a * a - b * b + distance * distance) / (2 * distance)
+                knee = hip + axis * along + bend * sqrt(a * a - along * along)
+                upper = aim(thigh, hip, knee - hip)
+                lower = aim(calf, knee, target - knee)
+                shoe = rotation @ rest[foot]
+                shoe.translation = target
+                set_pose(thigh, upper, pelvis)
+                set_pose(calf, lower, upper)
+                set_pose(foot, shoe, lower)
+
+            for i, (side, sign) in enumerate((("l", 1), ("r", -1))):
+                clavicle, upperarm, lowerarm = (f"{joint}_{side}" for joint in ("clavicle", "upperarm", "lowerarm"))
+                swing = arms[i] * (.06 if side == "l" else .39) if walking else 0
+                upper = aim(upperarm, upright @ rest[upperarm].translation,
+                            Vector((.14 * sign, -.23 + swing if side == "l" else -.13 + swing, -1)))
+                elbow = upper @ (rest[upperarm].inverted() @ rest[lowerarm].translation)
+                lower = aim(lowerarm, elbow, Vector((.06 * sign, -.40 + swing if side == "l" else -.24 + swing, -1)))
+                set_pose(upperarm, upper, upright @ rest[clavicle])
+                set_pose(lowerarm, lower, upper)
+
+        action, slot = animation.action, animation.action_slot
+        animation.action = None
+        strip.action, strip.action_slot = action, slot
+        strip.action_frame_start = 1
+        strip.action_frame_end = end
+        strip.frame_start = 1
+        strip.frame_end = end
+    animation.use_nla = True
+
+
 def proof(directory, glb, walk_render):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(glb))
@@ -517,6 +635,7 @@ def main():
     for track in list(tracks):
         if track.name not in CLIPS:
             tracks.remove(track)
+    retarget(rig)
     material = atlas()
     body = Garment()
     tailor_coat(body, rig)
@@ -527,13 +646,16 @@ def main():
     bpy.data.objects.remove(source, do_unlink=True)
     body.data.validate(verbose=True)
     rig.scale = (SCALE,) * 3
+    walk = tracks["Walk_Loop"].strips[0]
+    rig["walkSpeedMps"] = 2 * WALK_STEP * bpy.context.scene.render.fps / (walk.frame_end - walk.frame_start)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (rig, body, bag):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = rig
     args.out.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(args.out), use_selection=True, export_format="GLB",
-                              export_animation_mode="NLA_TRACKS")
+                              export_animation_mode="NLA_TRACKS", export_anim_slide_to_zero=True,
+                              export_extras=True)
     triangles = sum(len(p.vertices) - 2 for obj in (body, bag) for p in obj.data.polygons)
     print(f"Style 1: {CROWN * SCALE:.3f} m, {CROWN / (CROWN - CHIN):.2f} heads, {triangles} triangles, "
           "2 primitives, one 512x512 base colour", flush=True)
