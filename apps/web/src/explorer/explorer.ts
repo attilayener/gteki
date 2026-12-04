@@ -305,6 +305,7 @@ export class Explorer {
   private greyboxSegments: GreyboxSegment[] = [];
   private greyboxLegendVisible = false;
   private sceneGroundTargets: THREE.Object3D[] = [];
+  private observatoryArcadeFloor?: THREE.Object3D;
   private graph: GraphView | null = null;
   private readonly world = new THREE.Group();
   private readonly overlays = new THREE.Group();
@@ -1684,6 +1685,7 @@ export class Explorer {
       return false;
     }
     this.stationScene = built;
+    this.observatoryArcadeFloor = built?.root.getObjectByName("sunshine-observatory-arcade-floor");
     if (this.audio) this.startStationAudio();
     if (this.catAvatar) {
       built?.setCameraNearFade?.(CAT_NPC_FADE.startM, CAT_NPC_FADE.endM);
@@ -1946,6 +1948,7 @@ export class Explorer {
     this.greyboxSegments = [];
     this.skippedEdgeIds = new Set();
     this.sceneGroundTargets = [];
+    this.observatoryArcadeFloor = undefined;
     this.updateGreyboxLegend();
     if (this.stationScene) {
       this.world.remove(this.stationScene.root);
@@ -2659,8 +2662,10 @@ export class Explorer {
     const gaps = routeGround.length === 0 ? [] : unmodelledRuns(floorChecked, floorProbe(this.ray, routeGround), span => gapSpans.push(span));
     this.routeTexture = chevronTexture();
     this.routeTexture.repeat.set(1 / ROUTE_CHEVRON_PITCH_OVERVIEW, 1);
-    const nextGuideColor = 0xcfc5b2;
-    const nextGuideWidth = 0.075;
+    const observatoryRoute = this.previewNext && polyline.some(p => p.floorId === alpaB1) &&
+      polyline.some(p => p.floorId === "depato-sunshine-city-60-B1-floor");
+    const nextGuideColor = observatoryRoute ? 0x205b54 : 0xcfc5b2;
+    const nextGuideWidth = observatoryRoute ? 0.22 : 0.075;
     // Walk and guide draw a narrow, faint band that fades out under the camera; the overview keeps today's wide, opaque ribbon.
     const walkMat = this.trackOverlay(new THREE.MeshBasicMaterial({
       ...(this.previewNext ? { color: nextGuideColor } : { map: this.routeTexture }),
@@ -2671,7 +2676,7 @@ export class Explorer {
       // Follow stationary treads, leave moving treads on the guide's path, and reserve gaps for the dashed band.
       routeNearFade(walkMat, 0.25, 1.1, this.routeStairCat);
       for (const run of routeRunsOutsideSpans(pts, gapSpans, 0, profile)) {
-        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, 0.15), walkMat);
+        const line = new THREE.Mesh(ribbonGeometry(run, nextGuideWidth, observatoryRoute ? 0.06 : 0.15), walkMat);
         line.renderOrder = 5;
         ribbon.add(line);
       }
@@ -3009,6 +3014,14 @@ export class Explorer {
       if (!this.labelSweep.pending) this.labelSweepDoneAt = performance.now();
     }
     const focusY = this.mode === "overview" ? null : this.pos.y;
+    let inObservatoryArcade = false;
+    if (focusY !== null && this.observatoryArcadeFloor) {
+      this.ray.ray.origin.copy(this.pos).y += 0.15;
+      this.ray.ray.direction.set(0, -1, 0);
+      this.ray.near = 0;
+      this.ray.far = 0.3;
+      inObservatoryArcade = castAll(this.ray, [this.observatoryArcadeFloor]).length > 0;
+    }
     for (const l of labels) {
       if (l.reshownUntil && l.reshownUntil <= now) {
         l.reshownUntil = 0;
@@ -3018,7 +3031,8 @@ export class Explorer {
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const focused = onFocusFloor(l.groundY, focusY);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
-      const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
+      const outsideArcade = inObservatoryArcade && !l.poiId.startsWith("sunshine-city-");
+      const state = l.identityHidden || arrivalDestination || outsideArcade ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview" });
       if (state === l.state) continue;
       l.state = state;

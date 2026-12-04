@@ -183,6 +183,21 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   const hallA = new THREE.Vector2(liftX - 3.1, liftZ - 4.45), hallB = new THREE.Vector2(liftX + 3.1, liftZ - 4.45);
   const hallC = new THREE.Vector2(liftX + 3.1, liftZ + 0.84), hallD = new THREE.Vector2(liftX - 3.1, liftZ + 0.84);
   floorParts.push(slab(hallA, hallB, hallC, hallD, 0.021));
+  // Close the straight-ahead sightline from the arcade. The hall opens to the side of this return.
+  const arcadeEndA = sides[0]!.at(-1)!, arcadeEndB = sides[1]!.at(-1)!;
+  const returnA = new THREE.Vector2(hallA.x, arcadeEndA.y), returnB = new THREE.Vector2(hallA.x, arcadeEndB.y);
+  const returnRoof = slab(arcadeEndA, arcadeEndB, returnB, returnA, ceiling);
+  roofs.push(returnRoof);
+  paint.push(colors(returnRoof.clone(), 0xf2e9d6));
+  floorParts.push(slab(arcadeEndA, arcadeEndB, returnB, returnA, 0.018));
+  for (const [a, b] of [[arcadeEndB, returnB], [returnB, hallD]] as const) {
+    const wall = quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling));
+    walls.push(wall);
+    paint.push(colors(wall.clone(), 0xe2d1b8));
+    bar(a, b, 0.10, 0.20, 0.10, 0x766458);
+  }
+  bar(new THREE.Vector2(returnB.x + 0.15, returnB.y), new THREE.Vector2(returnA.x + 0.15, returnA.y),
+    ceiling - 0.125, 0.035, 0.11, 0xffedba, emitters);
   bar(hallD, hallC, 2.63, 0.48, 0.8, 0x5a4943);
   const doors = [new THREE.Vector2(liftX - 1, liftZ + 0.79), new THREE.Vector2(liftX + 1, liftZ + 0.79)] as const;
   for (const door of doors) bar(door, door.clone().add(new THREE.Vector2(0, -0.48)), 1.15, 2.30, 0.17, 0xb49979);
@@ -212,7 +227,9 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
     root.add(mesh);
     return mesh;
   };
-  walkable.push(batch(floorParts, floorMaterial));
+  const floor = batch(floorParts, floorMaterial);
+  floor.name = "sunshine-observatory-arcade-floor";
+  walkable.push(floor);
   const collision = batch(walls, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   collision.visible = false;
   colliders.push(collision);
@@ -237,7 +254,7 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   const signs = [
     { at: plan.plazaExit, turn: Math.atan2(0.835, 0.55), width: 2.4, y: 2.82 },
     { at: plan.towerOpening, turn: Math.atan2(0.835, 0.55), width: 2.25, y: 2.43 },
-    { at: [liftX, liftZ + 0.36], turn: Math.PI, width: 2.05, y: 2.61 },
+    { at: [liftX - 0.65, liftZ + 0.36], turn: Math.PI, width: 1.15, y: 1.95 },
   ].map(({ at, turn, width, y }) => {
     const plane = new THREE.PlaneGeometry(width, width / 4);
     const g = plane.toNonIndexed();
