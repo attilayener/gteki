@@ -283,6 +283,10 @@ export function buildFrontageDisplay(
         const apples = tenantCategory === "Japanese Candied apple";
         const coffee = tenantCategory === "カフェ";
         const crepes = tenantCategory === "クレープリー";
+        if (illustrated === "arcade") {
+          box(-0.42, 1.45, 1.22, 0.07, 0.58, 0.95, "#d1c7bb");
+          box(-0.38, 1.45, 1.22, 0.02, 0.48, 0.85, retailShell.wall);
+        }
         if (lumine) {
           box(-0.46, 1.39, 1.2, 0.12, 0.57, 0.92, "#ded7cc");
           box(-0.39, 1.39, 1.2, 0.025, 0.47, 0.82, "#b5b1aa");

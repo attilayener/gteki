@@ -140,10 +140,10 @@ function listingDisplay(category = ""): Display {
   const parts = category.toLowerCase().trim().split(/\s*[／/]\s*/u);
   if (parts.some(part => /^(japanese candied apple|fresh cake|drink|クレープリー|フレッシュケーキ)$/u.test(part))) return "food";
   if (parts.some(part => /^(cafe|restaurant|restaurants|カフェ|レストラン)$/u.test(part))) return "dining";
-  if (parts.some(part => /^(food|sweets|fresh cake|食品|菓子|グルメ＆スイーツ)$/u.test(part))) return "food";
+  if (parts.some(part => /^(food|sweets|fresh cake|食品|菓子|スイーツ|グルメ＆スイーツ)$/u.test(part))) return "food";
   if (parts.some(part => /^(fragrance|cosmetics|beauty products|コスメ＆ビューティー)$/u.test(part))) return "beauty";
   if (parts.some(part => /^(accessories|bags?|jewelry|shoes|women's shoes|japanese pop culture goods|靴|バッグ|アクセサリー|ファッション雑貨|ジュエリー・アクセサリー)$/u.test(part))) return "accessories";
-  if (parts.some(part => /^(women's|men's|kids|baby|apparel|fashion|boutique|ファッション|プレステージブティック|レディスファッション|レディス・メンズファッション)$/u.test(part))) return "fashion";
+  if (parts.some(part => /^(women's|men's|kids|baby|apparel|fashion|boutique|ファッション|プレステージブティック|レディスファッション|レディス・メンズファッション|韓国ブランド)$/u.test(part))) return "fashion";
   return "neutral";
 }
 
