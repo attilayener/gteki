@@ -1,7 +1,7 @@
 import { nodeDisplayZ } from "@gteki/navigation";
 import type { Floor, Node } from "@gteki/schema";
 import type { FogProfile } from "@gteki/scene-api";
-import type { Color, Fog } from "three";
+import { Color, MathUtils, type Fog } from "three";
 import { R } from "./geometry.ts";
 
 /** The kind of space a walk position sits in; see classifyZone for the rules. */
@@ -72,11 +72,17 @@ export const ZONE_LOOK: Record<StationZone, { exposure: number; fogFar: number; 
   passage: { exposure: 0.7, fogFar: 0.5, tint: [1, 0.9, 0.74] },
 };
 
-export function applyZoneFog(fog: Fog, baseColor: Color, baseNear: number, far: number, tint: Color, profile?: FogProfile): void {
-  if (profile) fog.color.setHex(profile.color);
-  else fog.color.copy(baseColor).multiply(tint);
-  fog.far = profile?.far ?? far;
-  fog.near = profile?.near ?? Math.min(baseNear, far);
+const profileColor = new Color();
+
+export function applyZoneFog(fog: Fog, baseColor: Color, baseNear: number, far: number, tint: Color, profile?: FogProfile, mix = 1): void {
+  fog.color.copy(baseColor).multiply(tint);
+  fog.far = far;
+  fog.near = Math.min(baseNear, far);
+  if (profile) {
+    fog.color.lerp(profileColor.setHex(profile.color), mix);
+    fog.near = MathUtils.lerp(fog.near, profile.near, mix);
+    fog.far = MathUtils.lerp(fog.far, profile.far, mix);
+  }
 }
 
 /** The street backdrop follows either open sky or an outdoor exit zone. */

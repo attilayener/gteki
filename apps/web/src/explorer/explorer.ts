@@ -387,6 +387,7 @@ export class Explorer {
   /** The station's own fog object, mutated in place; its authored colour and near/far are kept for restores. */
   private zoneFog: THREE.Fog | null = null;
   private zoneFogProfile: FogProfile | undefined;
+  private zoneFogMix = 0;
   private readonly zoneFogBase = new THREE.Color();
   private zoneFogNear = 0;
   private zoneFogFar = 0;
@@ -1318,6 +1319,7 @@ export class Explorer {
   private restoreZone(snap = false): void {
     if (!this.zoneFog) return;
     this.zoneFogProfile = undefined;
+    this.zoneFogMix = 0;
     this.zoneExposure = 1;
     this.zoneFogFarMul = 1;
     this.zoneTint.setRGB(1, 1, 1);
@@ -1380,9 +1382,15 @@ export class Explorer {
     const near = (a: number, b: number) => Math.abs(a - b) <= ZONE_EPS;
     const atTarget = () => near(this.zoneExposure, exposure)
       && (!tinted || (near(this.zoneFogFarMul, look.fogFar) && near(this.zoneTint.r, look.tint[0]) && near(this.zoneTint.g, look.tint[1]) && near(this.zoneTint.b, look.tint[2])));
-    if (atTarget() && profile === this.zoneFogProfile) return;
-    this.zoneFogProfile = profile;
+    const zoneChanging = !atTarget();
+    const fogMixTarget = profile ? 1 : 0;
+    if (!zoneChanging && this.zoneFogMix === fogMixTarget && (!profile || profile === this.zoneFogProfile)) return;
     const damp = (current: number, target: number) => snap ? target : THREE.MathUtils.damp(current, target, ZONE_DAMP, dt);
+    if (profile) this.zoneFogProfile = profile;
+    this.zoneFogMix = tinted ? damp(this.zoneFogMix, fogMixTarget) : 0;
+    if (near(this.zoneFogMix, fogMixTarget)) this.zoneFogMix = fogMixTarget;
+    // Keep the last profile while its contribution fades back to the zone preset.
+    if (this.zoneFogMix === 0) this.zoneFogProfile = undefined;
     this.zoneExposure = damp(this.zoneExposure, exposure);
     if (tinted) {
       this.zoneFogFarMul = damp(this.zoneFogFarMul, look.fogFar);
@@ -1398,11 +1406,11 @@ export class Explorer {
     }
     this.renderer.toneMappingExposure = this.zonePlanExposure * this.zoneExposure;
     if (tinted) {
-      applyZoneFog(fog, this.zoneFogBase, this.zoneFogNear, this.zoneFogFar * this.zoneFogFarMul, this.zoneTint, profile);
+      applyZoneFog(fog, this.zoneFogBase, this.zoneFogNear, this.zoneFogFar * this.zoneFogFarMul, this.zoneTint, this.zoneFogProfile, this.zoneFogMix);
       if (this.hemi?.visible) this.hemi.color.copy(this.zoneHemiBase).multiply(this.zoneTint);
     }
     // The high tier's overlays follow exposure; one pass when the transition settles, never per frame.
-    if (settled) this.applyOverlayTone();
+    if (settled && zoneChanging) this.applyOverlayTone();
   }
 
   /** Grade the displayed canvas on both tiers without changing the scene's lights or bakes. */

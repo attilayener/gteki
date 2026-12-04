@@ -91,3 +91,21 @@ it("applies scene fog in place of the passage preset when declared", () => {
   applyZoneFog(fog, ...base, { color: 0xb2b0ab, near: 30, far: 85 });
   expect(applied()).toEqual([0xb2b0ab, 30, 85]);
 });
+
+it("blends scene fog through the boundary in both directions", () => {
+  const fog = new Fog(0x1b1915, 25, 120);
+  const passage = ZONE_LOOK.passage;
+  const base = [fog.color.clone(), fog.near, fog.far * passage.fogFar, new Color(...passage.tint)] as const;
+  const profile = { color: 0xb2b0ab, near: 30, far: 85 };
+  applyZoneFog(fog, ...base, profile, 0.25);
+  expect([fog.near, fog.far]).toEqual([26.25, 66.25]);
+  const enteringColor = fog.color.getHex();
+  expect(enteringColor).toBeGreaterThan(0x1b1711);
+  expect(enteringColor).toBeLessThan(0xb2b0ab);
+
+  applyZoneFog(fog, ...base, profile, 0.1);
+  expect([fog.near, fog.far]).toEqual([25.5, 62.5]);
+  expect(fog.color.getHex()).toBeLessThan(enteringColor);
+  applyZoneFog(fog, ...base, profile, 0);
+  expect([fog.color.getHex(), fog.near, fog.far]).toEqual([0x1b1711, 25, 60]);
+});
