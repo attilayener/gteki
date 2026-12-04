@@ -62,7 +62,7 @@ export function buildFrontageDisplay(
     const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
       boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness });
     if (kind) {
-      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fff5e0", panelBrightness = 1.38;
+      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fffaf0", panelBrightness = 1.1;
       if (kind === "fragrance") {
         box(0, 0.045, 0, 0.84, 0.09, span - 0.14, "#82715d");
         box(0, 0.395, 0, 1, 0.61, span, ivory);

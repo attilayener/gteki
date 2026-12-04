@@ -360,7 +360,9 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       const floorY = layout.height("1F");
       const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
       for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
-      cutRegions(loaded.scene.getObjectByName("seibu")!, seibuFloorCuts, resources);
+      // The street opening also crosses the landmark facade that replaced the context mesh.
+      const seibuFacadeDoors = streetDoors.map(cut => ({ ...cut, accepts: (normal: import("three").Vector3) => Math.abs(normal.y) < 0.5 }));
+      cutRegions(loaded.scene.getObjectByName("seibu")!, [...seibuFloorCuts, ...seibuFacadeDoors], resources);
       // The landmark bake partitions this shared wall by triangle, so the opening spans both meshes.
       cutRegions([loaded.scene.getObjectByName("lumine")!, loaded.scene.getObjectByName("tobu")!], [doorway], resources);
       cutRegions(loaded.scene.getObjectByName("esola")!, [esolaDoor], resources);
