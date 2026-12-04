@@ -421,6 +421,7 @@ export class Explorer {
   private catStillSeconds = 0;
   private catPose: { kind: CatPose; seconds: number; toward?: THREE.Vector3; swat?: ReturnType<NonNullable<StationScene["startSwat"]>>; rub?: { yaw: number; side: number; shin: THREE.Vector3; inPlace: boolean }; cameraSide?: number } | null = null;
   private readonly catScreen = new THREE.Vector3();
+  private walkStartShot = false;
   /** The synth for the cat's meow; plays through the master bus, so mute applies. */
   setCatMeowSound(play: ((context: AudioContext, destination: AudioNode) => void) | null): void { this.catMeowSound = play; }
   /** Ground left over from the last paw step, under PAW_STEP_M. */
@@ -3201,7 +3202,8 @@ export class Explorer {
     const b1 = this.mode === "guide" && vw < vh && this.station?.key === "shinjuku" && matchMedia("(max-width: 720px), (pointer: coarse)").matches
       ? this.station.bundle.floors.find((floor) => floor.id === "toei-nwd-m1") : undefined;
     const protectCat = b1 !== undefined && onFocusFloor(b1.renderElevationM, this.pos.y);
-    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat
+    const protectWalkStart = this.mode === "guide" && this.walkStartShot;
+    const hold = (this.mode !== "overview" && this.stationScene?.forEachCommuterUpperBody) || protectCat || protectWalkStart
       ? (this.subjectLabelHold ??= new Map()) : undefined;
     this.subjectLabelHold = hold;
     if (hold) this.subjectLabelTime += dt;
@@ -3254,7 +3256,13 @@ export class Explorer {
       items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
-    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box).sort((a, b) => a.y0 - b.y0) : [];
+    const subjects = hold && items.length ? this.poiSubjects(protectCat).map(({ box }) => box) : [];
+    const walkStartCat = protectWalkStart && items.length ? this.catScreenBox() : null;
+    if (walkStartCat) {
+      const { left, right, top, bottom } = walkStartCat;
+      subjects.push({ x0: left, x1: right, y0: top, y1: bottom });
+    }
+    subjects.sort((a, b) => a.y0 - b.y0);
     for (const item of items) {
       if (!subjects.length) break;
       const { x, y, w, h } = item;
@@ -4522,6 +4530,7 @@ export class Explorer {
   }
 
   private placeCamera(dt: number, snap = false): void {
+    this.walkStartShot = false;
     const catScale = this.previewNext && this.catAvatar;
     if (this.openingState === "active") {
       this.stairsLens = false;
@@ -4656,6 +4665,7 @@ export class Explorer {
       const walkStart = guide && guide.s < 5 && closeWeight > 0 && firstNode &&
         this.station?.bundle.pois.some((poi) => poi.id === "poi:exit:1" && poi.connectorNodeIds.includes(firstNode))
         ? 1 - THREE.MathUtils.smoothstep(guide.s, 3, 5) : 0;
+      this.walkStartShot = walkStart > 0;
       this.placeCatScaleCamera(dt, snap, yaw, pitch, distance, weight, THREE.MathUtils.lerp(fov, catScaleArrival?.fov ?? fov, weight),
         stairRise, stairAnchor, closeWeight * (1 - this.escalatorWeight) * (1 - walkStart), walkStart);
       return;
