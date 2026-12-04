@@ -533,6 +533,7 @@ export function buildSigns(
   frame?: { facePlaneM: number },
   identityBoards: IdentityBoard[] = [],
   ceilings?: THREE_NS.Mesh[],
+  repairMounts = true,
 ) {
   const group = new THREE.Group();
   group.name = "ikebukuro_signs";
@@ -612,21 +613,32 @@ export function buildSigns(
       useFrame ? 2 * (faceZ - 0.001 / scale) : 0.08), matrix: signM });
     if (ceilings && s.identity?.mount !== "wall") {
       const top = (s.identity ? housingH : H + 0.06) * scale / 2;
+      const surveyedY = repairMounts && s.ceilingZ != null
+        ? toRenderer(s.position.x, s.position.y, s.ceilingZ).y
+        : undefined;
       for (const side of [-1, 1]) {
         const anchor = new THREE.Vector3();
-        let ceiling: THREE_NS.Intersection | undefined;
+        let distance: number | undefined;
         // Some signs straddle a ceiling edge. Keep the support on its side of the housing.
         for (const offset of [width / 2 - 0.12, width / 6]) {
           anchor.set(side * offset, 0, 0).applyMatrix4(signM);
           ceilingRay.ray.origin.copy(anchor);
-          ceiling = ceilingRay.intersectObjects(ceilings, false)[0];
-          if (ceiling) break;
+          const hit = ceilingRay.intersectObjects(ceilings, false)[0];
+          // Allow local ceiling variation, but reject the floor above an opening.
+          if (hit && (surveyedY === undefined || hit.point.y <= surveyedY + 0.5)) {
+            distance = hit.distance;
+            break;
+          }
         }
-        if (!ceiling) {
+        // Both rays failed. Keep the inward anchor and end the rod at the surveyed ceiling.
+        if (distance === undefined && surveyedY !== undefined && surveyedY >= anchor.y + top) {
+          distance = surveyedY - anchor.y;
+        }
+        if (distance === undefined) {
           missingCeiling.push({ id: s.id, side });
           continue;
         }
-        const drop = ceiling.distance - top;
+        const drop = distance - top;
         if (drop <= 0) continue; // The housing already meets the ceiling.
         const bracket = drop < 0.06;
         mounts.push({ geo: new THREE.BoxGeometry(bracket ? 0.06 : 0.03, drop, bracket ? 0.076 * scale : 0.03),
@@ -685,6 +697,7 @@ export function buildSigns(
   packedIdentity.pages.forEach((page, pi) => addPage(page, identityFaces, identitySlots, pi, "identity-faces"));
   // Face sizes (m, before the sign's own scale) for the QA probe's on-screen measurements; not read by the app.
   group.userData = { gteki_role: "sign", faces: [...faces, ...identityFaces.filter((f) => !f.solid)].map((f) => ({ id: f.id, side: f.side, scale: f.scale, widthM: f.widthM, heightM: f.h, canvasPx: { w: f.canvas.width, h: f.canvas.height } })) };
+  if (repairMounts) group.userData.missingCeiling = missingCeiling;
 
   return {
     group,
