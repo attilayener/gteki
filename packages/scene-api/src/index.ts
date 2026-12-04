@@ -103,6 +103,8 @@ export interface StationScene {
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
   root: THREE.Object3D;
   interactables?: InteractableSpec[];
+  /** Whether a renderer-space position is inside a mounted illustrative interior. */
+  insideIllustrativeInterior?(position: THREE.Vector3): boolean;
   /** Surfaces the walker can stand on (raycast from above). Empty = no free walking. */
   walkable: THREE.Object3D[];
   /** Meshes blocking horizontal movement. */

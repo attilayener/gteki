@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import type { Edge, Node, StationBundle } from "@gteki/schema";
+import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
@@ -14,6 +14,15 @@ import { stableHypot } from "./stable-hypot.ts";
 const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
 const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
 const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-est-shinjuku", "newoman-shinjuku"]);
+const entrancePublishers = new Map([
+  ["www.keionet.com", "株式会社京王百貨店"],
+  ["www.lumine.ne.jp", "株式会社ルミネ"],
+  ["www.newoman.jp", "株式会社ルミネ"],
+  ["www.takashimaya.co.jp", "株式会社高島屋"],
+  ["www.odakyu-dept.co.jp", "株式会社小田急百貨店"],
+  ["www.mistore.jp", "株式会社三越伊勢丹ホールディングス"],
+  ["www.0101.co.jp", "株式会社丸井"],
+]);
 const floorStores = readDepatoFloors(floorData);
 export const layouts = rollout.stores.map(row => {
   const store = floorStores.find(s => s.id === row.id)!;
@@ -103,18 +112,22 @@ export const layouts = rollout.stores.map(row => {
 });
 
 function approachIds(row: typeof rollout.stores[number]) {
-  return row.streetApproach.waypoints.map((_, i, points) =>
-    i === points.length - 1 ? row.entrance.outsideNode : `depato-${row.id}-approach-${i}`);
+  const { waypoints, detachedDoorApproach } = row.streetApproach;
+  return waypoints.map((_, i) => i < waypoints.length - 1 ? `depato-${row.id}-approach-${i}`
+    : detachedDoorApproach ? `depato-${row.id}-modeled-end` : row.entrance.outsideNode);
 }
 
 export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
   return rollout.stores.reduce((current, row, index) => {
     const exit = current.nodes.find(n => n.id === row.streetApproach.exitNode)!;
     const ids = approachIds(row);
-    const approach = row.streetApproach.waypoints.map(([x, y, z], i): Node => ({
-      id: ids[i]!, floorId: exit.floorId, position: { x: x!, y: -z!, z: y! },
+    const streetNode = (id: string, [x, y, z]: number[]): Node => ({
+      id, floorId: exit.floorId, position: { x: x!, y: -z!, z: y! },
       kind: "junction", inOut: "outside", sourceRefs: [],
-    }));
+    });
+    const { waypoints, detachedDoorApproach } = row.streetApproach;
+    const approach = waypoints.map((point, i) => streetNode(ids[i]!, point));
+    const detached = detachedDoorApproach ? [streetNode(row.entrance.outsideNode, detachedDoorApproach)] : [];
     const route = [{ ...exit, position: { ...exit.position, z: exit.renderZ ?? exit.position.z } }, ...approach];
     const evidence = { sourceIds: [row.sourceTile], checkedDate: row.entrance.checkedAt.slice(0, 10),
       method: "Authored preview walk at modeled street grade, fitted to PLATEAU context" };
@@ -127,15 +140,42 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
         closed: false, verification: "verified", geometryEvidence: evidence, accessEvidence: evidence };
     });
     const withInterior = depatoBundle({
-      ...current, nodes: [...current.nodes, ...approach], edges: [...current.edges, ...edges],
+      ...current, nodes: [...current.nodes, ...approach, ...detached], edges: [...current.edges, ...edges],
     }, layouts[index]!);
     const door = withInterior.nodes.find(n => n.id === `depato-${row.id}-1F-door0`)!;
     const streetEdgeCount = current.edges.length + edges.length;
-    return { ...withInterior, edges: withInterior.edges.map((edge, i) => i < streetEdgeCount ? edge : {
-      ...edge, attributes: { ...edge.attributes, deferredScene: true },
-    }), pois: withInterior.pois.map(p => p.id === row.poiId
-      ? { ...p, floorId: door.floorId, displayPosition: { ...door.position, z: row.entrance.elevation + 1.3 },
-        connectorNodeIds: [door.id] } : p) };
+    const url = row.entrance.source;
+    const registered = current.sources.find(source => source.url === url || source.downloadUrls?.includes(url));
+    const publisher = url ? entrancePublishers.get(new URL(url).hostname) : undefined;
+    const title = `${layouts[index]!.input.store.name.ja} 1F 入口`;
+    const entranceSource: Source | undefined = registered ?? (publisher ? {
+      id: `depato-${row.id}-1f-entrance`, title, publisher, url,
+      license: null, rights: "REFERENCE_ONLY", usage: "facts-only",
+      decision: { url: "https://github.com/nurockplayer/gteki/issues/1596#issuecomment-7378799742", date: "2026-12-03" },
+      attribution: `${publisher} — ${title} (public entrance fact only)`,
+      modified: false, retrievedAt: null, datasetDate: evidence.checkedDate,
+      notes: "Date of the public entrance observation recorded in the rollout.",
+    } : undefined);
+    const sources = entranceSource && !registered ? [...current.sources, entranceSource] : current.sources;
+    const doorAccess = entranceSource?.datasetDate
+      ? { sourceIds: [entranceSource.id], checkedDate: evidence.checkedDate, method: url } : null;
+    const goal = detachedDoorApproach ? approach.at(-1)! : door;
+    const dx = door.position.x - goal.position.x, dy = door.position.y - goal.position.y;
+    const octant = (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8;
+    const distance = Math.round(stableHypot(dx, dy));
+    const ja = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][octant];
+    const en = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][octant];
+    return { ...withInterior, sources, edges: withInterior.edges.map((edge, i): Edge => {
+      if (i < streetEdgeCount) return edge;
+      const accessEvidence = edge.from === row.entrance.outsideNode && edge.to === door.id ? doorAccess : null;
+      return { ...edge, verification: accessEvidence ? "verified" : "geometry_only", accessEvidence,
+        attributes: { ...edge.attributes, deferredScene: true } };
+    }), pois: withInterior.pois.map((p): Poi => p.id === row.poiId
+      ? { ...p, floorId: goal.floorId, displayPosition: { ...door.position, z: row.entrance.elevation + 1.3 },
+        connectorNodeIds: [goal.id], ...(detachedDoorApproach ? { notes: [...p.notes ?? [],
+          { at: "modeled_end", lang: "ja", text: `入口は${ja} 約${distance}m（未整備区間）` },
+          { at: "modeled_end", lang: "en", text: `Entrance about ${distance} m ${en} (unmodeled section)` },
+        ] } : {}) } : p) };
   }, bundle);
 }
 
@@ -228,6 +268,8 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
 
   const interiors = new Map<number, ReturnType<typeof buildDepatoInterior>>();
   const pending = new Set(layouts.keys());
+  // Open the view through the door at the kit's own approach range.
+  const previewRange = 40;
   let avatar: { x: number; y: number; z: number } | null = null;
   let disposed = false;
   async function mount(i: number) {
@@ -248,11 +290,15 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
   return {
     ...scene,
     walkable: [...scene.walkable, ...pavement],
+    insideIllustrativeInterior(position) {
+      for (const interior of interiors.values()) if (interior.occupies(position)) return true;
+      return false;
+    },
     approach(position) {
       scene.approach?.(position);
       for (const i of pending) {
         const { point: [x, z], elevation } = rollout.stores[i]!.entrance;
-        if (stableHypot(position.x - x!, position.y - elevation, position.z - z!) > 32) continue;
+        if (stableHypot(position.x - x!, position.y - elevation, position.z - z!) >= previewRange) continue;
         pending.delete(i);
         void mount(i);
       }
@@ -282,8 +328,8 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
         }
       });
       // Keep the detail loaded for the approach and release it after leaving the storefront.
-      interiors.forEach((i, n) => { if (n !== active || distances[n]! > 24) i.update(camera, dt, elapsed, false); });
-      if (distances[active]! <= 24) interiors.get(active)!.update(camera, dt, elapsed);
+      interiors.forEach((i, n) => { if (n !== active || distances[n]! >= previewRange) i.update(camera, dt, elapsed, false); });
+      if (distances[active]! < previewRange) interiors.get(active)!.update(camera, dt, elapsed);
     },
     dispose() {
       disposed = true;

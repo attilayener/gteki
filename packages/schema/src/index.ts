@@ -31,10 +31,11 @@ export interface LocalizedText {
 
 /**
  * A POI note. `at: "origin"` marks text about starting at the POI: it opens the route there and is never
- * shown on arrival. A note without `at` is destination text, shown as before (#799).
+ * shown on arrival. `at: "modeled_end"` gives directions beyond a guide's modeled endpoint.
+ * A note without `at` is destination text.
  */
 export interface PoiNote extends LocalizedText {
-  at?: "origin";
+  at?: "origin" | "modeled_end";
 }
 
 export type RightsStatus = "REUSABLE_WITH_CONDITIONS" | "PUBLISHED_UNDER_OWNER_OVERRIDE" | "REFERENCE_ONLY" | "RESTRICTED" | "UNVERIFIED";
