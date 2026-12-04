@@ -26,6 +26,7 @@ export interface LoadedStation {
   /** Why the optional scene module could not be imported; routing data is still usable (L0 view). */
   sceneImportError: string | null;
   assetUrls: Map<string, string>;
+  lazyAssetUrls?: Map<string, () => Promise<string>>;
   privateRegions?: PolygonRegion[];
 }
 
@@ -95,8 +96,13 @@ export async function listStations(): Promise<StationEntry[]> {
         if (sceneModule !== null && !isSceneModule(sceneModule)) sceneImportError = "scene module does not export buildScene(ctx)";
         const activeLook = s.dir === "shinjuku" && !previewNext ? look : undefined;
         const assetUrls = new Map<string, string>();
+        const lazyAssetUrls = new Map<string, () => Promise<string>>();
         const exitBake = activeLook === "day" ? "assets/look/exit1-anime.webp" : "assets/look/exit1-dusk.webp";
         await Promise.all(Object.entries(s.assets).map(async ([uri, url]) => {
+          if (uri.startsWith("assets/hero-zones/")) {
+            if (previewNext) lazyAssetUrls.set(uri, url);
+            return;
+          }
           if (s.dir === "shinjuku" && uri.startsWith("assets/look/")) {
             if (previewNext && !/^assets\/look\/(?:gteki_shinjuku_(?:exit1_preview|platform|escalator)\.glb|exit1-(?:anime|dusk)\.webp|(?:platform|escalator)-dusk\.webp)$/.test(uri)) return;
             if (!previewNext && uri === "assets/look/gteki_shinjuku_exit1_preview.glb") return;
@@ -109,7 +115,7 @@ export async function listStations(): Promise<StationEntry[]> {
         const privateRegions = privateBuild && s.privateRegions ? await s.privateRegions() : undefined;
         const preview = (sceneModule as (StationSceneModule & { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> }) | null)?.previewBundle;
         const bundle = previewNext && preview ? await preview(parsed.bundle) : parsed.bundle;
-        return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, ...(bundle !== parsed.bundle ? { baseBundle: parsed.bundle } : {}), issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls };
+        return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, ...(bundle !== parsed.bundle ? { baseBundle: parsed.bundle } : {}), issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls, ...(lazyAssetUrls.size ? { lazyAssetUrls } : {}) };
       },
     });
   }

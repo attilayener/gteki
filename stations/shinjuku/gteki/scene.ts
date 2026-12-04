@@ -3,6 +3,7 @@
  * renderer-neutral layout + Three.js builder. The separate rail registry adds preview-only routes.
  */
 import { WALKER_BODY, buildWallProps, wallPropDrawRanges, type AcousticZone, type BuildScene, type NavmeshPaths, type SpawnPoint, type StationScene, type WallSegment } from "@gteki/scene-api";
+import { streamHeroZones } from "@gteki/scene-api/hero-zones";
 import type * as THREE from "three";
 import { fencedUrlResolver } from "../../../apps/web/src/explorer/assetFence.ts";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
@@ -17,6 +18,7 @@ import { railingWalls, type Plan } from "../scene/layout.ts";
 import { surfaceEntrances, surfaceRoofs, withSurfaceMemo } from "../scene/surface-layout.ts";
 import { fetchLayoutBake } from "../scene/layout-bake.ts";
 import { clearLayoutCache } from "../scene/build-cache.ts";
+import { b1HeroZone } from "../scene/b1-lightmap.ts";
 import { stairProfile } from "../scene/stairProfile.ts";
 import { stableHypot } from "../scene/stable-hypot.ts";
 import plan from "../data/plan.json" with { type: "json" };
@@ -110,14 +112,11 @@ function crowdNearCull(crowd: Crowd): NonNullable<StationScene["setCameraNearFad
   return (_startM, endM) => crowd.setCameraNearFade(endM, endM);
 }
 
-function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, exit: ReturnType<typeof surfaceEntrances>[number], envMap: THREE.Texture, hallY: number) {
+function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, crowd: Crowd, envMap: THREE.Texture, hallY: number) {
   const { THREE: T } = ctx;
-  // Street-side shoulder beside the canopy, outside the guarded stair footprint.
-  const side = Math.max(1.80, exit.halfWidth) + 0.35;
-  const x = exit.top.x - 1.35 * exit.u.x + side * exit.u.y;
-  const y = exit.top.y - 1.35 * exit.u.y - side * exit.u.x;
-  const feet = new T.Vector3(...ctx.enuToRenderer({ x, y, z: 0 }));
-  const yaw = Math.atan2(exit.top.x - x, y - exit.top.y);
+  // Right shoulder of the Exit 1 landing, facing back up the approaching flight.
+  const feet = new T.Vector3(-58.35, -3.23, -204.75);
+  const yaw = -2.90;
   let disposed = false;
   let episode: ReturnType<typeof import("./shinjuku-episode.ts").default> | undefined;
   return {
@@ -286,6 +285,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
   let disposed = false;
+  let retryRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
@@ -316,7 +316,13 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
     };
     if (!previewNext) return initialize();
-    void stationRecordings(audio.context).then(initialize).catch((error: unknown) => { console.error("J11 station audio failed", error); });
+    const loadRecordings = (retryOnFailure: boolean) => {
+      void stationRecordings(audio.context).then(initialize, (error: unknown) => {
+        console.error("J11 station audio failed", error);
+        if (retryOnFailure && !disposed) retryRecordings = () => loadRecordings(false);
+      });
+    };
+    loadRecordings(true);
   };
   if (initialAudio) startAudio(initialAudio);
   let trainAudioElapsed = 0.25;
@@ -341,6 +347,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
     },
     disposeAudio: () => {
       disposed = true;
+      retryRecordings = undefined;
       escalatorSound?.dispose();
       trainSound?.dispose();
       stationSound?.dispose();
@@ -348,7 +355,14 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
       streetAmbience?.dispose();
       acoustics?.dispose();
     },
-    setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
+    setAcousticZone: (next: AcousticZone) => {
+      zone = next;
+      acoustics?.setZone(next);
+      streetAmbience?.setZone(next);
+      const retry = retryRecordings;
+      retryRecordings = undefined;
+      retry?.();
+    },
   };
 }
 
@@ -789,7 +803,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       built.levelGroups.get(floor)!.add(mesh);
     }
   }
-  const scene: StationScene = {
+  const b1 = ctx.previewNext ? b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!) : null;
+  let scene: StationScene = {
     root: built.root,
     interactables,
     walkable,
@@ -822,15 +837,14 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       setCameraNearFade: crowdNearCull(crowd),
       setCameraFocus: (p: { x: number; y: number; z: number } | null, sign?: { x: number; y: number; z: number; halfWidthX: number; halfWidthZ: number; halfHeight: number } | null, opening?: { camera: THREE.Camera; floorY: number } | null, avatar?: { x: number; y: number; z: number } | null) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     } : {}),
-    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
+    ...sceneLifecycle(sequence(built.update, stepWallProps), built.dispose, viewer.refresh, crowd, [...walkable, ...colliders, probe, wallProps], [proxyMat, probeMat, ...(nosingProxy ? [nosingProxy.geometry, nosingProxy.material as THREE.Material] : []), ...(shopKit ? [shopKit] : []), ...(b1 ? [b1] : []), wallProps.material as THREE.Material], envTarget, audio.stepAudio, audio.disposeAudio),
   };
   markScene("assemble-end");
   if (ctx.previewNext && crowd && envTarget) {
-    const exit = street.entrances.find(entrance => entrance.id === "poi:exit:1")!;
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
-    return { ...scene, ...attachExitEpisode(ctx, scene, crowd, exit, envTarget.texture, hallY) };
+    scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
   }
-  return scene;
+  return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
 };
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */

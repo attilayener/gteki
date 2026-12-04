@@ -43,7 +43,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # (so not under stations/*/gteki/kit/**), and it sits under stations/shinjuku/gteki/assets/, which no other
 # annotation covers — without this it would resolve to the Apache-2.0 default, which is wrong for kit art.
 [[annotations]]
-path = ["stations/shinjuku/gteki/assets/kit/**", "stations/shinjuku/gteki/assets/look/**"]
+path = ["stations/shinjuku/gteki/assets/kit/**", "stations/shinjuku/gteki/assets/look/**", "stations/shinjuku/gteki/assets/hero-zones/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
