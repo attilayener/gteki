@@ -182,7 +182,29 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     return [a * (7.28 - inset), 9.96 - inset - (4.86 - 2 * inset) * Math.pow(1 - a * a, 0.35)];
   });
   const rim = basin(0);
-  const floor = plate(footprint, 0, mat(0xfbf5e9), rim);
+  const paving = painted(256, 256, paint => {
+    const stone = ["#faf7f0", "#fcf9f3", "#f7f5f0", "#fffaf2"];
+    paint.fillStyle = "#d9d4cc";
+    paint.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 4; row++) {
+      for (let col = -1; col < 4; col++) {
+        const x = col * 64 + (row % 2) * 32, y = row * 64;
+        paint.fillStyle = stone[(row * 3 + col + 4) % stone.length]!;
+        paint.fillRect(x + 1, y + 1, 62, 62);
+        // A broad satin highlight and a narrow bevel baked into each stone.
+        const satin = paint.createLinearGradient(x, y, x + 64, y + 64);
+        satin.addColorStop(0, "rgba(255,255,255,0.65)");
+        satin.addColorStop(0.52, "rgba(255,255,255,0)");
+        satin.addColorStop(1, "rgba(127,119,108,0.10)");
+        paint.fillStyle = satin;
+        paint.fillRect(x + 1, y + 1, 62, 62);
+        paint.fillStyle = "#fffdf7";
+        paint.fillRect(x + 1, y + 1, 62, 1);
+      }
+    }
+  }, [1 / 2.4, 1 / 2.4]);
+  paving.map!.anisotropy = 16;
+  const floor = plate(footprint, 0, paving, rim);
   floor.name = "fountain-plaza-B1-floor";
   walkable.push(floor);
   colliders.push(plate(rim, 0, [fascia, trim], basin(0.18), 0.94));
@@ -324,24 +346,14 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const meanFront = audienceEdge.slice(1).reduce((sum, p, i) => sum + (p[1] + audienceEdge[i]![1]) / 2, 0)
     / (audienceEdge.length - 1);
   const audienceBack = meanFront - 8;
-  const audienceTile = painted(192, 192, paint => {
-    const tiles = ["#e8dcc7", "#f5ebd8", "#e1d3bc", "#cdc5b5"];
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const inlay = (row % 4 === 0 || row % 4 === 1) && col % 4 === 0;
-        paint.fillStyle = tiles[inlay ? 3 : (row * 29 + col * 13 + row * col) % 3]!;
-        paint.fillRect(col * 24, row * 24, 24, 24);
-        paint.strokeStyle = "#d6cbb6";
-        paint.strokeRect(col * 24, row * 24, 24, 24);
-      }
-    }
-  }, [1 / 1.84, 1 / 1.84]);
-  audienceTile.map!.anisotropy = 16;
+  const audienceTile = paving.clone();
+  audienceTile.color.setHex(0xf8f6f1);
+  materials.push(audienceTile);
   plate([...audienceEdge, [6.5, audienceBack], [-6.5, audienceBack]], 0.008, audienceTile);
 
-  const foliage = [0x203f32, 0x345d38, 0x4b743e, 0x729653];
-  const flowers = [0xe75149, 0xffc552, 0xffeee5, 0xdf708a, 0xffa84d, 0xf9dfae, 0xd54248, 0xf8e8ce, 0xffb644];
-  const leafClusters = 36;
+  const foliage = [0x24482f, 0x355c35, 0x4e7541, 0x65874a];
+  const flowers = [0xe83724, 0xc82019, 0xf14c2b, 0xffcf29, 0xf4a81e];
+  const leafClusters = 36, blooms = 22;
   const planterStone = painted(256, 64, paint => {
     const cladding = ["#a79882", "#bcad96", "#d4c3a9", "#b6a38a"];
     for (let panel = 0; panel < 12; panel++) {
@@ -361,7 +373,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     { top: 0.84, height: 0.38, width: 0.62, length: 1.52, d: -1.49 },
     { top: 1.17, height: 0.33, width: 0.44, length: 1.30, d: -1.28 },
   ];
-  const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 5), mat(0xffffff), (leafClusters + flowers.length * 6) * tiers.length * 2);
+  const planting = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), mat(0xffffff), (leafClusters + blooms * 6) * tiers.length * 2);
   root.add(planting);
   const plant = new THREE.Object3D();
   let plantIndex = 0;
@@ -383,20 +395,23 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
       const foliageStart = tier === 2 ? 0 : Math.PI;
       const foliageArc = tier === 2 ? 2 * Math.PI : Math.PI;
       for (let i = 0; i < leafClusters; i++) {
-        const angle = foliageStart + foliageArc * i / leafClusters;
-        const radius = (0.79 + 0.10 * Math.sin(i * 4.1)) * width;
-        cluster(a + radius * Math.cos(angle), top + 0.095 + 0.05 * Math.sin(i * 3.1),
-          d + radius * length * Math.sin(angle), 0.18, 0.15, 0.22, foliage[(i + tier) % foliage.length]!);
+        const angle = foliageStart + foliageArc * (i + 0.5) / leafClusters;
+        const radius = (0.71 + 0.22 * Math.sin(i * 4.1)) * width;
+        cluster(a + radius * Math.cos(angle), top + 0.05 + 0.02 * Math.sin(i * 3.1),
+          d + radius * length * Math.sin(angle), 0.16, 0.07, 0.12, foliage[(i + tier) % foliage.length]!);
       }
-      for (const [i, color] of flowers.entries()) {
-        const angle = foliageStart + foliageArc * (i + 0.5) / flowers.length;
-        const bloomX = a + width * 0.76 * Math.cos(angle), bloomZ = d + width * length * 0.76 * Math.sin(angle);
-        const y = top + 0.24 + 0.04 * Math.sin(i * 3.3);
+      for (let i = 0; i < blooms; i++) {
+        const angle = foliageStart + foliageArc * (i + 0.5) / blooms;
+        const radius = width * (tier === 2 ? 0.44 + 0.40 * (i % 2) : 0.72 + 0.19 * (i % 2));
+        const bloomX = a + radius * Math.cos(angle), bloomZ = d + radius * length * Math.sin(angle);
+        const y = top + 0.13 + 0.02 * Math.sin(i * 3.3);
+        const color = flowers[(Math.floor(i / 3) + tier * 2 + (side === 1 ? 1 : 0)) % flowers.length]!;
         for (let petal = 0; petal < 5; petal++) {
-          const petalAngle = petal * 2 * Math.PI / 5;
-          cluster(bloomX + 0.074 * Math.cos(petalAngle), y, bloomZ + 0.074 * Math.sin(petalAngle), 0.066, 0.047, 0.066, color);
+          const petalAngle = petal * 2 * Math.PI / 5 + i * 2.4;
+          cluster(bloomX + 0.056 * Math.cos(petalAngle), y + 0.039 * Math.sin(petalAngle),
+            bloomZ + 0.052 * Math.sin(petalAngle), 0.054, 0.028, 0.051, color);
         }
-        cluster(bloomX, y + 0.035, bloomZ, 0.042, 0.03, 0.042, 0xf2bf59);
+        cluster(bloomX, y + 0.022, bloomZ, 0.030, 0.022, 0.032, 0xffdf69);
       }
     }
   }
@@ -410,28 +425,30 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   const screenY = screenBottom + screenHeight / 2;
   box(0, screenY, screen, screenWidth, screenHeight, 0.15, mat(0x202b35));
   const led = animated(/* glsl */ `
-    // Cue an expanding fan and a staggered diagonal sweep into the same beat.
-    vec2 p = (texel - vec2(0.5, 0.35)) * vec2(3.75, 1.0);
-    float beat = time * 0.85;
-    float radius = length(p);
-    float angle = atan(p.y, p.x + 0.001);
-    float fan = sin(angle * 14.0 + radius * 6.0 - beat * 1.5);
-    float sweep = fract(p.x * 0.54 - p.y * 1.65 - beat * 0.35 + 0.12 * sin(p.y * 9.0));
-    float pulse = pow(0.5 + 0.5 * cos((radius - beat * 0.42) * 14.0), 6.0);
-    vec3 blue = vec3(0.008, 0.22, 1.04);
-    vec3 aqua = vec3(0.015, 0.91, 1.08);
-    vec3 fuchsia = vec3(0.93, 0.008, 0.37);
-    vec3 gold = vec3(1.23, 0.72, 0.024);
-    vec3 hue = mix(blue, aqua, smoothstep(-0.34, 0.12, sin(p.x * 2.1 + p.y * 2.8 - beat)));
-    hue = mix(hue, mix(fuchsia, gold, smoothstep(0.35, 0.67, sweep)), smoothstep(0.26, 0.42, sweep));
-    float beams = smoothstep(-0.72, 0.10, fan);
-    float shutter = smoothstep(0.05, 0.23, sweep) * (1.0 - smoothstep(0.83, 0.97, sweep));
-    vec3 colour = hue * (0.10 + 0.95 * beams + 0.52 * shutter + 0.34 * pulse);
-    // The bright beam cores and their halos stop at the display boundary.
-    float cuts = exp(-abs(sweep - 0.40) * 18.0) + 0.7 * exp(-abs(sweep - 0.81) * 23.0);
-    colour += mix(hue, vec3(1.0, 0.94, 0.86), 0.68) * (cuts * (0.68 + 1.0 * beams) + pulse * beams * 0.78);
-    // HDR alpha above 1 carries emitter coverage for the shared selective post-FX.
-    gl_FragColor = vec4(colour, 2.0);
+    vec2 p = texel * vec2(${(screenWidth - 0.11) / (screenHeight - 0.11)}, 1.0);
+    float wash = 0.5 + 0.5 * sin(p.x * 2.1 + sin(p.y * 2.7) - time * 0.18);
+    vec3 colour = mix(vec3(0.68, 0.79, 0.88), vec3(0.91, 0.77, 0.86), wash);
+    float emitter = 0.0;
+    for (int layer = 0; layer < 2; layer++) {
+      float nearLayer = float(layer);
+      float laneWidth = mix(0.34, 0.54, nearLayer);
+      float lane = floor(p.x / laneWidth + nearLayer * 0.47);
+      float seed = fract(sin(lane * 23.17 + nearLayer * 61.31 + 1.2) * 4871.31);
+      float rise = fract(seed + time * (0.085 + 0.045 * seed + nearLayer * 0.04));
+      float centreX = (lane + 0.5 - nearLayer * 0.47) * laneWidth;
+      centreX += 0.036 * sin(time * 1.25 + lane * 1.95);
+      vec2 delta = p - vec2(centreX, rise * 1.42 - 0.21);
+      float radius = mix(0.055, 0.112, nearLayer) + 0.045 * seed;
+      float distance = length(delta) / radius;
+      float disc = 1.0 - smoothstep(0.87, 1.12, distance);
+      float rim = smoothstep(0.65, 0.91, distance) * disc;
+      vec3 hue = 0.47 + 0.40 * cos(6.2831853 * (seed + vec3(0.0, 0.67, 0.33)));
+      colour = mix(colour, hue, disc * (0.44 + 0.43 * rim));
+      float glint = 1.0 - smoothstep(0.03, 0.37, length(delta / radius - vec2(-0.50, 0.57)));
+      colour = mix(colour, vec3(1.25, 1.20, 1.23), glint * 0.92);
+      emitter = max(emitter, glint);
+    }
+    gl_FragColor = vec4(colour, 1.0 + emitter);
   `);
   const picture = mesh(new THREE.PlaneGeometry(screenWidth - 0.11, screenHeight - 0.11), led);
   picture.position.set(0, screenY, screen - 0.077);
