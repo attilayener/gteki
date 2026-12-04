@@ -52,12 +52,14 @@ function ceilingLift(x: number, y: number, z: number) {
 function alignCeiling(THREE: typeof import("three"), ceilings: readonly THREE.Mesh[]) {
   const point = new THREE.Vector3();
   for (const { geometry, matrixWorld } of ceilings) {
-    const position = geometry.attributes.position!, index = geometry.index!;
+    // The surveyed x39 opening can leave the ceiling as a non-indexed mesh.
+    const position = geometry.attributes.position!, index = geometry.index;
     const inverse = matrixWorld.clone().invert();
     const lifted = new Map<number, number>();
     const read = (id: number) => point.fromBufferAttribute(position, id).applyMatrix4(matrixWorld);
-    for (let i = 0; i < index.count; i += 3) {
-      const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const vertexId = (i: number) => index ? index.getX(i) : i;
+    for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+      const ids = [vertexId(i), vertexId(i + 1), vertexId(i + 2)];
       const lifts = ids.map(id => {
         read(id);
         return ceilingLift(point.x, -point.z, point.y);
