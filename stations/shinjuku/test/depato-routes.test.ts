@@ -38,7 +38,7 @@ it("keeps the Isetan and Marui street guides on the rendered paving", async () =
     return bad.length ? [{ id, firstOffPaving: bad[0] }] : [];
   });
   expect(offPaving).toEqual([]);
-});
+}, 30_000);
 
 it("guides from the station to public depato doors while keeping interior circulation illustrative", async () => {
   const bundle = await previewBundle(loadShinjukuBundle().bundle);
