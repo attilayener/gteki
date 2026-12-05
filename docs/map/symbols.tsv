@@ -1345,6 +1345,14 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+Ktx2AssetEntry	interface	stations/shared/ktx2-budget.ts
+StreamingPlan	interface	stations/shared/ktx2-budget.ts
+TextureFallbackPolicy	type	stations/shared/ktx2-budget.ts
+VRAM_TIER_BUDGETS	const	stations/shared/ktx2-budget.ts
+VramTierBudget	interface	stations/shared/ktx2-budget.ts
+auditTextureBudget	function	stations/shared/ktx2-budget.ts
+estimateGpuTextureBytes	function	stations/shared/ktx2-budget.ts
+planZoneTextureStreaming	function	stations/shared/ktx2-budget.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
