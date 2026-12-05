@@ -821,16 +821,17 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     spawnPoints,
     environment: { background: 0x0d0e10, exposure: 0.92, lighting: "scene" },
     ...(ctx.previewNext && envTarget ? { generatedMeshEnvMap: envTarget.texture } : {}),
-    ...(interior ? {
-      styleGeneratedShell(root: THREE.Object3D) {
-        const materials = new Set<THREE.MeshLambertMaterial>();
-        root.traverse((o) => {
-          if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
-            materials.add(o.material);
-        });
-        for (const material of materials) interior.shade(material, "fitting", "shell");
-      },
-    } : {}),
+    styleGeneratedShell(root: THREE.Object3D) {
+      // The explorer has finished its portal and stairwell cuts at this point.
+      built.mountWayfindingSigns();
+      if (!interior) return;
+      const materials = new Set<THREE.MeshLambertMaterial>();
+      root.traverse((o) => {
+        if (o instanceof T.Mesh && o.name === "greybox-shell" && o.material instanceof T.MeshLambertMaterial)
+          materials.add(o.material);
+      });
+      for (const material of materials) interior.shade(material, "fitting", "shell");
+    },
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
