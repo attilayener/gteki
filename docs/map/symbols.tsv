@@ -1351,6 +1351,15 @@ buildStationLookFields	function	stations/shared/station-look-v2.ts
 floorGlossGLSL	const	stations/shared/station-look-v2.ts
 satinSheenGLSL	const	stations/shared/station-look-v2.ts
 wallCreaseGLSL	const	stations/shared/station-look-v2.ts
+WearPlacement	interface	stations/shared/station-wear-kit.ts
+buildOverheadConduitRun	function	stations/shared/station-wear-kit.ts
+buildPosterFrameBays	function	stations/shared/station-wear-kit.ts
+buildStairAntiSlipStrips	function	stations/shared/station-wear-kit.ts
+buildWallVentGrilles	function	stations/shared/station-wear-kit.ts
+createColumnFootWearTexture	function	stations/shared/station-wear-kit.ts
+createRubbedSteelEdgeTexture	function	stations/shared/station-wear-kit.ts
+createWallBaseWearMaterial	function	stations/shared/station-wear-kit.ts
+disposeWearKit	function	stations/shared/station-wear-kit.ts
 StationAudio	interface	stations/shinjuku/app/src/audio.ts
 createStationAudio	function	stations/shinjuku/app/src/audio.ts
 Avatar	interface	stations/shinjuku/app/src/avatar.ts
