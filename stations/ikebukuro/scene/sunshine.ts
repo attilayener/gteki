@@ -14,12 +14,10 @@ import { createContextMaterial } from "./context.ts";
 import { buildDepatoInterior } from "./depato/interior.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./depato/layout.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
+import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
 
 type Point = readonly [number, number];
-const grade = 31.6;
-// Local plan axes: u along the west frontage, v into the site, in metres.
-const point = (u: number, v: number): Point => [592 - 0.55 * u + 0.835 * v, -19 + 0.835 * u + 0.55 * v];
 const stores = [
   {
     id: "sunshine-city-60", ja: "サンシャイン60", en: "Sunshine 60",
@@ -78,7 +76,7 @@ const interiorSites: {
       ["B1", "58F", -4, "スカイレストラン", "Sky restaurant lift", skyRestaurants],
       ["B1", "59F", 0, "スカイレストラン", "Sky restaurant lift", skyRestaurants],
       ["58F", "59F", 4, "スカイレストラン", "Sky restaurant lift", skyRestaurants],
-      ["B1", "60F", 4, "展望台", "Observatory lift", observatory],
+      ["B1", "60F", observatoryLanding.x - 598, "展望台", "Observatory lift", observatory],
     ],
   },
   {
@@ -110,7 +108,7 @@ export function sunshineLayouts() {
       footprint: site.footprint.map(([u, v]) => [...point(u, v)] as PlanPoint),
       poiId: site.id, sourceId: "sunshine-city-en-access-2026-11", elevations: { "1F": grade, ...elevations },
       flights, lifts: lifts.map(([fromLevel, to, dx, ja, en, source]) =>
-        ({ from: fromLevel, to, x: aisleX + dx, z: from + 18, label: { ja, en }, source })),
+        ({ from: fromLevel, to, x: aisleX + dx, z: to === "60F" ? observatoryLanding.z : from + 18, label: { ja, en }, source })),
       ...(roof && { roof: { level: "10F", edgeX: aisleX + 6, label: { ja: `RF ${roof.label.ja}`, en: `RF ${roof.label.en}` } } }),
       circulation: { aisleX, from, to: from + 12 },
       retailBounds: { left: aisleX - 11, right: aisleX + 11, front: from - 12, back: from + 28 },
@@ -190,7 +188,7 @@ export function sunshineBundle(bundle: StationBundle): StationBundle {
   const pois = bundle.pois.map(p => p.id !== "landmark-sunshine-city" ? p : {
     ...p, displayPosition: entrancePlaza.position, connectorNodeIds: [plaza], aliases: [], evidence, notes: [],
   });
-  return sunshineLayouts().reduce((current, plan) => {
+  const interiors = sunshineLayouts().reduce((current, plan) => {
     const interior = depatoBundle(current, plan);
     const store = plan.input.store;
     const floors: Poi[] = floorData.stores.find(row => row.id === store.id)!.floors.map(floor => {
@@ -208,6 +206,7 @@ export function sunshineBundle(bundle: StationBundle): StationBundle {
     const withFloors = { ...interior, pois: [...current.pois, ...floors] };
     return store.id === alpa.id ? fountainPlazaBundle(withFloors, point) : withFloors;
   }, { ...bundle, nodes: [...bundle.nodes, ...nodes], edges: [...bundle.edges, ...edges], pois: [...pois, ...stops] });
+  return observatoryArcadeBundle(interiors, observatoryArcadePlan());
 }
 
 function streetSurface(ctx: SceneContext) {
@@ -358,6 +357,8 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
   group.updateWorldMatrix(true, true);
   const layouts = sunshineLayouts();
   const alpa = layouts[1]!;
+  const tower = layouts[0]!;
+  const arcadePlan = observatoryArcadePlan();
   const plazaShell = alpa.plaza!;
   const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   const cutout = plazaShell.cutout;
@@ -397,27 +398,30 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     if (plan === alpa) cuts.push(atriumCut(grade - 0.35));
     cutRegions([facades[i]!, overlays[i]!], cuts, resources);
   });
-  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
-  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap, plan.plaza));
+  await document.fonts.load('600 32px "GTEki Sign JP"', "噴水広場展望台" + layouts.flatMap(plan => plan.floors.flatMap(floor => [plan.input.store.name.ja, floor.label.ja, ...floor.tenants.map(tenant => tenant.ja)])).join(""));
+  const interiors = layouts.map(plan => buildDepatoInterior(ctx, plan, scene.generatedMeshEnvMap,
+    plan === alpa ? plazaShell : undefined, undefined, plan === alpa ? arcadePlan.alpaOpening : plan === tower ? arcadePlan.towerOpening : undefined));
+  const arcade = buildObservatoryArcade(ctx, arcadePlan, tower.height("B1"));
   const fountain = buildFountainPlaza(ctx, point, alpa);
   detailStores.push(...interiors);
   const lifts: InteractableSpec[] = layouts.flatMap(plan =>
     plan.input.lifts!.flatMap((lift, i) => ([[lift.from, lift.to], [lift.to, lift.from]] as const).map(([from, to]) => {
       const roof = plan.input.roof;
       const level = roof && to === roof.level && lift.x > roof.edgeX ? "RF" : to;
+      const walkZ = plan === tower && from === "B1" && to === "60F" ? observatoryLanding.walkZ : lift.z;
       return {
         id: `depato-${plan.input.store.id}-${from}-lift-${i}`, kind: "elevator",
-        layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: lift.z },
+        layer: "fictional", simulated: true, anchor: { x: lift.x, y: plan.height(from), z: walkZ },
         radiusM: 1.25, steps: [], lift: { level, arrival: { x: lift.x, y: plan.height(to), z: lift.z - 2.6 } },
       };
     })));
-  scene.root.add(fountain.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
+  scene.root.add(fountain.root, arcade.root, ...interiors.flatMap(interior => [interior.root, interior.connectorRoot]));
   return {
     ...scene,
     interactables: [...(scene.interactables ?? []), ...lifts],
-    walkable: [...scene.walkable, street, ...fountain.walkable, ...interiors.flatMap(interior => interior.walkable)],
-    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...interiors.flatMap(interior => interior.colliders)],
-    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...interiors.flatMap(interior => interior.cameraBlockers)],
+    walkable: [...scene.walkable, street, ...fountain.walkable, ...arcade.walkable, ...interiors.flatMap(interior => interior.walkable)],
+    colliders: [...(scene.colliders ?? []), ...facades, ...fountain.colliders, ...arcade.colliders, ...interiors.flatMap(interior => interior.colliders)],
+    cameraBlockers: [...(scene.cameraBlockers ?? []), ...fountain.cameraBlockers, ...arcade.cameraBlockers, ...interiors.flatMap(interior => interior.cameraBlockers)],
     update(dt, elapsed, camera) {
       scene.update?.(dt, elapsed, camera);
       fountain.update(dt, elapsed);
@@ -425,6 +429,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     dispose() {
       disposePortalCuts(resources);
       fountain.dispose();
+      arcade.dispose();
       interiors.forEach(interior => interior.dispose());
       street.geometry.dispose();
       street.material.dispose();
