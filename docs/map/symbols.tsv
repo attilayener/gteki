@@ -1345,6 +1345,14 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+ACOUSTIC_PROFILES	const	stations/shared/acoustic-zones.ts
+AcousticMix	interface	stations/shared/acoustic-zones.ts
+AcousticZone	interface	stations/shared/acoustic-zones.ts
+AcousticZoneKind	type	stations/shared/acoustic-zones.ts
+AudioGainPolicy	interface	stations/shared/acoustic-zones.ts
+clampAudioGains	function	stations/shared/acoustic-zones.ts
+computeEmitterGain	function	stations/shared/acoustic-zones.ts
+resolveAcousticMix	function	stations/shared/acoustic-zones.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
