@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 import { Explorer } from "../explorer/explorer.ts";
+import { labelState } from "../explorer/labelVisibility.ts";
 import { App } from "./app.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
+
+it("hides the destination world label during a truncated guide", () => {
+  const label = { occluded: "none", distance: 200, onFocusFloor: true, selected: true, overview: false } as const;
+  const truncated = { ...label, modeledEnd: true };
+  expect(labelState(truncated)).toBe("hidden");
+  expect(labelState(label)).toBe("shown");
+});
 
 it("keeps the phone guide paused when changing speed inside the menu", () => {
   const explorer = Object.assign(Object.create(Explorer.prototype), {
