@@ -1345,6 +1345,13 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
+FilmGradeMood	type	stations/shared/film-grade.ts
+FilmGradeProfile	interface	stations/shared/film-grade.ts
+applyFogToScene	function	stations/shared/film-grade.ts
+blendFilmGradeProfiles	function	stations/shared/film-grade.ts
+computeBloomParams	function	stations/shared/film-grade.ts
+resolveZoneFilmGrade	function	stations/shared/film-grade.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
