@@ -1351,6 +1351,12 @@ buildStationLookFields	function	stations/shared/station-look-v2.ts
 floorGlossGLSL	const	stations/shared/station-look-v2.ts
 satinSheenGLSL	const	stations/shared/station-look-v2.ts
 wallCreaseGLSL	const	stations/shared/station-look-v2.ts
+RendererBackend	type	stations/shared/webgpu-compat.ts
+WebGPUFinding	interface	stations/shared/webgpu-compat.ts
+WebGPUReadinessReport	interface	stations/shared/webgpu-compat.ts
+auditSceneWebGPUReadiness	function	stations/shared/webgpu-compat.ts
+detectRendererBackend	function	stations/shared/webgpu-compat.ts
+normalizeMaterialForWebGPU	function	stations/shared/webgpu-compat.ts
 StationAudio	interface	stations/shinjuku/app/src/audio.ts
 createStationAudio	function	stations/shinjuku/app/src/audio.ts
 Avatar	interface	stations/shinjuku/app/src/avatar.ts
