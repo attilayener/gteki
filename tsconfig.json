@@ -7,6 +7,7 @@
     "apps/*/*.ts",
     "apps/*/qa",
     "stations/*/gteki",
+    "stations/shared/reflection-probes*.ts",
     "vitest.config.ts"
   ]
 }
