@@ -49,6 +49,8 @@ export interface DepatoInput {
   tobuLift?: { x: number; z: number; entrance: string; destinations: string[]; source: string };
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
+  retailBounds?: { left: number; right: number; front: number; back: number };
+  paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
@@ -102,9 +104,81 @@ export function depatoLayout(input: DepatoInput) {
   ]));
   return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate: (level: string) => plates?.get(level) ?? base };
 }
-export type DepatoLayout = ReturnType<typeof depatoLayout> & {
-  floorBays?: Record<string, { width: number; positions: { x: number; z: number; facing: number }[] }>;
-};
+export type DepatoLayout = ReturnType<typeof depatoLayout>;
+
+type Counter = { x: number; z: number; facing: number; listing?: number };
+
+export function depatoFrontages(
+  plan: DepatoLayout, floor: DepatoLayout["floors"][number], bundle: StationBundle,
+  defaults: PlanPoint[], allows: (point: PlanPoint) => boolean = () => true,
+) {
+  const { level, tenants } = floor;
+  const plate = plan.plate(level), bank = plan.bank(level);
+  const paid = plan.input.paidListings?.[level] ?? 0;
+  const enter = plan.input.entrances.find(e => e.level === level);
+  const entranceZ = enter?.point[1] ?? bank.to + 2;
+  const groups = new Map<string, number[]>();
+  tenants.slice(0, tenants.length - paid).forEach((tenant, index) => {
+    const key = tenant.zone_text ? `zone:${tenant.zone_text}` : `category:${tenant.category || floor.category}`;
+    const group = groups.get(key);
+    if (group) group.push(index);
+    else groups.set(key, [index]);
+  });
+  const listings = [...groups.values()].flat();
+
+  let width = 4;
+  let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
+  if (listings.length > counters.length || listings.length > 80) {
+    width = 1.5;
+    const prefix = `depato-${plan.input.store.id}-${level}-`;
+    const nodes = new Map(bundle.nodes.filter(n => n.id.startsWith(prefix)).map(n => [n.id, n.position]));
+    // Reserve the existing guide's doors, landing turns, bypass and lift access.
+    const passages = bundle.edges.flatMap(edge => {
+      const a = nodes.get(edge.from), b = nodes.get(edge.to);
+      return edge.mode === "walk" && a && b ? [
+        [Math.min(a.x,b.x)-1.2, Math.max(a.x,b.x)+1.2, Math.min(-a.y,-b.y)-1.2, Math.max(-a.y,-b.y)+1.2],
+      ] : [];
+    });
+    const floorIndex = plan.floors.indexOf(floor);
+    const previous = plan.floors[floorIndex-1];
+    const banks = new Set([bank, ...(previous ? [plan.bank(previous.level)] : [])]);
+    for (const { x, from, to } of banks) passages.push([x - 6, x + 4.8, from - 5, to + 4]);
+    const { left, right, front, back } = plan.input.retailBounds ?? plate.bounds;
+    const rows: { distance: number; counters: Counter[] }[] = [];
+    // Two 1.1 m counter bodies share a back. Aisles between rows are 2.6 m wide.
+    for (let center = bank.x + 2.4 - Math.floor((bank.x + 2.4 - left)/4.8)*4.8; center < right; center += 4.8) {
+      for (let start = front + 2; start < back; start += 21) {
+        const row: Counter[] = [];
+        // Break both faces every 12 bays so the cross-aisles run through the whole plate.
+        for (const facing of [-1, 1]) for (let i = 0; i < 12; i++) {
+          const x = center + facing * 0.55, z = start + width / 2 + (facing < 0 ? i : 11-i) * 1.55;
+          if (!allows([x,z]) || passages.some(([l,r,f,b]) => x+0.55>l! && x-0.55<r! && z+0.75>f! && z-0.75<b!)) continue;
+          const edgeX = x - facing * 0.56, aisleX = x + facing * 1.95;
+          if (Math.min(edgeX, aisleX) < left || Math.max(edgeX, aisleX) > right || z + 1.1 > back) continue;
+          if ([edgeX, aisleX].every(px => [-1.1,1.1].every(dz => plate.contains([px,z+dz])))) row.push({ x, z, facing });
+        }
+        if (row.length) rows.push({ distance: Math.hypot(center - (enter?.point[0] ?? bank.x), start + 9 - entranceZ), counters: row });
+      }
+    }
+    counters = rows.sort((a,b) => a.distance - b.distance).flatMap(row => row.counters);
+  } else {
+    counters.sort((a,b) => Math.hypot(a.x-(enter?.point[0] ?? bank.x),a.z-entranceZ) -
+      Math.hypot(b.x-(enter?.point[0] ?? bank.x),b.z-entranceZ));
+  }
+  const bays = counters.length;
+  const placed = Math.min(bays, listings.length);
+  if (placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  counters = counters.map((counter, i) => ({ ...counter, listing: listings[i] }));
+  const gap = tenants.length - placed;
+  const reasons = [
+    ...(listings.length > bays ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
+    ...(paid ? [`${paid} listings beyond the modeled fare boundary`] : []),
+  ];
+  return { width, counters, capacity: {
+    level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length, bays, gap, reason: reasons.join("; "),
+    incomplete: floor.tenant_coverage === "partial",
+  } };
+}
 
 /** Preview-only graph, kept out of the published station's survey data. */
 export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): StationBundle {

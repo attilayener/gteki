@@ -15,6 +15,14 @@ export function createN02Material(THREE: ThreeNS, kind: keyof typeof N02_COLORS)
   const material = new THREE.MeshBasicMaterial({
     color: N02_COLORS[kind], side: THREE.DoubleSide, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    // Keep the flat street overlay out of the x39 opening cut in the street context.
+    clippingPlanes: [
+      new THREE.Plane(new THREE.Vector3(-1, 0, 0), 168.1),
+      new THREE.Plane(new THREE.Vector3(1, 0, 0), -176.35),
+      new THREE.Plane(new THREE.Vector3(0, 0, -1), 178.31),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1), -182.55),
+    ],
+    clipIntersection: true,
   });
   material.name = `ctx_n02_${kind}`;
   return material;

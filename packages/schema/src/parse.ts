@@ -120,8 +120,8 @@ class ShapeChecker {
   /** POI notes: localized text plus the optional route side they belong to (#799). */
   poiNotes(list: unknown, where: string): void {
     this.each(list, SPECS.poiNote, where, (note, at) => {
-      if (note.at !== undefined && note.at !== "origin")
-        this.issues.push({ level: "error", code: "shape.type", message: `${at}.at: expected "origin", got ${JSON.stringify(note.at)}`, ref: at });
+      if (note.at !== undefined && note.at !== "origin" && note.at !== "modeled_end")
+        this.issues.push({ level: "error", code: "shape.type", message: `${at}.at: expected "origin" or "modeled_end", got ${JSON.stringify(note.at)}`, ref: at });
     });
   }
 
