@@ -1345,6 +1345,13 @@ currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
 tokyoHour	function	stations/ikebukuro/scene/time-band.ts
 ZONE_ACOUSTICS	const	stations/ikebukuro/scene/zone-acoustics.ts
 createZoneAcoustics	function	stations/ikebukuro/scene/zone-acoustics.ts
+CAT_CAMERA_PRESETS	const	stations/shared/cat-camera-rig.ts
+CatCameraInput	interface	stations/shared/cat-camera-rig.ts
+CatCameraPreset	interface	stations/shared/cat-camera-rig.ts
+CatCameraState	interface	stations/shared/cat-camera-rig.ts
+clampCameraAgainstObstacle	function	stations/shared/cat-camera-rig.ts
+createCatCameraState	function	stations/shared/cat-camera-rig.ts
+stepCatCameraRig	function	stations/shared/cat-camera-rig.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
