@@ -12,8 +12,14 @@ import * as THREE from "three";
 import { enuToRenderer } from "@gteki/geo";
 import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
 import ikebukuroFloors from "../../ikebukuro/data/depato-floors.json";
-import { ikebukuroDepatoLayouts } from "../../ikebukuro/scene/depato/pilot.ts";
-import { sunshineLayouts } from "../../ikebukuro/scene/sunshine.ts";
+import ikebukuroStation from "../../ikebukuro/gteki/station.json";
+import ikebukuroGraph from "../../ikebukuro/gteki/graph.json";
+import ikebukuroPois from "../../ikebukuro/gteki/pois.json";
+import ikebukuroTenants from "../../ikebukuro/gteki/tenants.json";
+import { parseStationFiles } from "@gteki/schema";
+import { buildTobuInterior } from "../../ikebukuro/scene/depato/tobu-interior.ts";
+import { ikebukuroDepatoLayouts, previewBundle as ikebukuroPreviewBundle } from "../../ikebukuro/scene/depato/pilot.ts";
+import { sunshineBundle, sunshineLayouts } from "../../ikebukuro/scene/sunshine.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { readDepatoFloors, type DepatoLayout } from "../../ikebukuro/scene/depato/layout.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
@@ -32,37 +38,87 @@ it("reads version-1 depato tenant metadata and prints the preview floor inventor
     { level: original.level, section_id: "annex", tenant_coverage: "partial", tenants: [tenant] },
   ]);
 
-  const layouts: DepatoLayout[] = [...shinjukuDepatoLayouts, ...ikebukuroDepatoLayouts(), ...sunshineLayouts()];
-  // The adapters retain each source label object, even when they slice a tenant list.
-  // The renderer cycles once through that list before reusing a name on another counter.
-  const shown = new Map(layouts.flatMap(plan => plan.floors.map(floor =>
-    [floor.label, Math.min(floor.tenants.length, plan.floorBays?.[floor.level]?.positions.length ?? plan.counters.length)] as const)));
-  const inventory = [shinjukuFloors, ikebukuroFloors].flatMap(data =>
-    readDepatoFloors(data).flatMap(store => store.floors.map(floor => [
-      store.id, floor.level, floor.section_id ?? floor.label.en, floor.tenants.length,
-      floor.tenant_coverage, shown.get(floor.label) ?? 0,
-    ].join("\t"))));
-  console.log(["Store\tFloor\tSection or label\tListings\tCoverage\tShown (?next=1)", ...inventory].join("\n"));
-});
+  const ik = parseStationFiles(ikebukuroStation, ikebukuroGraph, ikebukuroPois, ikebukuroTenants);
+  if (!ik.ok) throw new Error("Ikebukuro station files failed validation");
+  const sunshine = sunshineLayouts();
+  const previews = [
+    { bundle: depatoPreviewBundle(loadShinjukuBundle().bundle), plans: shinjukuDepatoLayouts, source: shinjukuFloors },
+    { bundle: sunshineBundle(ikebukuroPreviewBundle(ik.bundle)), plans: [...ikebukuroDepatoLayouts(), ...sunshine], source: ikebukuroFloors },
+  ];
+  const camera = new THREE.PerspectiveCamera();
+  const inventory = ["| Store | Floor | Listings | Signed frontages | Gap | Bays that fit | Reason |",
+    "|---|---|---:|---:|---:|---:|---|"];
+  let totalListings = 0, totalSigns = 0, totalGaps = 0;
+  for (const { bundle, plans, source } of previews) for (const plan of plans) {
+    const id = plan.input.store.id;
+    const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
+    const scene = id === "tobu-ikebukuro" ? buildTobuInterior(ctx, plan) :
+      buildDepatoInterior(ctx, plan, undefined, sunshine.find(s => s === plan)?.plaza);
+    try {
+      const { level, point: [x, z] } = plan.input.entrances[0]!;
+      scene.setAvatar({ x, y: plan.height(level), z });
+      scene.update(camera);
+      const floors = source.stores.find(s => s.id === id)!.floors;
+      for (const { level, floorId, listings, bays, gap, reason } of scene.root.userData.depato.capacity) {
+        const sourceFloors = floors.filter(f => f.level === level ||
+          (id === "sunshine-city-world-import-mart" && level === "10F" && f.level === "RF"));
+        const count = id === "newoman-shinjuku" || (id === "sunshine-city-world-import-mart" && level === "10F")
+          ? sourceFloors.reduce((sum, f) => sum + f.tenants.length, 0)
+          : sourceFloors[0]?.tenants.length ?? 0;
+        const signs = tenantSigns(scene.root, level);
+        expect(listings, floorId).toBe(count);
+        expect(signs.length + gap, floorId).toBe(count);
+        expect(new Set(signs.map(s => s.listing)).size, floorId).toBe(signs.length);
+        if (id === "tobu-ikebukuro" || id === "isetan-shinjuku-main") expect(gap, floorId).toBe(0);
+        if (gap) expect(reason, floorId).toBeTruthy();
+        totalListings += count; totalSigns += signs.length; totalGaps += gap;
+        inventory.push(`| ${id} | ${level} | ${count} | ${signs.length} | ${gap} | ${bays} | ${reason || "—"} |`);
+      }
+    } finally {
+      scene.dispose();
+    }
+  }
+  inventory.push(`| **Total** | | **${totalListings}** | **${totalSigns}** | **${totalGaps}** | | |`);
+  console.log(inventory.join("\n"));
+}, 30_000);
+
+function tenantSigns(root: THREE.Object3D, level: string) {
+  const signs: { listing: number; x: number; z: number; facing: number }[] = [];
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh) || object.name !== `retail-tenant-signs-${level}`) return;
+    const positions = object.geometry.getAttribute("position"), normals = object.geometry.getAttribute("normal");
+    for (let i = 0; i < positions.count; i += 6) {
+      // A non-indexed PlaneGeometry quad's first and last vertices are opposite corners.
+      signs.push({ listing: object.userData.listings[i / 6],
+        x: (positions.getX(i) + positions.getX(i + 5)) / 2,
+        z: (positions.getZ(i) + positions.getZ(i + 5)) / 2, facing: normals.getX(i) });
+    }
+  });
+  return signs;
+}
 
 it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
   const storeId = "isetan-shinjuku-main";
   const layout: DepatoLayout = shinjukuDepatoLayouts.find(plan => plan.input.store.id === storeId)!;
   const floor = layout.floors.find(floor => floor.level === "1F")!;
-  const listings = floor.tenants;
-  expect(listings).toHaveLength(191);
-  const bays = layout.floorBays?.[floor.level]?.positions ??
-    layout.counters.map(([x, z]) => ({ x, z, facing: x < layout.aisleX ? 1 : -1 }));
+  const listings = shinjukuFloors.stores.find(store => store.id === storeId)!.floors.find(f => f.level === "1F")!.tenants;
+  expect(listings).toHaveLength(347);
+  expect(floor.tenants).toMatchObject(listings.map(({ ja, en }) => ({ ja, en })));
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const scene = buildDepatoInterior({ THREE, bundle, enuToRenderer, quality: "low" } as SceneContext, layout);
   try {
     const y = layout.height(floor.level);
+    const { point: [doorX, doorZ], inward } = layout.input.entrances.find(e => e.level === "1F")!;
+    const [nx, nz] = inward!;
+    scene.setAvatar({ x: doorX + nx, y, z: doorZ + nz });
+    scene.update(new THREE.PerspectiveCamera());
+    const signs = tenantSigns(scene.root, floor.level);
+    expect(signs.map(sign => sign.listing).sort((a, b) => a - b)).toEqual(listings.map((_, i) => i));
     const boxes = scene.colliders.map(mesh => new THREE.Box3().setFromObject(mesh))
       .filter(box => Math.abs(box.min.y - y) < 1e-4 && box.max.y < y + WALKER_BODY.bodyTopM);
-    const footprints = bays.map(({ x, z }) => {
-      const box = boxes.find(({ min, max }) =>
-        Math.abs((min.x + max.x) / 2 - x) < 1e-4 && Math.abs((min.z + max.z) / 2 - z) < 1e-4);
-      expect(box, `Missing counter collider at (${x}, ${z})`).toBeDefined();
+    const footprints = signs.map(({ x, z }) => {
+      const box = boxes.find(({ min, max }) => x > min.x && x < max.x && z > min.z && z < max.z);
+      expect(box, `Missing counter collider under sign at (${x}, ${z})`).toBeDefined();
       return box!;
     });
     const overlap = footprints.some(({ min, max }, i) => footprints.slice(i + 1).some(other =>
@@ -74,8 +130,6 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
     const step = 0.5;
     const clearance = WALKER_BODY.radiusM + step / 2;
     const cell = (x: number, z: number) => [Math.round(x / step), Math.round(z / step)] as const;
-    const { point: [doorX, doorZ], inward } = layout.input.entrances.find(e => e.level === "1F")!;
-    const [nx, nz] = inward!;
     const queue = [cell(doorX + nx, doorZ + nz)];
     const visited = new Set<string>();
     const reachable = new Set<string>();
@@ -97,20 +151,11 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
       for (const [dx, dz] of directions) queue.push([col + dx, row + dz]);
     }
 
-    // The renderer assigns the floor's signs in order, cycling if counters outnumber listings.
-    const signs = new Map<number, { uses: number; reachable: boolean }>();
-    bays.forEach(({ z, facing }, i) => {
-      const index = i % floor.tenants.length;
-      const tenant = floor.tenants[index], listing = listings[index];
-      if (!tenant || !listing || tenant.ja !== listing.ja || tenant.en !== listing.en) return;
+    const signedFrontages = signs.filter(({ z, facing }, i) => {
       const standX = facing > 0 ? footprints[i]!.max.x : footprints[i]!.min.x;
-      signs.set(index, {
-        uses: (signs.get(index)?.uses ?? 0) + 1,
-        reachable: reachable.has(cell(standX + facing * (clearance + step), z).join(",")),
-      });
+      return reachable.has(cell(standX + facing * (clearance + step), z).join(","));
     });
-    const signedFrontages = [...signs.values()].filter(sign => sign.uses === 1 && sign.reachable).length;
-    expect(signedFrontages, "reachably signed frontages assigned to one listing each").toBeGreaterThanOrEqual(listings.length);
+    expect(signedFrontages).toHaveLength(listings.length);
   } finally {
     scene.dispose();
   }
