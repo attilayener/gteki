@@ -166,6 +166,8 @@ export interface Instruction {
    * flight is not part of the route. Absent otherwise.
    */
   connector?: ConnectorEndKind;
+  /** The guide ends before the destination because the remaining approach is unmodeled. */
+  modeledEnd?: true;
   /** Plain text in the requested language. */
   text: string;
 }
@@ -651,8 +653,8 @@ function poiDisplayName(poi: Poi, lang: "ja" | "en"): string | null {
  * `at: "origin"` selects the start-side note; without it, destination notes only (a start note never
  * reads as an arrival, #799).
  */
-function poiNote(poi: Poi, lang: "ja" | "en", at?: "origin"): string | null {
-  const note = poi.notes?.find((n) => n.lang === lang && (at ? n.at === at : n.at !== "origin"));
+function poiNote(poi: Poi, lang: "ja" | "en", at?: "origin" | "modeled_end"): string | null {
+  const note = poi.notes?.find((n) => n.lang === lang && n.at === at);
   return note && note.text.trim() !== "" ? note.text.trim() : null;
 }
 
@@ -868,7 +870,10 @@ export function describeRoute(bundle: StationBundle, route: RouteResult, lang: "
   flush();
   const goal = nodes.get(route.nodeIds[route.nodeIds.length - 1]!)!;
   const end = Object.hasOwn(CONNECTOR_END, goal.kind) ? CONNECTOR_END[goal.kind as ConnectorEndKind] : null;
-  if (destination && end && destination.category !== end.self && destination.connectorNodeIds.includes(goal.id)) {
+  const modeledEnd = destination && poiNote(destination, lang, "modeled_end");
+  if (modeledEnd) {
+    out.push({ kind: "arrive", stepIndexes: [], distanceM: 0, vertical: null, toFloorId: goal.floorId, modeledEnd: true, text: modeledEnd, label: null });
+  } else if (destination && end && destination.category !== end.self && destination.connectorNodeIds.includes(goal.id)) {
     const kind = goal.kind as ConnectorEndKind;
     // Arriving on the connector's own mode means these stairs are the ones just used: claim no further flight.
     const ridden = route.steps[route.steps.length - 1]?.mode === end.mode;

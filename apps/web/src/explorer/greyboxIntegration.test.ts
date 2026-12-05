@@ -11,6 +11,11 @@ import { InteractionController } from "./interaction.ts";
 import { prepareRayTrees } from "./meshBvh.ts";
 import { castCamera } from "./raycast.ts";
 import { floorProbe } from "./routeGaps.ts";
+import type { SceneContext } from "@gteki/scene-api";
+import { enuToRenderer } from "@gteki/geo";
+import { loadShinjukuBundle } from "../../../../stations/shinjuku/data/bundle.ts";
+import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
+import { attachDepatoPreview, depatoPreviewBundle } from "../../../../stations/shinjuku/scene/depato.ts";
 
 const bundle = () => createSyntheticBundle([syntheticEdge("hall", "start", "a")]);
 
@@ -374,5 +379,33 @@ describe("greybox station integration", () => {
     expect(notify).toHaveBeenLastCalledWith(true);
     expect(strings("ja").greyboxLegend).toBe("概略表示・非実測");
     expect(strings("en").greyboxLegend).toBe("Approximate, not surveyed");
+  });
+
+  it("shows the legend inside the mounted NEWoMan interior without a route", async () => {
+    const root = new THREE.Group();
+    for (const store of rollout.stores) {
+      const facade = new THREE.Group();
+      facade.name = `department-store:${store.buildingId}`;
+      root.add(facade);
+    }
+    const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
+    const ctx = { THREE, bundle, enuToRenderer, quality: "low" } as SceneContext;
+    const stationScene = attachDepatoPreview(ctx, { root, walkable: [], dispose() {} });
+    const state = Object.assign(Object.create(Explorer.prototype), {
+      previewNext: true, stationScene, mode: "walk", routeGroup: new THREE.Group(),
+      pos: new THREE.Vector3(256.58, 0.02, -198.16), greyboxSegments: [],
+      greyboxLegendVisible: false, events: {},
+    });
+    vi.stubGlobal("document", { fonts: { load: async () => [] } });
+    try {
+      stationScene.approach!(state.pos);
+      await Promise.resolve();
+      expect(root.getObjectByName("depato-interior:newoman-shinjuku")).toBeDefined();
+      state.updateGreyboxLegend();
+      expect(state.greyboxLegendVisible).toBe(true);
+    } finally {
+      stationScene.dispose();
+      vi.unstubAllGlobals();
+    }
   });
 });

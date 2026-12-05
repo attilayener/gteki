@@ -13,6 +13,8 @@ updated: 2026-11-23 JST
 
 The station module’s optional `previewBundle` export is applied in `apps/web/src/registry.ts` before search/router construction when `StationEntry.load(true)` is requested. The UI passes its existing next flag. Default loads use the original bundle and scene.
 
+`stations/ikebukuro/scene/depato/frontage-display.ts` builds one instanced batch of dressed counters per floor for the shared interior and Tobu. Store colors and entrance treatments are keyed by store ID. `stations/ikebukuro/scene/depato/tenant-signs.ts` mounts the paged name panels on the corresponding fascias. Updated 2026-12-03 JST.
+
 Tobu (2026-11-28 JST) uses the existing 1F store doorway and a preview sidewalk from Exit 18. Its searchable B2–15F floor plates use two escalator banks with an 8F transfer beside the Sky Deck. The signed No. 1 lift connects 1F with 11F–15F. Circulation and floor outlines are authored preview geometry. The B1 station tie remains skipped.
 
 Sunshine City (2026-11-26 JST) lives in `stations/ikebukuro/scene/sunshine.ts`. The next preview follows Exit 35 via Sunshine 60 Street to the three exterior doors. The street mesh and graph share the authored centreline, and the existing PLATEAU shaft supplies the Sunshine 60 skyline. The recorded public floors of ALPA, World Import Mart and Sunshine 60 have searchable concourses, directory signs and authored vertical connections. World Import Mart’s 10F and RF destinations share a rooftop plate. Signed lifts use the explorer interaction button or E to move between landings in free walk.
