@@ -31,10 +31,12 @@ it("fits the sourced OFFICINE UNIVERSELLE BULY sign on both faces at word bounda
   };
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => paint }) });
   try {
-    buildTenantSigns(THREE, "1F", 2, 4, [{ x: 0, z: 0, facing: 1, dressed: true, listing: 0 }],
+    const [sign] = buildTenantSigns(THREE, "1F", 2, 4, [{ x: 0, z: 0, facing: 1, kind: "fragrance", listing: 0 }],
       [{ ja: name, en: name }], 2, 2, true, false, true);
     expect(lines).toEqual(["OFFICINE", "UNIVERSELLE BULY", "OFFICINE", "UNIVERSELLE BULY"]);
     for (const [measured, available] of widths) expect(measured).toBeLessThanOrEqual(available);
+    const endSignWidth = new THREE.Box3().setFromObject(sign!.children[0]!).getSize(new THREE.Vector3()).x;
+    expect(endSignWidth).toBeLessThanOrEqual(0.79);
   } finally {
     vi.unstubAllGlobals();
   }
