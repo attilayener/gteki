@@ -102,6 +102,8 @@ it("gives Isetan Main 1F listings separate reachable signed frontages", () => {
   const layout: DepatoLayout = shinjukuDepatoLayouts.find(plan => plan.input.store.id === storeId)!;
   const floor = layout.floors.find(floor => floor.level === "1F")!;
   const listings = shinjukuFloors.stores.find(store => store.id === storeId)!.floors.find(f => f.level === "1F")!.tenants;
+  expect(listings).toHaveLength(347);
+  expect(floor.tenants).toMatchObject(listings.map(({ ja, en }) => ({ ja, en })));
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const scene = buildDepatoInterior({ THREE, bundle, enuToRenderer, quality: "low" } as SceneContext, layout);
   try {

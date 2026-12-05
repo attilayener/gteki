@@ -201,10 +201,10 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     float streak = smoothstep(-0.25, 0.78, strands) * (0.65 + 0.35 * sin(rise + angle * 3.0));
     float facing = abs(normalize(viewNormal).z);
     float edge = smoothstep(0.13, 0.89, facing + strands * 0.13);
-    float breakup = 1.0 - smoothstep(0.68, 0.98, texel.y + 0.07 * sin(angle * 7.0 + rise));
-    float core = smoothstep(0.28, 0.95, facing);
-    vec3 water = mix(vec3(0.36, 0.69, 0.77), vec3(1.0, 1.05, 1.08), core * (0.78 + 0.22 * streak));
-    gl_FragColor = vec4(water, edge * breakup * (0.45 + 0.46 * streak));
+    float breakup = 1.0 - smoothstep(0.69, 0.87, texel.y + 0.12 * strands);
+    float core = smoothstep(0.30, 0.83, facing);
+    vec3 water = mix(vec3(0.53, 0.78, 0.83), vec3(2.25, 2.28, 2.30) * (0.88 + 0.12 * streak), core);
+    gl_FragColor = vec4(water, breakup * mix(edge * 0.55, 0.98, core));
   `, true);
   const nozzles: [number, number, number, number][] = [
     [-6.05, 7.8, 3.0, 0.17], [-4.55, 7.5, 5.3, 0.20], [-3.05, 7.1, 3.95, 0.17],
@@ -212,7 +212,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
     [3.05, 7.1, 3.95, 0.17], [4.55, 7.5, 5.3, 0.20], [6.05, 7.8, 3.0, 0.17],
   ];
   const jets = nozzles.map(([a, d, height, radius]) => {
-    const jet = mesh(new THREE.CylinderGeometry(radius * 0.23, radius, 1, 12, 1, true), stream);
+    const jet = mesh(new THREE.CylinderGeometry(radius * 0.38, radius * 1.5, 1, 12, 1, true), stream);
     return { jet, a, d, height, radius };
   });
 
@@ -231,7 +231,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
   textures.push(dropTexture);
 
   // One point cloud for all the short arcs that peel away from the jet tips.
-  const dropsPerJet = 26;
+  const dropsPerJet = 52;
   const drops = Array.from({ length: dropsPerJet }, (_, i) => {
     const angle = i * 2.399963;
     const spread = 1.25 + (i % 7) * 0.62;
@@ -260,7 +260,7 @@ export function buildFountainPlaza(ctx: SceneContext, point: SunshinePoint, layo
         const cycle = elapsed * 1.48 + j / dropsPerJet + i * 0.37;
         const age = cycle - Math.floor(cycle);
         const index = i * dropsPerJet + j;
-        const y = waterline + h * (0.76 + lift * age * (1.18 - age));
+        const y = waterline + h * (0.72 + (j % 4) * 0.025 + lift * age * (1.18 - age));
         dropPositions.setXYZ(index, a + x * radius * age, y, d + z * radius * age);
         dropColors.setW(index, 0.72 * Math.sin(Math.PI * age));
       });

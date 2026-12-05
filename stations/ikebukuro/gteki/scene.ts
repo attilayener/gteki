@@ -61,5 +61,9 @@ export const stairwellRecipeUrl = async (tier: "high" | "low"): Promise<string |
   (tier === "high" ? await import("../scene/stairwell-recipe-high.ts") : await import("../scene/stairwell-recipe-low.ts")).default;
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */
-export const navmeshPaths = async (): Promise<NavmeshPaths | null> =>
-  (await import("../navmesh-paths.json", { with: { type: "json" } })).default as unknown as NavmeshPaths;
+export const navmeshPaths = async (): Promise<NavmeshPaths | null> => {
+  const { default: data } = await import("../navmesh-paths.json", { with: { type: "json" } });
+  const paths = data as unknown as NavmeshPaths;
+  const { observatoryArcadeGuidePaths } = await import("../scene/sunshine-observatory-arcade.ts");
+  return { ...paths, edges: { ...paths.edges, ...observatoryArcadeGuidePaths() } };
+};
