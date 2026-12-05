@@ -1329,6 +1329,13 @@ streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
 buildFountainPlaza	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaBundle	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
 fountainPlazaShell	function	stations/ikebukuro/scene/sunshine-fountain-plaza.ts
+buildObservatoryArcade	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+observatoryArcadeBundle	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+observatoryArcadeGuidePaths	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+observatoryArcadePlan	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+observatoryLanding	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+sunshineGrade	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+sunshinePoint	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 buildSunshineScene	function	stations/ikebukuro/scene/sunshine.ts
 sunshineBundle	function	stations/ikebukuro/scene/sunshine.ts
 sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts
