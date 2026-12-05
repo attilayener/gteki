@@ -25,17 +25,27 @@ export function strip(a: XY, b: XY, width: number): Polygon {
   const L = stableHypot(b.x-a.x,b.y-a.y) || 1, nx = -(b.y-a.y)/L*width/2, ny=(b.x-a.x)/L*width/2;
   return [[[a.x+nx,a.y+ny],[b.x+nx,b.y+ny],[b.x-nx,b.y-ny],[a.x-nx,a.y-ny],[a.x+nx,a.y+ny]]];
 }
-export function surfaceStreets(surface: SurfaceData, layout: Layout, bundle: StationBundle) {
-  return surfaceMemoized("surfaceStreets", [layout, bundle, surface], () => computeStreets(surface, layout, bundle));
+export function surfaceStreets(surface: SurfaceData, layout: Layout, bundle: StationBundle, previewNext = false) {
+  const streets = surfaceMemoized("surfaceStreets", [layout, bundle, surface], () => computeStreets(surface, layout, bundle));
+  if (!previewNext) return streets;
+  return surfaceMemoized("previewSurfaceStreets", [layout, bundle, surface], () => {
+    // Link the Exit 1 landing to the west pavement used by the Isetan and Marui approaches.
+    const exitLink = [
+      strip({ x: -60.2, y: 211.8 }, { x: -60.2, y: 215.55 }, 1.6),
+      strip({ x: -65.4, y: 214.75 }, { x: -59.4, y: 214.75 }, 1.6),
+    ];
+    return { ...streets, asphalt: polygonClipping.difference(streets.asphalt, ...exitLink) };
+  });
 }
 /** Level-0 paving: the ground rectangle minus the stair openings minus the asphalt. */
-export function surfacePaving(surface: SurfaceData, layout: Layout, bundle: StationBundle): MultiPolygon {
-  return surfaceMemoized("surfacePaving", [layout, bundle, surface], () => polygonClipping.difference(surfaceGround(layout, bundle), surfaceStreets(surface, layout, bundle).asphalt));
+export function surfacePaving(surface: SurfaceData, layout: Layout, bundle: StationBundle, previewNext = false): MultiPolygon {
+  return surfaceMemoized(previewNext ? "previewSurfacePaving" : "surfacePaving", [layout, bundle, surface], () =>
+    polygonClipping.difference(surfaceGround(layout, bundle), surfaceStreets(surface, layout, bundle, previewNext).asphalt));
 }
 /** Kerb edges: asphalt outline edges of 0.5 m or more that are outside the walk pads and stair openings. */
-export function surfaceKerbs(surface: SurfaceData, layout: Layout, bundle: StationBundle): { a: XY; b: XY }[] {
-  return surfaceMemoized("surfaceKerbs", [layout, bundle, surface], () => {
-    const streets = surfaceStreets(surface, layout, bundle), kerbs: { a: XY; b: XY }[] = [];
+export function surfaceKerbs(surface: SurfaceData, layout: Layout, bundle: StationBundle, previewNext = false): { a: XY; b: XY }[] {
+  return surfaceMemoized(previewNext ? "previewSurfaceKerbs" : "surfaceKerbs", [layout, bundle, surface], () => {
+    const streets = surfaceStreets(surface, layout, bundle, previewNext), kerbs: { a: XY; b: XY }[] = [];
     for (const poly of streets.asphalt) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
       const a = { x: ring[i - 1]![0], y: ring[i - 1]![1] }, b = { x: ring[i]![0], y: ring[i]![1] };
       if (stableHypot(b.x - a.x, b.y - a.y) < .5) continue;
