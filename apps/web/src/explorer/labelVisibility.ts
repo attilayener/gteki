@@ -32,7 +32,8 @@ export const OCCLUDED_FADE_MAX_M = 40;
  * carries wayfinding text, so a faded label on its face is clutter); one behind geometry fades while within
  * OCCLUDED_FADE_MAX_M of the camera and hides beyond it, except in overview where it always fades.
  */
-export function labelState(l: { occluded: LabelOcclusion; distance: number; onFocusFloor: boolean; selected: boolean; overview: boolean }): LabelState {
+export function labelState(l: { occluded: LabelOcclusion; distance: number; onFocusFloor: boolean; selected: boolean; overview: boolean; modeledEnd?: boolean }): LabelState {
+  if (l.modeledEnd) return "hidden";
   if (l.selected) return l.onFocusFloor ? "shown" : "faded";
   if (!l.onFocusFloor) return "hidden";
   if (l.occluded === "none") return "shown";

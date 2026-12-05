@@ -48,7 +48,7 @@ const sameEn = (a, b) => a.en && b.en && key(a.en) === key(b.en);
 
 function importFloor(rows, floor, report) {
   const shops = rows.filter(row => row.kind === "shop");
-  const aliases = new Set();
+  const aliases = new Map();
   for (const row of rows.filter(row => row.kind === "brand")) {
     const matches = shops.filter(shop => sameJa(row, shop) || sameEn(row, shop));
     if (matches.length !== 1) continue;
@@ -57,7 +57,7 @@ function importFloor(rows, floor, report) {
     const otherShop = row.zone && shops.some(other => other !== shop && key(other.ja) === key(row.zone));
     if (otherShop && key(row.zone) !== key(shop.zone)) continue;
     report.merged.push([row.line, row.level, row.ja, shop.line, shop.ja]);
-    aliases.add(row);
+    aliases.set(row, shop);
     shop.en ||= row.en;
     shop.category ||= row.category;
     shop.zone ||= row.zone;
@@ -67,11 +67,18 @@ function importFloor(rows, floor, report) {
   // Japanese label before Latin aliases, and keep the original order.
   const listings = rows.filter(row => !aliases.has(row));
   const existing = new Set(floor.tenants);
+  const mergedShops = new Set(aliases.values());
+  const placedAliases = new Set(floor.tenants.filter(tenant => [...aliases.keys()].some(alias =>
+    sameJa(alias, tenant) && key(alias.en || alias.ja) === key(tenant.en)
+    && (alias.category || undefined) === tenant.category && (alias.zone || undefined) === tenant.zone_text
+  )));
   const matched = new Map();
   for (const sameName of [sameJa, sameEn]) {
     for (const row of listings) {
       if (matched.has(row)) continue;
-      const candidates = [...existing].filter(tenant => sameName(row, tenant));
+      const candidates = [...existing].filter(tenant => sameName(row, tenant)
+        && (!mergedShops.has(row) || !placedAliases.has(tenant)
+          || (sameJa(row, tenant) && (row.category || undefined) === tenant.category)));
       const tenant = candidates.find(t => t.zone_text === row.zone) ?? candidates[0];
       if (tenant) {
         matched.set(row, tenant);
@@ -80,6 +87,11 @@ function importFloor(rows, floor, report) {
     }
   }
 
+  // Keep existing entries claimed by a source listing. Drop leftover copies
+  // whose fields identify them as aliases of the shops being imported.
+  const removed = [...placedAliases].filter(tenant => existing.delete(tenant));
+  floor.tenants = floor.tenants.filter(tenant => !removed.includes(tenant));
+
   for (const row of listings) {
     const tenant = matched.get(row) ?? { ja: row.ja, en: row.en || row.ja };
     if (row.en && tenant.en === tenant.ja) tenant.en = row.en;
@@ -87,7 +99,7 @@ function importFloor(rows, floor, report) {
     if (row.zone) tenant.zone_text ??= row.zone;
     if (!matched.has(row)) floor.tenants.push(tenant);
   }
-  return { source: listings.length, existingOnly: existing.size };
+  return { source: listings.length, existingOnly: existing.size, removed: removed.length };
 }
 
 const report = {};
