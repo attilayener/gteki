@@ -4,7 +4,41 @@ import { createRouter, describeRoute, routePolyline } from "@gteki/navigation";
 import { expect, it } from "vitest";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json";
+import plan from "../data/plan.json";
+import surface from "../data/surface.json";
 import { previewBundle } from "../gteki/scene.ts";
+import { protectFareAndAccess } from "../scene/fare-fence.ts";
+import { buildLayout, type Plan } from "../scene/layout.ts";
+import type { SurfaceData } from "../scene/surface-data.ts";
+import { inside, surfacePaving } from "../scene/surface-street.ts";
+
+it("keeps the Isetan and Marui street guides on the rendered paving", { timeout: 60_000 }, async () => {
+  const base = loadShinjukuBundle().bundle;
+  const bundle = await previewBundle(base);
+  const router = createRouter(bundle);
+  const layout = buildLayout(base, plan as Plan);
+  protectFareAndAccess(layout, plan as Plan, base);
+  const paving = surfacePaving(surface as SurfaceData, layout, base, true);
+  const offPaving = ["isetan-shinjuku-main", "isetan-shinjuku-mens", "shinjuku-marui-main", "shinjuku-marui-annex"].flatMap(id => {
+    const row = rollout.stores.find(store => store.id === id)!;
+    const poi = bundle.pois.find(candidate => candidate.id === row.poiId)!;
+    const route = router.route(row.streetApproach.exitNode, poi.connectorNodeIds);
+    if (!route.ok) throw new Error(route.message);
+
+    const points = routePolyline(bundle, route);
+    const bad = points.slice(1).flatMap((b, i) => {
+      const a = points[i]!;
+      const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4));
+      // The route starts on the top stair at Exit 1. Sample the walk from the stair mouth onward.
+      return Array.from({ length: count }, (_, j) => ({
+        x: a.x + (b.x - a.x) * (j + 1) / count,
+        y: a.y + (b.y - a.y) * (j + 1) / count,
+      })).filter(point => !inside(point, paving));
+    });
+    return bad.length ? [{ id, firstOffPaving: bad[0] }] : [];
+  });
+  expect(offPaving).toEqual([]);
+});
 
 it("guides from the station to public depato doors while keeping interior circulation illustrative", async () => {
   const bundle = await previewBundle(loadShinjukuBundle().bundle);

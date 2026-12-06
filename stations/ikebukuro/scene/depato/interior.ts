@@ -19,7 +19,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   doorZ: number;
   zone: { text: string; z: number };
   landmark: string;
-}) {
+}, b1Opening?: PlanPoint) {
   const THREE = ctx.THREE, root = new THREE.Group(), connectorRoot = new THREE.Group(); root.name = `depato-interior:${plan.input.store.id}`;
   const sunshine = plan.input.flights !== undefined;
   const fullIsetan = plan.input.store.id.startsWith("isetan-shinjuku-");
@@ -83,9 +83,11 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     for (let i=0;i<plan.input.footprint.length;i++) {
       const a=plan.input.footprint[i]!, b=plan.input.footprint[(i+1)%plan.input.footprint.length]!;
       const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      const cuts=plan.input.entrances.filter(e=>e.level===level).flatMap(e=>{
-        const t=((e.point[0]-a[0])*(b[0]-a[0])+(e.point[1]-a[1])*(b[1]-a[1]))/length**2;
-        return t>=0 && t<=1 && Math.hypot(e.point[0]-a[0]-t*(b[0]-a[0]),e.point[1]-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
+      const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
+      if(level==="B1" && b1Opening) doors.push(b1Opening);
+      const cuts=doors.flatMap(([x,z])=>{
+        const t=((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/length**2;
+        return t>=0 && t<=1 && Math.hypot(x-a[0]-t*(b[0]-a[0]),z-a[1]-t*(b[1]-a[1]))<0.1 ? [t*length] : [];
       }).sort((a,b)=>a-b);
       const section=(from:number,to:number,bottom:number,height:number,depth=0.16)=>{
         const t=(from+to)/2/length;
