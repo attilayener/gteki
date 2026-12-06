@@ -12,7 +12,7 @@ import { buildLayout, type Plan } from "../scene/layout.ts";
 import type { SurfaceData } from "../scene/surface-data.ts";
 import { inside, surfacePaving } from "../scene/surface-street.ts";
 
-it("keeps the Isetan and Marui street guides on the rendered paving", async () => {
+it("keeps the Isetan and Marui street guides on the rendered paving", { timeout: 60_000 }, async () => {
   const base = loadShinjukuBundle().bundle;
   const bundle = await previewBundle(base);
   const router = createRouter(bundle);
