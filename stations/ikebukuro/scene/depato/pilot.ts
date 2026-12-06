@@ -376,7 +376,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       loaded.scene.updateMatrixWorld(true);
       // The landmark base sits 13 mm above the kit floor. Open only its horizontal faces inside 1F.
       const floorY = layout.height("1F");
-      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
+      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03, layout.input.store.id);
       for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
       // The street opening also crosses the landmark facade that replaced the context mesh.
       const seibuFacadeDoors = streetDoors.map(cut => ({ ...cut, accepts: (normal: import("three").Vector3) => Math.abs(normal.y) < 0.5 }));
