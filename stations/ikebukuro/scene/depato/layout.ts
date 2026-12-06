@@ -50,6 +50,16 @@ export interface DepatoInput {
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
   lifts?: { from: string; to: string; x: number; z: number; label: { ja: string; en: string }; source: string }[];
   retailBounds?: { left: number; right: number; front: number; back: number };
+  mainAisleShowcases?: {
+    level: string;
+    width: number;
+    bays: { point: PlanPoint; tenant: string }[];
+    wallMarker: PlanPoint;
+  };
+  retailBays?: {
+    level: string;
+    bays: { point: PlanPoint; tenant: string; facing: -1 | 1; kind: RetailBayKind }[];
+  };
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
   lift?: PlanPoint;
@@ -106,7 +116,8 @@ export function depatoLayout(input: DepatoInput) {
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
-type Counter = { x: number; z: number; facing: number; listing?: number };
+type RetailBayKind = "fragrance" | "boutique";
+type Counter = { x: number; z: number; facing: number; listing?: number; showcaseWidth?: number; dressed?: boolean; kind?: RetailBayKind };
 
 export function depatoFrontages(
   plan: DepatoLayout, floor: DepatoLayout["floors"][number], bundle: StationBundle,
@@ -115,6 +126,20 @@ export function depatoFrontages(
   const { level, tenants } = floor;
   const plate = plan.plate(level), bank = plan.bank(level);
   const paid = plan.input.paidListings?.[level] ?? 0;
+  const retail = plan.input.retailBays;
+  if (retail?.level === level) {
+    const counters: Counter[] = retail.bays.map(({ point: [x, z], facing, kind, tenant }) => {
+      const listing = tenants.findIndex(name => name.ja === tenant);
+      if (listing < 0) throw new Error(`Missing ${level} retail tenant: ${tenant}`);
+      return { x, z, facing, listing, kind };
+    });
+    const gap = tenants.length - new Set(counters.map(bay => bay.listing)).size;
+    return { width: 4, counters, capacity: {
+      level, floorId: `depato-${plan.input.store.id}-${level}-floor`, listings: tenants.length,
+      bays: counters.length, gap, reason: gap ? "authored public concourse and circulation clearances" : "",
+      incomplete: floor.tenant_coverage === "partial",
+    } };
+  }
   const enter = plan.input.entrances.find(e => e.level === level);
   const entranceZ = enter?.point[1] ?? bank.to + 2;
   const groups = new Map<string, number[]>();
@@ -124,11 +149,12 @@ export function depatoFrontages(
     if (group) group.push(index);
     else groups.set(key, [index]);
   });
-  const listings = [...groups.values()].flat();
+  let listings = [...groups.values()].flat();
 
+  const showcase = plan.input.mainAisleShowcases?.level === level ? plan.input.mainAisleShowcases : undefined;
   let width = 4;
   let counters: Counter[] = defaults.filter(allows).map(([x, z]) => ({ x, z, facing: x < bank.x ? 1 : -1 }));
-  if (listings.length > counters.length || listings.length > 80) {
+  if (!showcase && (listings.length > counters.length || listings.length > 80)) {
     width = 1.5;
     const prefix = `depato-${plan.input.store.id}-${level}-`;
     const nodes = new Map(bundle.nodes.filter(n => n.id.startsWith(prefix)).map(n => [n.id, n.position]));
@@ -165,13 +191,30 @@ export function depatoFrontages(
     counters.sort((a,b) => Math.hypot(a.x-(enter?.point[0] ?? bank.x),a.z-entranceZ) -
       Math.hypot(b.x-(enter?.point[0] ?? bank.x),b.z-entranceZ));
   }
-  const bays = counters.length;
-  const placed = Math.min(bays, listings.length);
-  if (placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
-  counters = counters.map((counter, i) => ({ ...counter, listing: listings[i] }));
-  const gap = tenants.length - placed;
+  const featured: Counter[] = [];
+  if (showcase) {
+    for (const { point: [x, z], tenant } of showcase.bays) {
+      const listing = tenants.findIndex(name => name.ja === tenant);
+      if (listing < 0) throw new Error(`Missing ${level} showcase tenant: ${tenant}`);
+      featured.push({ x, z, facing: Math.sign(bank.x - x), listing, showcaseWidth: showcase.width, dressed: true });
+    }
+    // Replace the four overlapping stock counters and keep the rest of the aisle.
+    counters = counters.filter(({ x, z }) => !featured.some(bay =>
+      Math.abs(x - bay.x) < 1.1 && Math.abs(z - bay.z) < (width + showcase.width) / 2));
+    const featuredListings = new Set(featured.map(bay => bay.listing));
+    listings = listings.filter(listing => !featuredListings.has(listing));
+  }
+  const bays = counters.length + featured.length;
+  const placed = Math.min(counters.length, listings.length);
+  if (!showcase && placed && (width === 1.5 || floor.tenant_coverage === "complete")) counters.length = placed;
+  counters = [...featured, ...counters.map((counter, i) => ({
+    ...counter,
+    listing: listings[i],
+    dressed: showcase !== undefined,
+  }))];
+  const gap = tenants.length - placed - featured.length;
   const reasons = [
-    ...(listings.length > bays ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
+    ...(gap > paid ? [plan.input.retailBounds ? "authored public concourse and circulation clearances" : "aisle, shell and circulation clearances"] : []),
     ...(paid ? [`${paid} listings beyond the modeled fare boundary`] : []),
   ];
   return { width, counters, capacity: {

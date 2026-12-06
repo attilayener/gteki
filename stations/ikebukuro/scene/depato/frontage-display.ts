@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type * as T from "three";
-import type { DepatoLayout } from "./layout.ts";
+import type { depatoFrontages, DepatoLayout } from "./layout.ts";
 
 type Style = readonly [accent: string, counter: string, trim: string, signature?: "cosmetics" | "arcade" | "concourse" | "attractions" | "observatory", landmarks?: readonly string[]];
 const styles: Record<string, Style> = {
@@ -27,34 +27,128 @@ const styles: Record<string, Style> = {
   "ikebukuro-pparco": ["#675898", "#e6e1ea", "#49405d"],
 };
 
+const showcaseGoods: Record<string, readonly [string, string, string]> = {
+  デメル: ["#633b2b", "#875238", "#a36c4d"],
+  ドンク: ["#b96d27", "#d69643", "#ebb760"],
+  花一会: ["#567148", "#769454", "#a5b474"],
+  "ピエール・エルメ・パリ": ["#974964", "#c16a87", "#de99ad"],
+};
+const goodsFamilies = [
+  showcaseGoods.デメル!, showcaseGoods.ドンク!, showcaseGoods.花一会!, showcaseGoods["ピエール・エルメ・パリ"]!,
+  ["#79536e", "#a57398", "#c59aba"],
+  ["#89514c", "#bb7464", "#d99d84"],
+] as const;
+
 export function retailStyle(id: string): Style {
   return styles[id] ?? ["#1F5D4A", "#f4e6ce", "#4d3930"];
 }
 
-export function fasciaHeight(clear: number) {
-  return Math.min(2.3, clear - 0.55);
+export function fasciaHeight(clear: number, showcase = false, fragrance = false) {
+  return fragrance ? 1.88 : Math.min(showcase ? 2.25 : 2.3, clear - 0.55);
 }
 
 export function buildFrontageDisplay(
   THREE: typeof T, style: Style, floor: DepatoLayout["floors"][number], y: number, clear: number, width: number,
-  bays: { x: number; z: number; facing: number; listing?: number }[],
+  bays: ReturnType<typeof depatoFrontages>["counters"], phone = false,
 ) {
   const [accent, counter, trim, signature] = style;
   const illustrated = floor.level === "1F" ? signature : undefined;
-  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[] = [];
+  const boxes: { x: number; y: number; z: number; w: number; h: number; d: number; color: string; brightness: number }[] = [];
   const goods = ["#e59542", "#c45a68", "#86a556", "#dab070", "#906f9b", "#579baf"];
   const fasciaY = fasciaHeight(clear);
   const span = width - 0.16;
   const fasciaSpan = Math.min(1.8, span);
-  bays.forEach(({ x, z, facing, listing }, i) => {
+  bays.forEach(({ x, z, facing, listing, showcaseWidth, dressed, kind }, i) => {
+    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string, brightness = 1) =>
+      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color, brightness });
+    if (kind) {
+      const ivory = "#e5d7bd", brass = "#a98c68", lit = "#fffaf0", panelBrightness = 1.1;
+      if (kind === "fragrance") {
+        box(0, 0.045, 0, 0.84, 0.09, span - 0.14, "#82715d");
+        box(0, 0.395, 0, 1, 0.61, span, ivory);
+        box(0, 0.715, 0, 1.08, 0.03, span, brass);
+        box(0.51, 1.075, 0, 0.03, 0.026, span, brass);
+        for (const dz of [-span / 2 + 0.015, span / 2 - 0.015]) {
+          box(0, 1.075, dz, 1.04, 0.026, 0.03, brass);
+          box(0.51, 0.905, dz, 0.03, 0.315, 0.03, brass);
+        }
+        // A lit back with a short return at the far end faces visitors coming from the landing.
+        box(-0.47, 1.465, 0, 0.12, 1.47, span, brass);
+        box(-0.401, 1.59, 0, 0.02, 1.15, span - 0.14, lit, panelBrightness);
+        box(0.03, 1.465, span / 2 - 0.09, 0.88, 1.47, 0.16, brass);
+        box(0.03, 1.59, span / 2 - 0.178, 0.83, 1.15, 0.02, lit, panelBrightness);
+        const bottles = phone ? 6 : 9;
+        const tones = ["#ad7748", "#406567", "#934e49", "#bda46c"];
+        for (let j = 0; j < bottles; j++) {
+          const dz = (j / (bottles - 1) - 0.5) * span * 0.83;
+          const tall = j % 2 === 0;
+          const h = tall ? 0.21 : 0.14, w = tall ? 0.13 : 0.19;
+          box(0.18, 0.73 + h / 2, dz, 0.15, h, w, tones[(i + j) % tones.length]!);
+          box(0.18, 0.749 + h, dz, 0.083, 0.038, 0.081, "#49413b");
+        }
+      } else {
+        const signY = fasciaHeight(clear, true);
+        box(-1.49, 1.17, 0, 0.16, 2.34, span - 0.22, "#eed7ad");
+        for (const side of [-1, 1]) {
+          const dz = side * (span / 2 - 0.055);
+          box(-0.54, 1.17, dz, 1.94, 2.34, 0.11, "#b9a186");
+          box(0.39, 1.17, dz, 0.20, 2.34, 0.11, brass);
+        }
+        box(0.34, signY, 0, 0.28, 0.31, span, lit, panelBrightness);
+        box(-0.06, signY - 0.164, 0, 0.65, 0.018, span - 0.22, lit);
+        box(-0.63, signY, -span / 2 + 0.06, 1.62, 0.31, 0.12, lit, panelBrightness);
+        box(-0.58, 1.79, -0.29, 0.045, 0.034, 2.19, trim);
+        for (const [dz, length, color] of [[-0.98, 1.0, "#312e2b"], [-0.29, 0.83, "#a7784e"], [0.41, 0.94, "#fff4e1"]] as const) {
+          box(-0.58, 1.69 - length / 2, dz, 0.10, length, 0.34, color);
+          box(-0.58, 1.64, dz, 0.10, 0.12, 0.49, color);
+          for (const side of [-1, 1]) box(-0.59, 1.43, dz + side * 0.218, 0.085, 0.42, 0.095, color);
+        }
+        box(-1.04, 0.84, 1.28, 0.75, 0.065, 0.97, brass);
+        for (const dz of [1.08, 1.52]) {
+          box(-0.92, 0.99, dz, 0.22, 0.24, 0.31, "#654738");
+          for (const side of [-1, 1]) box(-0.89, 1.14, dz + side * 0.068, 0.04, 0.09, 0.025, brass);
+          box(-0.89, 1.185, dz, 0.04, 0.025, 0.15, brass);
+        }
+      }
+      return;
+    }
+    if (dressed) {
+      const caseSpan = (showcaseWidth ?? width) - 0.16, signY = fasciaHeight(clear, true);
+      const tenant = listing === undefined ? undefined : floor.tenants[listing]!;
+      const family = goodsFamilies[(listing ?? i) % goodsFamilies.length]!;
+      const tones = tenant ? showcaseGoods[tenant.ja] ?? family : family;
+      const base = phone ? 0.57 : 0.55;
+      box(0, base / 2, 0, 1.04, base, caseSpan, "#f4e6cf");
+      if (!phone) {
+        box(0, 0.56, 0, 1.04, 0.02, caseSpan, "#ffdf9a");
+        box(0.51, 0.93, 0, 0.024, 0.02, caseSpan, "#ead8ba");
+      }
+      box(-0.02, signY, 0, 0.98, 0.29, caseSpan, "#f7eddb");
+      box(-0.02, signY - 0.144, 0, 0.96, 0.012, caseSpan - 0.02, "#ffedc2");
+      box(-0.02, signY + 0.139, 0, 0.986, 0.018, caseSpan + 0.006, trim);
+      for (const side of [-1, 1]) {
+        if (!phone) box(0, 0.93, side * (caseSpan / 2 - 0.01), 1.04, 0.02, 0.02, "#ead8ba");
+        box(-0.47, (signY - 0.145 + 0.93) / 2, side * (caseSpan / 2 - 0.06),
+          0.06, signY - 0.145 - 0.93, 0.06, "#d6bd9b");
+      }
+      box(-0.22, 0.64, 0, 0.56, 0.14, caseSpan - 0.06, "#ffda9d");
+      box(-0.48, 0.815, 0, 0.05, 0.21, caseSpan - 0.06, "#fff2c2");
+      box(0.066, 0.699, 0, 0.014, 0.032, caseSpan - 0.06, "#fff5d4");
+      const items = phone ? 4 : 14;
+      for (const [dx, shelfY] of [[0.29, 0.57], [-0.16, 0.71]] as const) {
+        for (let j = 0; j < items; j++) {
+          const h = 0.09 + (j % 3) * 0.015;
+          box(dx, shelfY + h / 2, (j - (items - 1) / 2) * caseSpan / (items + 1), 0.16, h, 0.17, tones[j % tones.length]!);
+        }
+      }
+      return;
+    }
     const tenant = listing === undefined ? undefined : floor.tenants[listing];
     const category = `${tenant?.category ?? ""} ${tenant?.zone_text ?? ""} ${floor.category}`;
     const food = /food|sweets|食品|菓子|弁当|惣菜|青果|和洋酒|生鮮/i.test(category);
     const dining = !food && /restaurants|レストラン|飲食/i.test(category);
     const fashion = !food && !dining && illustrated !== "cosmetics" &&
       (illustrated === "arcade" || /apparel|fashion|boutique|服|ファッション|アパレル|婦人雑貨/i.test(category));
-    const box = (dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) =>
-      boxes.push({ x: x + facing * dx, y: y + dy, z: z + dz, w, h, d, color });
     box(0, 0.45, 0, 1.04, 0.9, span, counter);
     box(0, 0.925, 0, 1.08, 0.05, span, trim);
     box(0.526, 0.47, 0, 0.022, 0.49, Math.min(1.72, span * 0.79), food ? goods[i % goods.length]! : accent);
@@ -97,9 +191,9 @@ export function buildFrontageDisplay(
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const mesh = new THREE.InstancedMesh(geometry, material, boxes.length);
   const matrix = new THREE.Matrix4(), color = new THREE.Color();
-  boxes.forEach(({ x, y, z, w, h, d, color: hex }, i) => {
+  boxes.forEach(({ x, y, z, w, h, d, color: hex, brightness }, i) => {
     mesh.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z));
-    mesh.setColorAt(i, color.set(hex));
+    mesh.setColorAt(i, color.set(hex).multiplyScalar(brightness));
   });
   mesh.computeBoundingSphere();
   return mesh;

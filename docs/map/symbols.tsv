@@ -2667,3 +2667,4 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
+serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
