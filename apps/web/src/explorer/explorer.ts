@@ -202,6 +202,7 @@ interface PoiLabel {
   /** Floor height under the label (renderer Y). */
   groundY: number;
   selected: boolean;
+  modeledEnd: boolean;
   occluded: LabelOcclusion;
   state: LabelState;
   /** Dropped by the screen-space layout after applying `state`. */
@@ -2885,7 +2886,8 @@ export class Explorer {
       obj.position.copy(display ? R(display.x, display.y, display.z ?? at.y) : at);
       obj.position.y += LABEL_LIFT;
       this.poiGroup.add(obj);
-      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
+      const modeledEnd = poi.notes?.some(note => note.at === "modeled_end") ?? false;
+      this.poiLabels.push({ poiId: poi.id, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
     }
     this.poiGroup.updateMatrixWorld(true);
     this.identityLabelsDirty = true;
@@ -3019,8 +3021,9 @@ export class Explorer {
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const focused = onFocusFloor(l.groundY, focusY);
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
+      const modeledEnd = this.previewNext && this.mode === "guide" && l.selected && l.modeledEnd;
       const state = l.identityHidden || arrivalDestination ? "hidden" : holdFade ? "faded"
-        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview" });
+        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
       l.obj.element.classList.toggle("occluded", state === "faded");

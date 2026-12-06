@@ -133,16 +133,16 @@ function assembleSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOpti
     let batch = batches.get(key); if (!batch) { batch = { material, geometries: [] }; batches.set(key, batch); } batch.geometries.push(geometry);
   };
   const texturedFlat=(rings:number[][][],z:number,scale:number)=>{const g=flat(rings,z),uv=g.attributes.uv!;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/scale,uv.getY(i)/scale);return g;};
-  const streets=surfaceStreets(surface,layout,opts.bundle);
+  const streets=surfaceStreets(surface,layout,opts.bundle,opts.previewNext);
   // Adjacent road/paving polygons, not nearly coplanar overlays: avoids distant
   // depth fighting and gives the asphalt a small, deliberate kerb depression.
-  const paving=surfacePaving(surface,layout,opts.bundle);
+  const paving=surfacePaving(surface,layout,opts.bundle,opts.previewNext);
   for(const poly of paving)add("ground",texturedFlat(poly,-.012,3.2),mats.ground);
   for(const poly of streets.asphalt)add("asphalt",texturedFlat(poly,-.06,5),mats.asphalt);
   mats.paint.polygonOffset=true;mats.paint.polygonOffsetFactor=-1;mats.paint.polygonOffsetUnits=-1;
   for(const poly of streets.markings)add("paint",flat(poly,-.055),mats.paint);
   // Kerbs are context outside the evidence-limited pads, with breaks at openings.
-  for(const {a,b} of surfaceKerbs(surface,layout,opts.bundle)){
+  for(const {a,b} of surfaceKerbs(surface,layout,opts.bundle,opts.previewNext)){
     add("stone",quad(a,b,-.06,.11),mats.stone);
     add("stone",flat(strip(a,b,.13),.11),mats.stone);
   }
