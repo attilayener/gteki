@@ -17,7 +17,7 @@ describe("depato tenant import", () => {
     const tenants = rejiig.map(line => {
       const [, ja, en, category, zone] = line.split("\t");
       const zoneText = ja === "カフェ リジーグ" ? cafeZone : zone;
-      return { ja, en, category: category!.replace(/\s*\[kind=\w+\]$/, ""), ...(zoneText && { zone_text: zoneText }) };
+      return { ja, en, category: category!.replace(/\s*\[kind=\w+\]$/, ""), ...(zoneText && { zone_text: zoneText }), ...(zoneText === cafeZone && { placement: "A-12" }) };
     });
 
     const root = mkdtempSync(join(tmpdir(), "gteki-tenant-dedupe-"));
@@ -38,7 +38,7 @@ describe("depato tenant import", () => {
 
       const imported = JSON.parse(readFileSync(output, "utf8")).stores[0].floors[0].tenants;
       expect(imported).toEqual([
-        expect.objectContaining({ ja: "カフェ リジーグ", en: "REJIIG", category: "カフェ", zone_text: cafeZone }),
+        expect.objectContaining({ ja: "カフェ リジーグ", en: "REJIIG", category: "カフェ", zone_text: cafeZone, placement: "A-12" }),
         expect.objectContaining({ ja: "ニコライバーグマン", category: "趣味雑貨" }),
       ]);
     } finally {
