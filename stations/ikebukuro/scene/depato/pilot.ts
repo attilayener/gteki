@@ -32,10 +32,50 @@ const tobuApproach = [
   [-108, -155, 33.14], [-120, -150, 33.09], [-125, -122, 32.98],
   [-126, -81, 32.8], [-125, -49, 32.68],
 ];
+const seibuFirstFloor = store.floors.find(floor => floor.level === "1F")!;
+const seibuRetailBays = () => {
+  // Keep the reference's first sights, then use the directory order within each category.
+  const fragrance = ["バイレード", "ブルガリ", "ディプティック"];
+  const boutique = ["ザ・ロウ"];
+  for (const { ja, category } of seibuFirstFloor.tenants) {
+    const names = category === "コスメ＆ビューティー" ? fragrance : boutique;
+    if (!names.includes(ja)) names.push(ja);
+  }
+  const rows = [
+    { z: 113.5, start: 23.85, kinds: ["fragrance", "fragrance", "boutique", "fragrance"] },
+    { z: 120, start: 19.95, kinds: ["fragrance", "fragrance", null, "boutique", "fragrance", "boutique"] },
+    { z: 126.75, start: 31.65, kinds: ["fragrance", "fragrance", "boutique"] },
+    { z: 133.25, start: 23.85, kinds: ["fragrance", "fragrance"] },
+  ] as const;
+  return rows.flatMap(({ z, start, kinds }, row) => {
+    let x = start;
+    return kinds.flatMap((kind, column) => {
+      const facing: -1 | 1 = x < 25.8 ? 1 : -1;
+      // The arrival stagger reveals the first portal. The door opens into the gap between rows 2 and 3.
+      const point: PlanPoint = [x, z + (row === 0 && column === 1 ? 2.1 : 0)];
+      x += kind === "boutique" ? 4.9 : 3.9; // deeper boutique backs leave the same 2.8 m side aisle
+      if (!kind) return []; // keep the arrival stagger clear of the next row
+      const tenant = (kind === "fragrance" ? fragrance : boutique).shift()!;
+      return [{ point, facing, kind, tenant }];
+    });
+  });
+};
+
 const plan = () => depatoLayout({
   store: { ...store, floors: store.floors.filter((f,i,all) => ["B2", "B1", "1F"].includes(f.level) && all.findIndex(other => other.level === f.level) === i) },
   footprint, elevations: { "1F": 32.2 },
   poiId: "shop-ikb-seibu-honten", sourceId: "sogo-seibu-ikebukuro-floorguide-2026-10",
+  mainAisleShowcases: {
+    level: "B1", width: 4,
+    bays: [
+      { point: [24.6055, 131], tenant: "デメル" },
+      { point: [29.2055, 131], tenant: "ドンク" },
+      { point: [24.6055, 138], tenant: "花一会" },
+      { point: [29.2055, 138], tenant: "ピエール・エルメ・パリ" },
+    ],
+    wallMarker: [26.9055, 167.03],
+  },
+  retailBays: { level: "1F", bays: seibuRetailBays() },
   entrances: [{ level: "B1", point: [15,70], outsideNode: "sp_e" }, { level: "1F", point: [49.365,122.5], outsideNode: "depato-seibu-street" }],
 });
 
@@ -225,13 +265,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     return volume(Math.min(e.point[0],p[0])- (front?2.1:0.2),Math.max(e.point[0],p[0])+(front?2.1:3),
       Math.min(e.point[1],p[2])-(front?0.2:2.1),Math.max(e.point[1],p[2])+(front?3:2.1),y+0.01,y+4.1);
   });
-  // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
-  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
-  const rolloutRooms = stationRollout.flatMap(p => {
-    const points=p.input.footprint.map(([x,z])=>new THREE.Vector2(x,z));
-    // A street-only tie opens the street shell and leaves the station concourses intact.
-    const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
-    const minY = p.height(firstCutFloor) - 0.1, maxY = p.height("1F") + 4.1;
+  const footprintCuts = (footprint: PlanPoint[], minY: number, maxY: number) => {
+    const points=footprint.map(([x,z])=>new THREE.Vector2(x,z));
     return THREE.ShapeUtils.triangulateShape(points,[]).map(indices=>{
       const tri=indices.map(i=>points[i]!);
       const cut=volume(Math.min(...tri.map(v=>v.x))-0.01,Math.max(...tri.map(v=>v.x))+0.01,
@@ -243,6 +278,13 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       })];
       return cut;
     });
+  };
+  // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.
+  const stationRollout = layouts.slice(1,-1).filter(p => p.input.store.id !== esola.id && p.input.store.id !== pparco.id);
+  const rolloutRooms = stationRollout.flatMap(p => {
+    // A street-only tie opens the street shell and leaves the station concourses intact.
+    const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
+    return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1);
   });
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
@@ -320,6 +362,13 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     const loaded = await ctx.loadGlb(uri);
     if (uri.includes("ikebukuro_landmarks_next.glb")) {
       loaded.scene.updateMatrixWorld(true);
+      // The landmark base sits 13 mm above the kit floor. Open only its horizontal faces inside 1F.
+      const floorY = layout.height("1F");
+      const seibuFloorCuts = footprintCuts(layout.input.footprint, floorY + 0.005, floorY + 0.03);
+      for (const cut of seibuFloorCuts) cut.accepts = normal => Math.abs(normal.y) > 0.5;
+      // The street opening also crosses the landmark facade that replaced the context mesh.
+      const seibuFacadeDoors = streetDoors.map(cut => ({ ...cut, accepts: (normal: import("three").Vector3) => Math.abs(normal.y) < 0.5 }));
+      cutRegions(loaded.scene.getObjectByName("seibu")!, [...seibuFloorCuts, ...seibuFacadeDoors], resources);
       // The landmark bake partitions this shared wall by triangle, so the opening spans both meshes.
       cutRegions([loaded.scene.getObjectByName("lumine")!, loaded.scene.getObjectByName("tobu")!], [doorway], resources);
       cutRegions(loaded.scene.getObjectByName("esola")!, [esolaDoor], resources);
